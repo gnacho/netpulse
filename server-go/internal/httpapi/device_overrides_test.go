@@ -304,6 +304,10 @@ func TestDeviceLinkDeleteLegacyNonMAC(t *testing.T) {
 	if code := del("legacy-alias"); code != http.StatusNoContent {
 		t.Fatalf("fila heredada: esperaba 204, obtuve %d", code)
 	}
+	var n int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM device_links").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("la fila heredada debía borrarse: n=%d err=%v", n, err)
+	}
 }
 
 // TestDeviceDeleteLegacyNonMAC garantiza que DELETE /api/devices/{mac} sigue

@@ -57,7 +57,9 @@ func (s *server) handleDeviceLinkPut(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleDeviceLinkDelete: desenlaza la alias {mac} (vuelve a ser un cliente
-// independiente en la siguiente construcción de la lista).
+// independiente en la siguiente construcción de la lista). A diferencia del
+// PUT, tolera claves que no son MAC: una fila heredada con basura en la tabla
+// tiene que poder desenlazarse.
 func (s *server) handleDeviceLinkDelete(w http.ResponseWriter, r *http.Request) {
 	alias := normalizeMACKey(r.PathValue("mac"))
 	if alias == "" {

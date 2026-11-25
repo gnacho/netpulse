@@ -3,6 +3,7 @@ package presence
 import (
 	"testing"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/db"
 )
 
@@ -14,7 +15,8 @@ func TestPeopleCRUD(t *testing.T) {
 	defer d.Close()
 
 	s := NewStore(d)
-	if err := s.AddPerson(Person{Name: "Nacho", MACs: []string{"aa:bb:cc:dd:ee:ff"}, Color: "#f59e0b"}); err != nil {
+	mac := macaddr.MustParse("aa:bb:cc:dd:ee:ff")
+	if err := s.AddPerson(Person{Name: "Nacho", MACs: []macaddr.MAC{mac}, Color: "#f59e0b"}); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 
@@ -23,7 +25,7 @@ func TestPeopleCRUD(t *testing.T) {
 		t.Fatalf("list: %+v", people)
 	}
 
-	if s.PersonForMAC("aa:bb:cc:dd:ee:ff") == "" {
+	if s.PersonForMAC(mac) == "" {
 		t.Fatal("MAC not indexed")
 	}
 
@@ -41,7 +43,7 @@ func TestPersistence(t *testing.T) {
 	defer d.Close()
 
 	s := NewStore(d)
-	_ = s.AddPerson(Person{Name: "Ana", MACs: []string{"11:22:33:44:55:66"}})
+	_ = s.AddPerson(Person{Name: "Ana", MACs: []macaddr.MAC{macaddr.MustParse("11:22:33:44:55:66")}})
 
 	s2 := NewStore(d)
 	people := s2.ListPeople()
@@ -62,7 +64,7 @@ func TestCurrentStatus(t *testing.T) {
 	}
 
 	s := NewStore(d)
-	_ = s.AddPerson(Person{ID: "p1", Name: "Test", MACs: []string{"aa:bb:cc:dd:ee:ff"}})
+	_ = s.AddPerson(Person{ID: "p1", Name: "Test", MACs: []macaddr.MAC{macaddr.MustParse("aa:bb:cc:dd:ee:ff")}})
 
 	statuses := s.CurrentStatus()
 	if len(statuses) != 1 || !statuses[0].Home {
@@ -72,7 +74,7 @@ func TestCurrentStatus(t *testing.T) {
 
 // TestPresenceStoreNormalizesAndFiltersMACs comprueba que load, AddPerson y
 // UpdatePerson normalizan y deduplican las MACs descartando las inválidas, y
-// que rebuildIndex nunca indexa la cadena vacía.
+// que rebuildIndex nunca indexa la MAC cero.
 func TestPresenceStoreNormalizesAndFiltersMACs(t *testing.T) {
 	d, err := db.Open(t.TempDir())
 	if err != nil {
@@ -90,23 +92,29 @@ func TestPresenceStoreNormalizesAndFiltersMACs(t *testing.T) {
 	}
 
 	s := NewStore(d)
+	mAA := macaddr.MustParse("02:00:00:00:00:AA")
+	mBB := macaddr.MustParse("02:00:00:00:00:BB")
+	mCC := macaddr.MustParse("02:00:00:00:00:CC")
 
 	t.Run("load filtra MACs inválidas, deduplica y normaliza las válidas", func(t *testing.T) {
 		people := s.ListPeople()
-		if len(people) != 1 || len(people[0].MACs) != 1 || people[0].MACs[0] != "02:00:00:00:00:AA" {
+		if len(people) != 1 || len(people[0].MACs) != 1 || people[0].MACs[0] != mAA {
 			t.Fatalf("esperaba solo [02:00:00:00:00:AA], obtuve %+v", people)
 		}
 	})
 
-	t.Run("PersonForMAC encuentra la MAC canónica y rebuildIndex no indexa cadena vacía", func(t *testing.T) {
-		if got := s.PersonForMAC("02:00:00:00:00:AA"); got != "p1" {
+	t.Run("PersonForMAC encuentra la MAC canónica y rebuildIndex no indexa la MAC cero", func(t *testing.T) {
+		if got := s.PersonForMAC(mAA); got != "p1" {
 			t.Errorf("PersonForMAC(02:00:00:00:00:AA) = %q, esperaba p1", got)
 		}
-		if got := s.PersonForMAC(""); got != "" {
-			t.Errorf("PersonForMAC(\"\") = %q, no debía indexarse cadena vacía", got)
+		if got := s.PersonForMAC(macaddr.MustParse("02-00-00-00-00-aa")); got != "p1" {
+			t.Errorf("PersonForMAC(02-00-00-00-00-aa) = %q, esperaba p1", got)
 		}
-		if got, indexed := s.macToPerson[""]; indexed {
-			t.Errorf("macToPerson[\"\"] = %q, rebuildIndex no debe indexar cadena vacía", got)
+		if got := s.PersonForMAC(macaddr.MAC{}); got != "" {
+			t.Errorf("PersonForMAC(MAC{}) = %q, no debía indexarse la MAC cero", got)
+		}
+		if got, indexed := s.macToPerson[macaddr.MAC{}]; indexed {
+			t.Errorf("macToPerson[MAC{}] = %q, rebuildIndex no debe indexar la MAC cero", got)
 		}
 	})
 
@@ -121,7 +129,7 @@ func TestPresenceStoreNormalizesAndFiltersMACs(t *testing.T) {
 		if err := s.AddPerson(Person{
 			ID:   "p2",
 			Name: "Usuario 2",
-			MACs: []string{"02-00-00-00-00-bb", "02:00:00:00:00:BB", "", "no-es-mac"},
+			MACs: []macaddr.MAC{macaddr.MustParse("02-00-00-00-00-bb"), mBB, {}},
 		}); err != nil {
 			t.Fatalf("AddPerson: %v", err)
 		}
@@ -133,7 +141,7 @@ func TestPresenceStoreNormalizesAndFiltersMACs(t *testing.T) {
 				break
 			}
 		}
-		if p2 == nil || len(p2.MACs) != 1 || p2.MACs[0] != "02:00:00:00:00:BB" {
+		if p2 == nil || len(p2.MACs) != 1 || p2.MACs[0] != mBB {
 			t.Fatalf("tras AddPerson esperaba [02:00:00:00:00:BB], obtuve %+v", p2)
 		}
 		// Comprobar también lo persistido en kv al recargar.
@@ -146,14 +154,14 @@ func TestPresenceStoreNormalizesAndFiltersMACs(t *testing.T) {
 				break
 			}
 		}
-		if rp2 == nil || len(rp2.MACs) != 1 || rp2.MACs[0] != "02:00:00:00:00:BB" {
+		if rp2 == nil || len(rp2.MACs) != 1 || rp2.MACs[0] != mBB {
 			t.Fatalf("tras recargar kv esperaba [02:00:00:00:00:BB], obtuve %+v", rp2)
 		}
 
 		if err := s.UpdatePerson(Person{
 			ID:   "p2",
 			Name: "Usuario 2",
-			MACs: []string{"0200000000cc", "02:00:00:00:00:cc", "invalida"},
+			MACs: []macaddr.MAC{macaddr.MustParse("0200000000cc"), mCC, {}},
 		}); err != nil {
 			t.Fatalf("UpdatePerson: %v", err)
 		}
@@ -165,7 +173,7 @@ func TestPresenceStoreNormalizesAndFiltersMACs(t *testing.T) {
 				break
 			}
 		}
-		if p2 == nil || len(p2.MACs) != 1 || p2.MACs[0] != "02:00:00:00:00:CC" {
+		if p2 == nil || len(p2.MACs) != 1 || p2.MACs[0] != mCC {
 			t.Fatalf("tras UpdatePerson esperaba [02:00:00:00:00:CC], obtuve %+v", p2)
 		}
 	})
