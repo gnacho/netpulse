@@ -166,10 +166,10 @@ type routerPolled struct {
 	glClients []DhcpLease
 	// arp: MAC→IP de /proc/net/arp (#377). Último recurso de resolución de
 	// IP cuando ni el lease ni gl-clients la tienen (DHCP en otro equipo).
-	arp map[string]string
+	arp map[macaddr.MAC]string
 	// arpDevs: MAC→interfaz de la tabla ARP (#1485). Permite distinguir el
 	// ARP aprendido en el puerto WAN (primer salto del enlace) del de la LAN.
-	arpDevs map[string]string
+	arpDevs map[macaddr.MAC]string
 	// uplinkDevs: interfaces del uplink de la unidad (L3 y boca), aunque no
 	// sea el gateway. A diferencia de wanInfo (solo gateway, #1383) sirven
 	// solo para no tomar por clientes a los vecinos del uplink, y son
@@ -183,8 +183,8 @@ type routerPolled struct {
 	// confirmed (STALE/FAILED/INCOMPLETE). Good enough to resolve an IP,
 	// never enough to claim the host is connected -- an entry outlives the
 	// device by minutes. Empty when the source could not report states.
-	arpStale map[string]bool
-	wireless map[string]WirelessClient
+	arpStale map[macaddr.MAC]bool
+	wireless map[macaddr.MAC]WirelessClient
 	ports    []EthPort
 	radios   []Radio
 	fdb      map[string]string
@@ -207,7 +207,7 @@ type routerPolled struct {
 	// lista (MACs rotadas que siguen emitiendo, backhaul 4-address). El
 	// agente las etiqueta con la banda de la radio; aquí mandan sobre el
 	// fallback del FDB del gateway, que si no las dibuja como cableadas.
-	wirelessSide map[string]string
+	wirelessSide map[macaddr.MAC]string
 	brMac        string
 	latencyMs    *float64
 	lossPct      *float64
@@ -272,7 +272,7 @@ type routerPolled struct {
 type extrasSnapshot struct {
 	ports    []EthPort
 	radios   []Radio
-	wireless map[string]WirelessClient
+	wireless map[macaddr.MAC]WirelessClient
 	fdb      map[string]string
 	// fdbVlans: MAC → VLAN del FDB (#1757). Mismo anti-parpadeo que fdb: solo
 	// nace del payload del agente y una sonda SSH exitosa lo limpia.
@@ -285,7 +285,7 @@ type extrasSnapshot struct {
 	wifiNet map[string]string
 	// wirelessSide: último hint bueno de MACs detrás de radios propias
 	// (ver routerPolled.wirelessSide). Mismo anti-parpadeo que fdb.
-	wirelessSide map[string]string
+	wirelessSide map[macaddr.MAC]string
 	luci         *probe.LuCILabels
 	vlans        []VlanPort
 	// multiWan: last good multi-WAN section. The event-driven pushes carry
@@ -378,7 +378,7 @@ type Live struct {
 	// lastClientBw (#551): contadores absolutos por (router, mac) de la
 	// última muestra observada, para calcular el delta por cliente entre
 	// polls. Mapa: routerID → mac → estado. Protegido por mu.
-	lastClientBw map[string]map[string]*clientBwCounter
+	lastClientBw map[string]map[macaddr.MAC]*clientBwCounter
 	// lastObsTs: ts del último payload del agente que alimentó las series
 	// por puerto y el PortMonitor (issue #365). Protegido por mu.
 	lastObsTs map[string]int64
@@ -633,7 +633,7 @@ func NewLive(cfg *config.Config, d *db.DB, initial []RouterConfig, pool *SSHPool
 		layoutCache:          map[string][]PortLayout{},
 		extrasCache:          map[string]*extrasSnapshot{},
 		lastAgentIf:          map[string]*agentIfSample{},
-		lastClientBw:         map[string]map[string]*clientBwCounter{},
+		lastClientBw:         map[string]map[macaddr.MAC]*clientBwCounter{},
 		lastObsTs:            map[string]int64{},
 		snmpPorts:            map[string]map[string]snmpPortSample{},
 		snmpLastPoll:         map[string]time.Time{},
@@ -1531,7 +1531,7 @@ func (l *Live) pollRouter(ctx context.Context, cfg RouterConfig) (*routerPolled,
 	// (null = sonda fallida; colección vacía = resultado real).
 	if cached == nil {
 		cached = &extrasSnapshot{ports: []EthPort{}, radios: []Radio{},
-			wireless: map[string]WirelessClient{}, fdb: map[string]string{}}
+			wireless: map[macaddr.MAC]WirelessClient{}, fdb: map[string]string{}}
 	}
 	portsGood := cached.ports
 	if len(ports) > 0 {
@@ -1629,7 +1629,7 @@ func (l *Live) pollRouter(ctx context.Context, cfg RouterConfig) (*routerPolled,
 	// solo con la sonda wireless de ESTE poll (wireless != nil); si falló y
 	// se recicla la cache, los contadores repetidos darían deltas 0.
 	if wireless != nil {
-		if samples, source, ok := resolveClientBwSources(wireless, nil); ok {
+		if samples, source, ok := resolveClientBwSources(cfg.ID, wireless, nil); ok {
 			l.recordClientBwSamples(cfg.ID, time.Now(), samples, source)
 		}
 	}
@@ -4122,20 +4122,19 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 // gateway: si se leyera l.gatewayCfg aquí otra vez, un SetRouters entre medias
 // podría aplicar la boca WAN de un gateway al ARP de otro.
 func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort string) deviceBuild {
-	leasesByMac := map[string]DhcpLease{}
-	leaseRouter := map[string]string{}
-	arpByMac := map[string]string{}
-	glByMac := map[string]DhcpLease{}
-	resByMac := map[string]DhcpReservation{}
+	leasesByMac := map[macaddr.MAC]DhcpLease{}
+	leaseRouter := map[macaddr.MAC]string{}
+	arpByMac := map[macaddr.MAC]string{}
+	glByMac := map[macaddr.MAC]DhcpLease{}
+	resByMac := map[macaddr.MAC]DhcpReservation{}
 	for rID, p := range polled {
 		for mac, ip := range p.arp {
 			arpByMac[mac] = ip
 		}
 		for _, le := range p.leases {
 			if le.MAC.IsValid() {
-				k := le.MAC.String()
-				leasesByMac[k] = le
-				leaseRouter[k] = rID
+				leasesByMac[le.MAC] = le
+				leaseRouter[le.MAC] = rID
 			}
 		}
 		// Static reservations: the name and address pinned in
@@ -4143,7 +4142,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		// of its own ever gets, since it never takes a lease.
 		for _, r := range p.reservations {
 			if r.MAC.IsValid() {
-				resByMac[r.MAC.String()] = r
+				resByMac[r.MAC] = r
 			}
 		}
 		// gl-clients: fallback de IP para MACs sin lease (dnsmasq sin ese
@@ -4151,14 +4150,14 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		// por wireless/FDB (issue #5 bug 1).
 		for _, le := range p.glClients {
 			if le.MAC.IsValid() && le.IP != "" {
-				glByMac[le.MAC.String()] = le
+				glByMac[le.MAC] = le
 			}
 		}
 	}
 	// Discovery (#338): aggregate mDNS host-by-IP and random MAC sets from
 	// all polled routers. Used to enrich devices below.
 	mdnsHostByIP := map[string]string{}
-	randomMACs := map[string]bool{}
+	randomMACs := map[macaddr.MAC]bool{}
 	mdnsSvcByHost := map[string][]string{}
 	mdnsModelByHost := map[string]string{}
 	mdnsManufacturerByHost := map[string]string{}
@@ -4170,7 +4169,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			mdnsHostByIP[ip] = host
 		}
 		for _, mac := range p.discovery.RandomMACs {
-			randomMACs[mac.String()] = true
+			randomMACs[mac] = true
 		}
 		for host, svcs := range p.discovery.Services {
 			mdnsSvcByHost[host] = svcs
@@ -4187,15 +4186,16 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		band     string
 		signal   *int
 	}
-	known := map[string]knownInfo{}
+	known := map[macaddr.MAC]knownInfo{}
 	if l.db != nil {
 		rows, err := l.db.Query("SELECT mac, router_id, band, signal_dbm FROM device_attrib")
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var mac, routerID, band string
+				var mac macaddr.MAC
+				var routerID, band string
 				var signal sql.NullInt64
-				if rows.Scan(&mac, &routerID, &band, &signal) == nil {
+				if rows.Scan(&mac, &routerID, &band, &signal) == nil && mac.IsValid() {
 					k := knownInfo{routerID: routerID, band: band}
 					if signal.Valid {
 						v := int(signal.Int64)
@@ -4215,11 +4215,11 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		ssid      string
 		signal    *int
 	}
-	seen := map[string]seenInfo{}
+	seen := map[macaddr.MAC]seenInfo{}
 	// assocSeen (#1740): en qué routers vio ESTE ciclo a cada MAC. Solo se usa
 	// para derivar roams. Si aparece en más de uno el dato es ambiguo (el orden
 	// de iteración del mapa decide la atribución), así que no se emite nada.
-	assocSeen := map[string][]seenInfo{}
+	assocSeen := map[macaddr.MAC][]seenInfo{}
 	// (1) wireless de cualquier router: la ÚNICA que se persiste
 	for routerID, p := range polled {
 		for mac, w := range p.wireless {
@@ -4259,19 +4259,17 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			default:
 				continue
 			}
-			if parsed, ok := macaddr.ParseOrWarn(macWarn, "roamevents.insert", mac); ok {
-				if l.roamIsEcho(parsed, prev.routerID, cur.routerID) {
-					continue
-				}
-				if err := roamevents.InsertEvent(l.db.DB, roamevents.Event{
-					TsMs:     now,
-					RouterID: cur.routerID,
-					Type:     roamevents.TypeConnected,
-					MAC:      parsed,
-					Detail:   detail,
-				}); err == nil {
-					l.markRoam(parsed, prev.routerID, cur.routerID, time.UnixMilli(now))
-				}
+			if l.roamIsEcho(mac, prev.routerID, cur.routerID) {
+				continue
+			}
+			if err := roamevents.InsertEvent(l.db.DB, roamevents.Event{
+				TsMs:     now,
+				RouterID: cur.routerID,
+				Type:     roamevents.TypeConnected,
+				MAC:      mac,
+				Detail:   detail,
+			}); err == nil {
+				l.markRoam(mac, prev.routerID, cur.routerID, time.UnixMilli(now))
 			}
 		}
 	}
@@ -4369,22 +4367,26 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			continue
 		}
 		infraPorts := l.uplinkPortsFor(routerID, p.fdb, brMacByRouter)
-		for mac, port := range p.fdb {
+		for rawMac, port := range p.fdb {
 			if infraPorts[port] {
 				continue // uplink: MACs en tránsito, no clientes de este equipo
 			}
-			if _, ok := seen[mac]; !ok {
-				seen[mac] = seenInfo{routerID: routerID, band: "cable"}
+			if mac, ok := macaddr.ParseOrWarn(macWarn, "build_devices.fdb", rawMac); ok {
+				if _, ok := seen[mac]; !ok {
+					seen[mac] = seenInfo{routerID: routerID, band: "cable"}
+				}
 			}
 		}
 	}
 	// (3) FDB del gateway: solo si no hay memoria (mala pista; no se guarda)
 	if gwID != "" {
 		if gwPolled := polled[gwID]; gwPolled != nil {
-			for mac := range gwPolled.fdb {
-				if _, ok := seen[mac]; !ok {
-					if _, ok := known[mac]; !ok {
-						seen[mac] = seenInfo{routerID: gwID, band: "cable"}
+			for rawMac := range gwPolled.fdb {
+				if mac, ok := macaddr.ParseOrWarn(macWarn, "build_devices.gw_fdb", rawMac); ok {
+					if _, ok := seen[mac]; !ok {
+						if _, ok := known[mac]; !ok {
+							seen[mac] = seenInfo{routerID: gwID, band: "cable"}
+						}
 					}
 				}
 			}
@@ -4414,8 +4416,8 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	// clientes. Se normalizan una sola vez al entrar.
 	excluded := map[macaddr.MAC]bool{}
 	purgeable := map[macaddr.MAC]bool{}
-	markNonClient := func(raw string, purge bool) {
-		if m, ok := macaddr.ParseOrWarn(macWarn, "device_seen.non_client", raw); ok {
+	markNonClient := func(m macaddr.MAC, purge bool) {
+		if m.IsValid() {
 			excluded[m] = true
 			if purge {
 				purgeable[m] = true
@@ -4428,12 +4430,12 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	// marca WanSide y lo dibuja el mapa como peer WAN bajo Internet. Solo si
 	// no tiene ya evidencia LAN (la LAN manda) y solo en la boca WAN del
 	// gateway, nunca en sus bocas LAN.
-	wanSide := map[string]bool{}
+	wanSide := map[macaddr.MAC]bool{}
 	// wanIgnored (#2183): ARP del puerto WAN que no es el peer de la ruta
 	// por defecto. Se absorben en `seen` (no se atribuyen a una boca LAN)
 	// pero no se materializan como dispositivo: en una WAN con subred
 	// pública compartida son decenas de equipos ajenos.
-	wanIgnored := map[string]bool{}
+	wanIgnored := map[macaddr.MAC]bool{}
 	if gwID != "" && wanPort != "" {
 		if gwP := polled[gwID]; gwP != nil && !discoveryExplicitOn(gwP, wanPort) {
 			peerIP := strings.TrimSpace(gwP.wanInfo.Gateway)
@@ -4457,7 +4459,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			}
 		}
 	}
-	arpConfirmed := map[string]bool{}
+	arpConfirmed := map[macaddr.MAC]bool{}
 	for _, p := range polled {
 		for mac := range p.arp {
 			if !p.arpStale[mac] {
@@ -4520,14 +4522,15 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			if s.band != "cable" || s.routerID != gwID {
 				continue
 			}
-			m, ok := memo[mac]
+			macKey := mac.String()
+			m, ok := memo[macKey]
 			if !ok || nowMs-m.ts > ttlMs || m.routerID == "" || m.routerID == gwID {
 				continue
 			}
 			// El gateway solo lo ve por el uplink (o no lo ve en su FDB): el
 			// cable está en el satélite según la última observación local.
 			if gwPolled != nil {
-				if port, inFdb := gwPolled.fdb[mac]; inFdb && !gwInfraPorts[port] {
+				if port, inFdb := gwPolled.fdb[macKey]; inFdb && !gwInfraPorts[port] {
 					continue // boca local del gateway: evidencia fresca, no tocar
 				}
 			}
@@ -4535,7 +4538,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		}
 	}
 
-	allMacs := map[string]bool{}
+	allMacs := map[macaddr.MAC]bool{}
 	for mac := range leasesByMac {
 		allMacs[mac] = true
 	}
@@ -4545,13 +4548,13 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	for mac := range known {
 		allMacs[mac] = true
 	}
-	routerMacs := map[string]bool{}
-	addRouterMAC := func(raw string, purge bool) {
-		if raw == "" {
+	routerMacs := map[macaddr.MAC]bool{}
+	addRouterMAC := func(m macaddr.MAC, purge bool) {
+		if !m.IsValid() {
 			return
 		}
-		routerMacs[strings.ToUpper(raw)] = true
-		markNonClient(raw, purge)
+		routerMacs[m] = true
+		markNonClient(m, purge)
 	}
 	// issue #196: MACs de bridge de los routers REGISTRADOS (persistidas),
 	// no solo las de los routers que sondeó bien en este tick. Un router que
@@ -4559,7 +4562,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	if l.db != nil {
 		if rows, err := l.db.Query("SELECT mac FROM routers WHERE mac IS NOT NULL AND mac != ''"); err == nil {
 			for rows.Next() {
-				var mac string
+				var mac macaddr.MAC
 				if rows.Scan(&mac) == nil {
 					addRouterMAC(mac, true)
 				}
@@ -4572,24 +4575,26 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	// tabla de clientes al dejar de filtrarse por la retención de #1145.
 	if l.agents != nil {
 		for _, b := range l.agents.LocalBssids() {
-			addRouterMAC(b.String(), true)
+			addRouterMAC(b, true)
 		}
 	}
 	for _, p := range polled {
-		addRouterMAC(p.brMac, true)
+		if m, ok := macaddr.ParseOrWarn(macWarn, "build_devices.br_mac", p.brMac); ok {
+			addRouterMAC(m, true)
+		}
 		// #1307: los BSSID de radios sondeados por SSH se purgan y se ocultan
 		// como fantasmas, pero no entran en routerMacs para no alterar la lista
 		// que reciben inferTopology ni las alertas (filterTombstoned ya los
 		// retira de la lista final).
 		for _, r := range p.radios {
-			if r.BSSID.IsValid() {
-				markNonClient(r.BSSID.String(), true)
-			}
+			markNonClient(r.BSSID, true)
 		}
 		// #1489: identidades del propio switch (MACs de su puerto interno/CPU).
 		// Un vecino las aprende al gestionarlo y sin esto salen como clientes.
-		for _, mac := range p.selfMacs {
-			addRouterMAC(mac, true)
+		for _, raw := range p.selfMacs {
+			if m, ok := macaddr.ParseOrWarn(macWarn, "build_devices.self_mac", raw); ok {
+				addRouterMAC(m, true)
+			}
 		}
 	}
 	// #1489: la MAC que responde por la IP de gestion de una unidad de flota es
@@ -4614,11 +4619,11 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	// #1278/#1307: cubrir también bridge MACs y BSSIDs del último sondeo
 	// conocido (unidades caídas en este tick), igual que fleetSeenMACs.
 	for _, p := range l.lastPolled {
-		markNonClient(p.brMac, true)
+		if m, ok := macaddr.ParseOrWarn(macWarn, "device_seen.br_mac", p.brMac); ok {
+			markNonClient(m, true)
+		}
 		for _, r := range p.radios {
-			if r.BSSID.IsValid() {
-				markNonClient(r.BSSID.String(), true)
-			}
+			markNonClient(r.BSSID, true)
 		}
 	}
 	l.mu.Unlock()
@@ -4636,7 +4641,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	// en la tabla ARP y ninguna otra evidencia lo reclamaba. Se absorbe por la
 	// IP de la puerta de enlace WAN, no por un prefijo de MAC ni por un puerto,
 	// que en PPPoE no existe.
-	defaultRouteMacs := map[string]bool{}
+	defaultRouteMacs := map[macaddr.MAC]bool{}
 	for routerID, p := range polled {
 		gwIP := strings.TrimSpace(p.wanInfo.Gateway)
 		if gwIP == "" {
@@ -4644,7 +4649,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		}
 		for mac, ip := range p.arp {
 			if strings.EqualFold(strings.TrimSpace(ip), gwIP) {
-				defaultRouteMacs[strings.ToUpper(mac)] = true
+				defaultRouteMacs[mac] = true
 				// #2183: el peer del gateway tampoco es un cliente y se purga
 				// del registro, esté o no en wanPort; el de otras unidades se
 				// excluye solo en lectura.
@@ -4669,11 +4674,13 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	// issue #437/#797: overrides manuales de dispositivo (icono, nombre
 	// visible y tipo) sobre el dispositivo auto-descubierto.
 	deviceOverrides := l.loadDeviceOverrides()
-	lldpCapsByMac := map[string]string{}
+	lldpCapsByMac := map[macaddr.MAC]string{}
 	for _, p := range polled {
 		for _, nb := range p.lldp {
 			if nb.ChassisMac != "" && len(nb.Caps) > 0 {
-				lldpCapsByMac[nb.ChassisMac] = strings.Join(nb.Caps, ",")
+				if m, ok := macaddr.ParseOrWarn(macWarn, "build_devices.lldp_chassis", nb.ChassisMac); ok {
+					lldpCapsByMac[m] = strings.Join(nb.Caps, ",")
+				}
 			}
 		}
 	}
@@ -4683,22 +4690,17 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	nameOrder := l.preferredNameOrder()
 	devices := []Device{}
 	for mac := range allMacs {
-		upper := strings.ToUpper(mac)
-		if routerMacs[upper] || defaultRouteMacs[upper] {
+		if routerMacs[mac] || defaultRouteMacs[mac] {
 			continue // los routers y la ruta por defecto no son clientes
 		}
 		if wanIgnored[mac] {
 			continue // #2183: vecino del segmento WAN, no es de esta red
 		}
-		if isBatadvBlaMAC(mac) {
+		macStr := mac.String()
+		if isBatadvBlaMAC(macStr) {
 			markNonClient(mac, true)
 			continue // #1818: sonda LOOP DETECT del mesh, no es un host
 		}
-		parsed, ok := macaddr.ParseOrWarn(macWarn, "build_devices.mac", mac)
-		if !ok {
-			continue
-		}
-		macStr := parsed.String()
 		lease, hasLease := leasesByMac[mac]
 		s, isSeen := seen[mac]
 		// Fabricante desconocido = campo VACÍO, no un literal. El server no
@@ -4712,8 +4714,8 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			}
 		}
 		d := Device{
-			ID:  parsed.DeviceID(),
-			MAC: parsed, Manufacturer: manufacturer,
+			ID:  mac.DeviceID(),
+			MAC: mac, Manufacturer: manufacturer,
 			TrafficMbps: 0, Sparkline: []float64{},
 			RouterID: defaultRouterID, Band: "—",
 			Online: isSeen, WanSide: wanSide[mac],
@@ -4782,7 +4784,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		}
 		// issue #196: la allowlist manda sobre el nombre por defecto. Con
 		// alias (Name != MAC) el dispositivo deja de ser "desconocido".
-		if alias, ok := knownMacs[parsed]; ok && alias != "" {
+		if alias, ok := knownMacs[mac]; ok && alias != "" {
 			d.Name = alias
 			d.NameSource = "known_mac"
 			evidence.KnownMAC = alias
@@ -4791,7 +4793,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		// issue #437/#797: overrides manuales (icono, nombre) se aplican sobre
 		// el dispositivo auto-descubierto; el nombre manual manda incluso
 		// sobre el alias de la allowlist.
-		if ov, ok := deviceOverrides[parsed]; ok {
+		if ov, ok := deviceOverrides[mac]; ok {
 			if ov.Icon != "" {
 				d.IconOverride = ov.Icon
 			}
@@ -4851,7 +4853,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		// agente es una foto del escaneo de discovery, así que una MAC
 		// efímera (el NMRP de Netgear al reiniciar para actualizar firmware)
 		// vive en el FDB unos segundos y nunca entra en ella.
-		if randomMACs[mac] || parsed.IsLocallyAdministered() {
+		if randomMACs[mac] || mac.IsLocallyAdministered() {
 			d.RandomMAC = true
 		}
 		// mDNS-based type refinement (#338): if the hostname/DHCP classification
@@ -4866,12 +4868,12 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		}
 		// issue #797: el tipo manual manda sobre la clasificación (reglas,
 		// huella DHCP y refinación mDNS).
-		if ov, ok := deviceOverrides[parsed]; ok && ov.DeviceType != "" {
+		if ov, ok := deviceOverrides[mac]; ok && ov.DeviceType != "" {
 			d.Type = ov.DeviceType
 			d.TypeOverride = ov.DeviceType
 		}
 		// #1354: flag opt-in de alerta por desconexión (override persistido).
-		if ov, ok := deviceOverrides[parsed]; ok {
+		if ov, ok := deviceOverrides[mac]; ok {
 			d.NotifyOffline = ov.NotifyOffline
 		}
 		if isSeen {
@@ -4891,7 +4893,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		// hostapd) sin consultar la store en cada rebuild. Solo online; los
 		// offline no tienen rate (la UI pinta "—").
 		if isSeen {
-			if rxBps, txBps := l.clientBwRateFor(parsed.String()); rxBps+txBps > 0 {
+			if rxBps, txBps := l.clientBwRateFor(mac); rxBps+txBps > 0 {
 				d.TrafficMbps = (rxBps + txBps) / 1e6
 			}
 		}
@@ -4902,7 +4904,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		// sobre la precedencia mientras esa fuente tenga algo que proponer.
 		// Un nombre manual completo (ov.Name) sigue por encima: eso es un
 		// nombre escrito, no una fuente, y ya se aplicó y fijó arriba.
-		if o, ok := deviceOverrides[parsed]; ok && o.NameSource != "" {
+		if o, ok := deviceOverrides[mac]; ok && o.NameSource != "" {
 			d.NameSourceOverride = o.NameSource
 			if o.Name == "" {
 				if v := candidateValue(evidence, o.NameSource); v != "" {
@@ -5849,7 +5851,7 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 			apName = polled.cfg.Host
 		}
 		for mac := range polled.wireless {
-			wifiByMac[mac] = apName
+			wifiByMac[mac.String()] = apName
 		}
 	}
 	// Alias manuales (Settings > known_macs): fallback de nombre para MACs

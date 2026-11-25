@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/agent/probe"
 	"github.com/gnacho/netpulse/server-go/internal/config"
 	"github.com/gnacho/netpulse/server-go/internal/db"
@@ -266,22 +267,22 @@ func TestGetDevicesPurgesWanAndHidesNonPurgeableGhosts(t *testing.T) {
 	l.lastPolled["gw"] = &routerPolled{
 		cfg:     gwCfg,
 		wanInfo: probe.WanInfo{Gateway: "203.0.113.1", Port: "eth1"},
-		arp: map[string]string{
-			peer:      "203.0.113.1",
-			neighbour: "203.0.113.248",
-			lanMAC:    "192.168.1.60",
+		arp: map[macaddr.MAC]string{
+			macaddr.MustParse(peer):      "203.0.113.1",
+			macaddr.MustParse(neighbour): "203.0.113.248",
+			macaddr.MustParse(lanMAC):    "192.168.1.60",
 		},
-		arpDevs: map[string]string{
-			peer:      "eth1",
-			neighbour: "eth1",
-			lanMAC:    "br-lan",
+		arpDevs: map[macaddr.MAC]string{
+			macaddr.MustParse(peer):      "eth1",
+			macaddr.MustParse(neighbour): "eth1",
+			macaddr.MustParse(lanMAC):    "br-lan",
 		},
 	}
 	l.lastPolled["sw"] = &routerPolled{
 		cfg:     swCfg,
 		wanInfo: probe.WanInfo{Gateway: "10.20.0.1"},
-		arp: map[string]string{
-			foreignPeer: "10.20.0.1",
+		arp: map[macaddr.MAC]string{
+			macaddr.MustParse(foreignPeer): "10.20.0.1",
 		},
 	}
 
