@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/agent/probe"
 	"github.com/gnacho/netpulse/server-go/internal/channelplan"
 	"github.com/gnacho/netpulse/server-go/internal/db"
@@ -31,8 +32,35 @@ func TestSaveAndRecentScans(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("esperaba 1 scan, got %d", len(got))
 	}
-	if got[0].BSSID != "00:11:22:33:44:55" || got[0].Signal != -62 {
+	if got[0].BSSID != macaddr.MustParse("00:11:22:33:44:55") || got[0].Signal != -62 {
 		t.Errorf("scan incorrecto: %+v", got[0])
+	}
+}
+
+func TestRecentScansSkipsCorruptBSSID(t *testing.T) {
+	d, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	defer d.Close()
+
+	now := time.Now().Unix()
+	if _, err := d.Exec(
+		`INSERT INTO wifi_scans (router_id, iface, bssid, ssid, channel, freq, signal_dbm, width_mhz, ts) VALUES
+		 ('rt1', 'wlan0', 'not-a-bssid', 'basura', 6, 2437, -50, 20, ?),
+		 ('rt1', 'wlan0', '00:11:22:33:44:55', 'vecino', 6, 2437, -62, 20, ?)`,
+		now, now,
+	); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	st := channelplan.NewStore(d.DB)
+	got, err := st.RecentScans("rt1", time.Hour)
+	if err != nil {
+		t.Fatalf("una fila corrupta no debe tumbar RecentScans: %v", err)
+	}
+	if len(got) != 1 || got[0].BSSID != macaddr.MustParse("00:11:22:33:44:55") {
+		t.Fatalf("esperaba solo la fila válida, got %+v", got)
 	}
 }
 
@@ -117,7 +145,7 @@ func TestRecentScansOwnPorSemillaExacta(t *testing.T) {
 	defer d.Close()
 
 	st := channelplan.NewStore(d.DB)
-	st.SetOwnSeeds(func() []string { return []string{"1e:bf:ce:02:7f:48"} })
+	st.SetOwnSeeds(func() []macaddr.MAC { return []macaddr.MAC{macaddr.MustParse("1e:bf:ce:02:7f:48")} })
 	now := time.Now().Unix()
 	scans := []probe.ScanResult{
 		{Iface: "wlan0", BSSID: "1E:BF:CE:02:7F:48", SSID: "Casa-2.4", Channel: 1, Freq: 2412, Signal: -53},
@@ -338,7 +366,7 @@ func TestRecentScansDedupBSSID(t *testing.T) {
 		t.Fatalf("esperaba 2 vecinos dedup, got %d: %+v", len(got), got)
 	}
 	for _, r := range got {
-		if r.BSSID == "AA:AA:AA:AA:AA:01" && r.Signal != -55 {
+		if r.BSSID == macaddr.MustParse("AA:AA:AA:AA:AA:01") && r.Signal != -55 {
 			t.Errorf("el vecino A debe reportar la señal MÁS RECIENTE (-55), got %d", r.Signal)
 		}
 	}
@@ -741,7 +769,8 @@ func TestSaveScanNormalizesAndDropsInvalidBSSID(t *testing.T) {
 	defer d.Close()
 
 	st := channelplan.NewStore(d.DB)
-	st.SetOwnSeeds(func() []string { return []string{"02:00:00:00:00:AA"} })
+	wantBSSID := macaddr.MustParse("02:00:00:00:00:AA")
+	st.SetOwnSeeds(func() []macaddr.MAC { return []macaddr.MAC{wantBSSID} })
 
 	scans := []probe.ScanResult{
 		{Iface: "wlan0", BSSID: "02-00-00-00-00-aa", SSID: "lab-own", Channel: 1, Freq: 2412, Signal: -55},
@@ -759,7 +788,7 @@ func TestSaveScanNormalizesAndDropsInvalidBSSID(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("esperaba solo 1 scan válido (descartando vacío e inválido), obtuve %d: %+v", len(got), got)
 	}
-	if got[0].BSSID != "02:00:00:00:00:AA" {
+	if got[0].BSSID != wantBSSID {
 		t.Fatalf("BSSID = %q, esperaba forma canónica 02:00:00:00:00:AA", got[0].BSSID)
 	}
 	if !got[0].Own {

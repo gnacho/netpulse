@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/agent/probe"
 	"github.com/gnacho/netpulse/server-go/internal/db"
 	"github.com/gnacho/netpulse/server-go/internal/logonce"
@@ -50,7 +51,7 @@ func TestSaveScanWarnsOncePerInvalidBSSID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RecentScans: %v", err)
 	}
-	if len(got) != 1 || got[0].BSSID != "02:00:00:00:00:01" {
+	if len(got) != 1 || got[0].BSSID != macaddr.MustParse("02:00:00:00:00:01") {
 		t.Fatalf("scans guardados = %+v, esperaba solo 02:00:00:00:00:01", got)
 	}
 }
