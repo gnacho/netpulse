@@ -46,7 +46,7 @@ func TestExtractMacFromOid(t *testing.T) {
 	}
 	for _, tt := range tests {
 		got := extractMacFromOid(tt.name, prefix)
-		if got != tt.want {
+		if got.String() != tt.want {
 			t.Errorf("extractMacFromOid(%q) = %q; want %q", tt.name, got, tt.want)
 		}
 	}
@@ -69,7 +69,7 @@ func TestExtractMacFromOidDot1q(t *testing.T) {
 	}
 	for _, tt := range tests {
 		got := extractMacFromOid(tt.name, prefix)
-		if got != tt.want {
+		if got.String() != tt.want {
 			t.Errorf("extractMacFromOid(%q) = %q; want %q", tt.name, got, tt.want)
 		}
 	}
@@ -79,7 +79,7 @@ func TestExtractMacFromOidDot1q(t *testing.T) {
 // con basura al final (p. ej. "2abc") se rechaza en lugar de aceptarse como 2.
 func TestExtractMacFromOidRejectsTrailingGarbage(t *testing.T) {
 	oid := OidDot1dTpFdbPort + ".2abc.0.0.0.0.1"
-	if got := extractMacFromOid(oid, OidDot1dTpFdbPort); got != "" {
+	if got := extractMacFromOid(oid, OidDot1dTpFdbPort); got.IsValid() {
 		t.Fatalf("extractMacFromOid(%q) = %q, esperaba vacío", oid, got)
 	}
 }
