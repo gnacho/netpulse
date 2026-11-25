@@ -41,7 +41,8 @@ func TestBeaconWarnsOncePerInvalidMAC(t *testing.T) {
 		}
 	}
 	joined := strings.Join(lines, "\n")
-	if !strings.Contains(joined, `FDB entry with invalid MAC "mala"`) || !strings.Contains(joined, `bridge MAC "mala"`) {
+	if !strings.Contains(joined, `beacon.fdb router=switch16: ignoring invalid MAC "mala"`) ||
+		!strings.Contains(joined, `beacon.bridge router=switch16: ignoring invalid MAC "mala"`) {
 		t.Fatalf("avisos: %q", lines)
 	}
 

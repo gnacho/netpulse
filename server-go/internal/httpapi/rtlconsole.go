@@ -491,7 +491,7 @@ func (s *server) attachRTLConsole(slug, host string, pl *probe.Payload) {
 	b.Release.Description = "RTLPlayground " + e.Firmware
 	sd := &probe.SystemData{
 		Board:     b,
-		BridgeMAC: strings.ToUpper(e.MAC),
+		BridgeMAC: canonMAC(e.MAC),
 	}
 	// Sin /cmd time (reloj sin sincronizar) no hay uptime que dar: se omite en
 	// vez de inventar una cifra desde el epoch (#2363).
