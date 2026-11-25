@@ -336,7 +336,10 @@ func TestNICsOfConfigReadsTag(t *testing.T) {
 		"net2": "bridge=vmbr0,hwaddr=BC:24:11:00:00:03,ip=dhcp,name=eth2,type=veth",
 		"net3": "bridge=vmbr0,hwaddr=BC:24:11:00:00:04,tag=0",
 	}
-	nics := NICsOfConfig(cfg)
+	nics, bad := NICsOfConfig(cfg)
+	if len(bad) != 0 {
+		t.Fatalf("hwaddr inválidas inesperadas: %+v", bad)
+	}
 	if len(nics) != 4 {
 		t.Fatalf("nics: %+v (want 4)", nics)
 	}
@@ -355,5 +358,25 @@ func TestNICsOfConfigReadsTag(t *testing.T) {
 	wantMACs := []string{"BC:24:11:00:00:01", "BC:24:11:00:00:02", "BC:24:11:00:00:03", "BC:24:11:00:00:04"}
 	if !reflect.DeepEqual(macs, wantMACs) {
 		t.Fatalf("macs: %v (want %v)", macs, wantMACs)
+	}
+}
+
+// TestNICsOfConfigReportsInvalidHwaddr: una hwaddr inválida descarta la NIC y
+// se devuelve en el segundo valor para que el llamador decida cómo avisar;
+// una hwaddr vacía no se reporta.
+func TestNICsOfConfigReportsInvalidHwaddr(t *testing.T) {
+	cfg := map[string]any{
+		"net0": "bridge=vmbr0,hwaddr=xyz,ip=dhcp",
+		"net1": "bridge=vmbr0,hwaddr=,ip=dhcp",
+		"net2": "virtio=BC:24:11:00:00:02,bridge=vmbr1",
+	}
+	nics, bad := NICsOfConfig(cfg)
+	wantNICs := []NIC{{MAC: "BC:24:11:00:00:02", Bridge: "vmbr1"}}
+	if !reflect.DeepEqual(nics, wantNICs) {
+		t.Fatalf("nics: %+v (want %+v)", nics, wantNICs)
+	}
+	wantBad := []InvalidHwaddr{{NIC: "net0", Raw: "xyz"}}
+	if !reflect.DeepEqual(bad, wantBad) {
+		t.Fatalf("bad: %+v (want %+v)", bad, wantBad)
 	}
 }

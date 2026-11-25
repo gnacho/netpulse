@@ -232,14 +232,21 @@ type NIC struct {
 	Bridge string
 }
 
+// InvalidHwaddr describe una NIC cuya hwaddr no se pudo normalizar a MAC.
+type InvalidHwaddr struct {
+	NIC string
+	Raw string
+}
+
 // NICsOfConfig returns the NICs of a VM/CT config, in net<N> order so the
 // result is stable between polls. Proxmox exposes each NIC as "net0": "…":
 //
 //	LXC:  net0: bridge=vmbr0,hwaddr=BC:24:11:XX:XX:XX,ip=dhcp,name=eth0,type=veth
 //	QEMU: net0: virtio=BC:24:11:XX:XX:XX,bridge=vmbr0   (MAC tras el modelo)
 //
-// MACs are normalised to upper case with ':'.
-func NICsOfConfig(cfg map[string]any) []NIC {
+// MACs are normalised to upper case with ':'. También devuelve los campos
+// hwaddr no vacíos que no son una MAC válida para que el llamador los registre.
+func NICsOfConfig(cfg map[string]any) ([]NIC, []InvalidHwaddr) {
 	keys := make([]string, 0, len(cfg))
 	for k := range cfg {
 		if strings.HasPrefix(k, "net") {
@@ -248,6 +255,7 @@ func NICsOfConfig(cfg map[string]any) []NIC {
 	}
 	sort.Strings(keys)
 	var out []NIC
+	var bad []InvalidHwaddr
 	for _, k := range keys {
 		s, ok := cfg[k].(string)
 		if !ok {
@@ -257,7 +265,11 @@ func NICsOfConfig(cfg map[string]any) []NIC {
 		for _, field := range strings.Split(s, ",") {
 			switch {
 			case strings.HasPrefix(field, "hwaddr="):
-				nic.MAC = normMAC(field[len("hwaddr="):])
+				raw := field[len("hwaddr="):]
+				nic.MAC = normMAC(raw)
+				if nic.MAC == "" && raw != "" {
+					bad = append(bad, InvalidHwaddr{NIC: k, Raw: raw})
+				}
 			case strings.HasPrefix(field, "bridge="):
 				nic.Bridge = field[len("bridge="):]
 			case strings.HasPrefix(field, "tag="):
@@ -277,12 +289,12 @@ func NICsOfConfig(cfg map[string]any) []NIC {
 			out = append(out, nic)
 		}
 	}
-	return out
+	return out, bad
 }
 
 // MACsOfConfig extrae las MACs de una config de VM/CT (ver NICsOfConfig).
 func MACsOfConfig(cfg map[string]any) []string {
-	nics := NICsOfConfig(cfg)
+	nics, _ := NICsOfConfig(cfg)
 	if len(nics) == 0 {
 		return nil
 	}
