@@ -63,7 +63,7 @@ func TestNameSourceSurvivesRetentionAndRestart(t *testing.T) {
 	}
 	defer reopened.Close()
 	liveAfterRestart := NewLive(nil, reopened, []RouterConfig{cfg}, nil)
-	ghosts := liveAfterRestart.ghostDevices(nil)
+	ghosts := liveAfterRestart.ghostDevices(nil, nil)
 	if len(ghosts) != 1 || ghosts[0].NameSource != "mdns" {
 		t.Fatalf("after restart = %+v, want one ghost with mdns source", ghosts)
 	}
