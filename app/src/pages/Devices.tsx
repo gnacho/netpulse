@@ -1842,7 +1842,7 @@ export default function Devices() {
       }
       return a.name.localeCompare(b.name, numLocale())
     })
-  }, [allDevices, online, onlyWeak, weakDbm, onlyUnprotected, routerIds, bandsEffective, groups, q, sort, routers])
+  }, [allDevices, online, onlyWeak, weakDbm, minSignal, onlyUnprotected, routerIds, bandsEffective, groups, q, sort, routers])
 
   // #1207: export CSV de la vista filtrada actual (cliente, sin backend).
   const exportCsv = useCallback(() => {
