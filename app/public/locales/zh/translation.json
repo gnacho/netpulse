@@ -146,7 +146,10 @@
     "recentAlerts": {
       "allRead": "已全部处理，没有未读告警。",
       "emptyTitle": "无告警",
+      "emptyUnreadDesc": "所有告警均已读。关闭筛选即可查看完整记录。",
+      "emptyUnreadTitle": "没有未读告警",
       "lastCheck": "上次检查 30 秒前",
+      "openLog": "打开告警记录",
       "recheck": "重新检查",
       "unreadOnly": "仅未读"
     },

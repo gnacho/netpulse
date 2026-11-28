@@ -751,7 +751,10 @@
     "recentAlerts": {
       "allRead": "All caught up. No unread alerts.",
       "emptyTitle": "No alerts",
+      "emptyUnreadDesc": "Every alert is read. Turn off the filter to see the whole log.",
+      "emptyUnreadTitle": "No unread alerts",
       "lastCheck": "Last check 30s ago",
+      "openLog": "Open the alert log",
       "recheck": "Check again",
       "unreadOnly": "Unread only"
     },
