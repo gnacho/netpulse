@@ -172,6 +172,14 @@ func (s *server) recordAgentReject(slug, reason string) {
 	if s.db == nil {
 		return
 	}
+	// #2219: un slug sin token registrado no deja rastro. Este camino corre
+	// con un token que acaba de fallar, así que cualquiera que alcance el
+	// endpoint podría llenar kv con slugs inventados, y el listado de agentes
+	// escanea esa tabla con un LIKE en cada llamada.
+	var one int
+	if err := s.db.QueryRow("SELECT 1 FROM kv WHERE key = ?", agentTokenKey(slug)).Scan(&one); err != nil {
+		return
+	}
 	_, _ = s.db.Exec(
 		`INSERT INTO kv (key, value) VALUES (?, ?)
 		 ON CONFLICT(key) DO UPDATE SET value=excluded.value`,
