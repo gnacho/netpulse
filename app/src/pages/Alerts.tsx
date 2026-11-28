@@ -58,6 +58,7 @@ import {
 import { buildAlertFeed, buildLiveFeed, DAY_ORDER } from '@/data/alertFeed'
 import type { FeedDay, FeedEvent, FeedSpark } from '@/data/alertFeed'
 import { useNetPulse } from '@/data/DataProvider'
+import { readUnreadOnly, writeUnreadOnly } from '@/lib/alertViewPrefs'
 import { RulesManager } from '@/components/RulesManager'
 import { cn } from '@/lib/utils'
 
@@ -94,8 +95,8 @@ const CATEGORY_META: Record<AlertCategory, { icon: LucideIcon; tile: string }> =
 
 const LEVEL_ORDER: readonly AlertConfigLevel[] = ['urgent', 'all', 'none']
 
-// #1122: preferencia de vista persistida en localStorage.
-const UNREAD_ONLY_KEY = 'netpulse-alerts-onlyUnread'
+// #1122/#2217: la preferencia de vista "solo no leídas" vive en
+// `@/lib/alertViewPrefs`, compartida con la tarjeta del Resumen.
 
 // ---------------------------------------------------------------------------
 // Filtros
@@ -687,12 +688,12 @@ export default function Alerts() {
   const [sev, setSev] = useState<SevFilter>('todas')
   const [cats, setCats] = useState<ReadonlySet<AlertCategory>>(new Set())
   const [searchParams] = useSearchParams()
-  // Persistencia de la opción de vista: sobrevive a recargas y sesiones.
-  // #2214: sin preferencia guardada arranca mostrando el registro completo;
-  // el chip "Solo no leídas" y ?unread=1 en la URL activan el filtro.
+  // Persistencia de la opción de vista: sobrevive a recargas y sesiones, y es
+  // la misma que usa la tarjeta del Resumen (#2217). Sin preferencia guardada
+  // arranca mostrando solo las no leídas; `?unread=1` la fuerza desde la URL.
   const [onlyUnread, setOnlyUnread] = useState(() => {
     if (searchParams.get('unread') === '1') return true
-    return localStorage.getItem(UNREAD_ONLY_KEY) === '1'
+    return readUnreadOnly()
   })
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [burst, setBurst] = useState(0)
@@ -717,7 +718,7 @@ export default function Alerts() {
   const unreadInFeed = useMemo(() => alertFeed.filter((ev) => !ev.read).length, [alertFeed])
 
   const setOnlyUnreadPersisted = (v: boolean) => {
-    localStorage.setItem(UNREAD_ONLY_KEY, v ? '1' : '0')
+    writeUnreadOnly(v)
     setOnlyUnread(v)
   }
 
