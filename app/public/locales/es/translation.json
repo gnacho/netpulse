@@ -12,6 +12,9 @@
       "hoy": "Hoy"
     },
     "emptyDesc": "No hay nada que requiera tu atención. La red está tranquila.",
+    "emptyFilteredAction": "Ver todas las alertas",
+    "emptyFilteredDesc": "Todas las alertas de esta vista están leídas. Desactiva \"Solo no leídas\" para ver el registro completo.",
+    "emptyFilteredTitle": "No hay alertas sin leer",
     "emptyTitle": "Silencio total",
     "eventCount_one": "1 evento",
     "eventCount_other": "{{count}} alertas",
@@ -748,7 +751,10 @@
     "recentAlerts": {
       "allRead": "Todo en orden. No hay alertas sin leer.",
       "emptyTitle": "Sin alertas",
+      "emptyUnreadDesc": "Todas las alertas están leídas. Desactiva el filtro para ver el registro completo.",
+      "emptyUnreadTitle": "No hay alertas sin leer",
       "lastCheck": "Última comprobación hace 30 s",
+      "openLog": "Abrir el registro de alertas",
       "recheck": "Volver a comprobar",
       "unreadOnly": "Solo no leídas"
     },
