@@ -168,8 +168,18 @@ func agentRejectReasonKey(slug string) string { return agentRejectReasonKeyPrefi
 // autenticación (#1717): la tabla de agentes lo muestra como badge hasta que
 // un push válido lo limpia. Con el motivo (#2211) el panel puede decir por
 // qué, que es la diferencia entre "mira el reloj del router" y "reinícialo".
+//
+// #2219: solo se anota si el slug tiene token registrado. Un slug inventado
+// que llega con un Bearer incorrecto es lo que ve cualquiera que alcance el
+// endpoint, y sin esta guarda cada nombre dejaba dos filas en kv para
+// siempre (nada las limpia: un push válido y la baja de agente necesitan un
+// agente real).
 func (s *server) recordAgentReject(slug, reason string) {
 	if s.db == nil {
+		return
+	}
+	var exists int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM kv WHERE key = ?", agentTokenKey(slug)).Scan(&exists); err != nil || exists == 0 {
 		return
 	}
 	_, _ = s.db.Exec(
