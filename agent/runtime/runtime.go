@@ -197,7 +197,9 @@ func Run(ctx context.Context, opts Options) error {
 				if !ev.Connected {
 					action = "disassoc"
 				}
-				log.Info("[netpulse-agent] iw evento", "action", action, "mac", ev.MAC, "iface", ev.Iface)
+				// Debug: un cliente que va y viene escribe varias de estas
+				// por minuto, y en el embedidor (NetGrip) llegan a syslog.
+				log.Debug("[netpulse-agent] iw evento", "action", action, "mac", ev.MAC, "iface", ev.Iface)
 				payload := prober.BuildWireless(ctx, opts.Slug, opts.Version)
 				withMeta(payload, opts)
 				payload.PanelPort = opts.PanelPort

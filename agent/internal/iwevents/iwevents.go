@@ -80,13 +80,17 @@ func parseLine(line string) (Event, bool) {
 	}
 	mac = mac[:17] // aa:bb:cc:dd:ee:ff
 
-	// Extraer iface: lo que va entre el timestamp y ":" antes de "del/new station"
+	// Extraer iface: lo que va entre el timestamp y ":" antes de "del/new
+	// station". Se corta por el primer separador en vez de por una posición
+	// fija: con el formato de `iw event -t` (1726000000.123456: phy2-ap0: ...)
+	// el resto empieza por ": " y el indice 0 descartaba la interfaz siempre.
 	iface := ""
-	if idx := strings.Index(line, ": "); idx > 17 {
-		rest := line[17:] // saltar timestamp (10 dígitos + punto + microsegundos)
-		if idx2 := strings.Index(rest, ": "); idx2 > 0 {
-			iface = strings.TrimSpace(rest[:idx2])
-		}
+	rest := line
+	if idx := strings.Index(line, ": "); idx >= 0 {
+		rest = line[idx+2:]
+	}
+	if idx2 := strings.Index(rest, ": "); idx2 > 0 {
+		iface = strings.TrimSpace(rest[:idx2])
 	}
 
 	return Event{Connected: connected, MAC: mac, Iface: iface}, true
