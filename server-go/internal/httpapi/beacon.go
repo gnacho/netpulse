@@ -23,6 +23,7 @@ import (
 	"log"
 	"net"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
@@ -66,6 +67,85 @@ type beaconSFP struct {
 	TxP  float64 `json:"txp"`
 }
 
+// beaconLldp: un vecino LLDP recibido por el switch (#2184). El firmware lo
+// manda como lista opcional porque el 8051 paga cada byte: claves cortas y
+// campos que no se anuncian se omiten. El servidor lo traduce al contrato que
+// ya consumen el agente (`probe.LldpNeighbor`) y el adaptador SNMP, así que no
+// añade reglas nuevas a la topología.
+type beaconLldp struct {
+	P     int      `json:"p"`              // puerto local 1..32
+	Cmac  string   `json:"cmac,omitempty"` // id del chasis tipo MAC
+	Cname string   `json:"cn,omitempty"`   // system name del chasis
+	Mgmt  string   `json:"mgmt,omitempty"` // primera dirección de gestión
+	Caps  []string `json:"caps,omitempty"` // capacidades enabled
+	PD    string   `json:"pd,omitempty"`   // descripción del puerto remoto
+}
+
+// Límites de la sección LLDP: un datagrama llega de la red y el vecino es un
+// tercero, así que nada de lo que traiga puede crecer sin tope.
+const (
+	maxBeaconLldpNeighbors = 64
+	maxBeaconLldpRunes     = 128
+	maxBeaconLldpCaps      = 8
+)
+
+// beaconLldpData traduce la sección opcional al contrato compartido. nil =
+// sección ausente, y entonces el servidor conserva la última buena (mismo
+// anti-parpadeo que el resto de extras). Una entrada sin identidad (ni chasis
+// ni MAC) o con puerto imposible se descarta sin tirar el resto.
+func beaconLldpData(entries *[]beaconLldp) *probe.LldpData {
+	if entries == nil {
+		return nil
+	}
+	out := &probe.LldpData{Available: true, Neighbors: []probe.LldpNeighbor{}}
+	for _, e := range *entries {
+		if len(out.Neighbors) >= maxBeaconLldpNeighbors {
+			break
+		}
+		if e.P < 1 || e.P > 32 {
+			continue
+		}
+		n := probe.LldpNeighbor{
+			Port:       fmt.Sprintf("lan%d", e.P),
+			ChassisMac: macaddr.Normalize(e.Cmac),
+			Chassis:    beaconLldpText(e.Cname),
+			PortDesc:   beaconLldpText(e.PD),
+		}
+		if mgmt := beaconLldpText(e.Mgmt); net.ParseIP(mgmt) != nil {
+			n.Mgmt = mgmt
+		}
+		for _, c := range e.Caps {
+			if len(n.Caps) >= maxBeaconLldpCaps {
+				break
+			}
+			if c := beaconLldpText(c); c != "" {
+				n.Caps = append(n.Caps, c)
+			}
+		}
+		if n.Chassis == "" && n.ChassisMac == "" {
+			continue
+		}
+		out.Neighbors = append(out.Neighbors, n)
+	}
+	return out
+}
+
+// beaconLldpText limpia un texto del anuncio: sin caracteres de control, sin
+// espacios sobrantes y acotado en runas para no cortar un UTF-8 a la mitad.
+func beaconLldpText(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > maxBeaconLldpRunes {
+		s = string(r[:maxBeaconLldpRunes])
+	}
+	return s
+}
+
 // beaconPacket: spec v1 del datagrama (una línea JSON ASCII, ~400 B).
 // Dev/Fw son opcionales: los lleva el ANUNCIO de descubrimiento (broadcast,
 // sin token) para que el switch pueda encontrarse antes del pareado.
@@ -95,6 +175,10 @@ type beaconPacket struct {
 	// SFP (#313): diagnóstico digital de bocas ópticas con DOM. Opcional;
 	// solo si el switch tiene módulos SFP. Por puerto (n = número de boca).
 	SFP []beaconSFP `json:"sfp,omitempty"`
+	// LLDP (#2184): vecinos recibidos por el switch. Puntero a propósito:
+	// ausente = build sin tabla LLDP (se conserva la última buena), [] =
+	// cero vecinos, que sí es un dato.
+	Lldp *[]beaconLldp `json:"lldp,omitempty"`
 }
 
 // beaconCandidate: un switch embebido anunciándose por broadcast SIN parar
@@ -276,6 +360,12 @@ func (s *server) ingestBeacon(src string, raw []byte) {
 		Kind:     "external",
 		Interval: beaconIntervalSec,
 		Data:     probe.PayloadData{FDB: &probe.FDBData{MACs: macs, Ports: ports}},
+	}
+	// #2184: vecinos LLDP recibidos por el switch. Solo los lleva el
+	// datagrama de estado; el de FDB no los repite y el anti-parpadeo del
+	// consumidor conserva la última sección buena.
+	if ld := beaconLldpData(p.Lldp); ld != nil {
+		pl.Data.Lldp = ld
 	}
 	// #865: si el beacon trae fw/up/mac (spec 2026-09), son más frescos que
 	// el sondeo de consola y no necesitan login web, que con la sesión única

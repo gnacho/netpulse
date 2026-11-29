@@ -16,7 +16,9 @@ Con un build reciente del beacon, NetPulse puede mostrar:
 - Tabla de reenvío MAC cada 300 segundos.
 - Versión de firmware, MAC de gestión y uptime cuando el build los incluye.
 
-El beacon no aporta CPU, RAM ni temperatura del switch. Tampoco transporta una tabla de vecinos LLDP. La emisión LLDP y el tratamiento RMA son funciones de configuración del switch documentadas en la guía del firmware.
+El beacon no aporta CPU, RAM ni temperatura del switch. La emisión LLDP y el tratamiento RMA son funciones de configuración del switch documentadas en la guía del firmware.
+
+Un build que recibe LLDP puede enviar además los vecinos aprendidos, como sección opcional `lldp` (#2184). Cada entrada lleva el número de boca local, el id de chasis o el nombre del sistema remoto, la primera dirección de gestión, las capacidades activas y la descripción del puerto remoto. La sección es opcional y acotada: 64 vecinos como máximo y 128 caracteres por campo de texto, así que cuesta unos 80 a 120 bytes por vecino en el datagrama. Un build sin la sección simplemente no la envía, y el servidor conserva entonces los últimos vecinos conocidos; una lista vacía significa que el switch no recibió nada, que no es lo mismo que no saberlo.
 
 Hoy un dispositivo alimentado por beacon no puede usar SNMP como segunda fuente en NetPulse. El SNMP opcional del firmware puede utilizarse de forma independiente, pero no añade otra fuente al mismo dispositivo de NetPulse.
 
