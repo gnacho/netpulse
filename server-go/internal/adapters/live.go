@@ -4189,6 +4189,10 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			// El del gateway ya lo recogió arriba #1485 como WanSide salvo que
 			// haya un override explícito "on" para wanPort.
 			if !resolveDiscovery(p, p.arpDevs[mac], uplinks).allowed() {
+				// Solo se oculta, nunca se purga: un Off no debe borrar el
+				// historial de una red, y un vecino del uplink de una unidad
+				// puede ser cliente de otra.
+				markNonClient(mac, false)
 				continue
 			}
 			seen[mac] = seenInfo{routerID: routerID, band: "cable"}
