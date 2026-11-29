@@ -218,6 +218,11 @@ type routerPolled struct {
 	// reported (no such panel, or an older agent); an empty uplink list =
 	// reported, and there is nothing to show.
 	multiWan *MultiWanInfo
+	// workloads (#2227): the nested guests a hypervisor-class host runs, as
+	// its pusher's `workloads` section reports them. Detail-page census
+	// data only: these never become clients or graph nodes. nil = never
+	// reported.
+	workloads *WorkloadsInfo
 	// discovery: mDNS services + randomized MACs (#338). nil = sin datos
 	// (umdns no instalado o sonda fallida).
 	discovery *probe.DiscoveryData
@@ -264,6 +269,10 @@ type extrasSnapshot struct {
 	// the page every time a device associates. Unlike wanInfo, which is a
 	// live address and must never be recycled, this is structural.
 	multiWan *MultiWanInfo
+	// workloads: last good `workloads` section (#2227). Same anti-blink
+	// rule as multiWan: it only ever arrives in a full push, and an
+	// event-driven push without it must not empty the panel.
+	workloads *WorkloadsInfo
 	// system (#441): última sección system BUENA del payload del agente.
 	// Los pushes event-driven (wireless-only) van sin ella; sin este cache
 	// las vitales del router parpadeaban a 0 entre pushes completos.
@@ -5244,10 +5253,15 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 	if p != nil {
 		multiWan = p.multiWan
 	}
+	var workloads *WorkloadsInfo
+	if p != nil {
+		workloads = p.workloads
+	}
 	detail := &RouterDetail{
 		Router: router, Ports: enriched, Radios: radios, Backhaul: nil,
 		Series:  PerfSeries{H1: seriesOf("1h"), H24: seriesOf("24h"), D7: seriesOf("7d")},
 		Clients: clients, Extras: extras, Vlans: vlans, Networks: networks, MultiWan: multiWan,
+		Workloads: workloads,
 	}
 	// #930: contadores de salud SNMP del router (solo si se sondea por SNMP).
 	if cfg.SnmpEnabled {

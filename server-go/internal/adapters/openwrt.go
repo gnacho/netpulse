@@ -124,6 +124,8 @@ type (
 	WanUplink       = probe.WanUplink
 	VlanEntry       = probe.VlanEntry
 	DhcpReservation = probe.DhcpReservation
+	WorkloadsInfo   = probe.Workloads
+	WorkloadItem    = probe.WorkloadItem
 )
 
 // NewOpenWrtClient crea el cliente de un router.

@@ -1331,6 +1331,21 @@
       "stickyNote": "Each client stays on one connection at a time, so from a single computer you see one address, not a mix.",
       "source": "Configured in this router's own panel. NetPulse only shows it."
     },
+    "workloads": {
+      "title": "Workloads",
+      "total_one": "{{count}} workload",
+      "total_other": "{{count}} workloads",
+      "empty": "This host reports no workloads.",
+      "showAll": "Show all {{n}}",
+      "collapse": "Collapse",
+      "state": {
+        "running": "Running",
+        "pending": "Pending",
+        "stopped": "Stopped",
+        "unknown": "Unknown"
+      },
+      "source": "Pushed by the host itself. NetPulse only shows it."
+    },
     "wireguard": {
       "lastIp": "Last IP",
       "peersConnected": "Connected peers",

@@ -36,6 +36,7 @@ import type {
   TrafficPoint,
   VlanPort,
   MultiWanInfo,
+  WorkloadsInfo,
   WanInfo,
   WireGuardStats,
 } from '@/data/types'
@@ -107,6 +108,9 @@ export interface RouterDetailData {
   /** Las varias conexiones a internet del router, si reporta más de una.
    *  Solo lectura: las gestiona el panel del propio router. */
   multiWan?: MultiWanInfo
+  /** #2227: las cargas anidadas de un host clase hipervisor (pods de un
+   *  nodo, VMs de un hypervisor). Censo del detalle: nunca nodos del grafo. */
+  workloads?: WorkloadsInfo
   /** Salud del sondeo SNMP (#930): contadores de éxito/fallo por router.
    *  Ausente en routers que no se sondean por SNMP. */
   snmpOk?: number
@@ -1410,6 +1414,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         vlans?: VlanPort[]
         networks?: NetworkInfo[]
         multiWan?: MultiWanInfo
+        workloads?: WorkloadsInfo
         snmpOk?: number
         snmpFail?: number
         snmpConsecFail?: number
@@ -1432,6 +1437,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         vlans: json.vlans,
         networks: json.networks,
         multiWan: json.multiWan,
+        workloads: json.workloads,
         snmpOk: json.snmpOk,
         snmpFail: json.snmpFail,
         snmpConsecFail: json.snmpConsecFail,
