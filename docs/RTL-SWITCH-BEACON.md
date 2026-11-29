@@ -16,7 +16,9 @@ With a current beacon build, NetPulse can show:
 - The MAC forwarding table every 300 seconds.
 - Firmware version, management MAC and uptime when included by the build.
 
-The beacon does not provide CPU, RAM or switch temperature. It also does not carry an LLDP neighbour table. LLDP transmission and RMA handling are switch configuration features documented in the firmware guide.
+The beacon does not provide CPU, RAM or switch temperature. LLDP transmission and RMA handling are switch configuration features documented in the firmware guide.
+
+A build that receives LLDP can also send the neighbours it learned, as an optional `lldp` section (#2184). Each entry carries the local port number, the remote chassis id or system name, the first management address, the enabled capabilities and the remote port description. The section is optional and bounded: 64 neighbours at most and 128 characters per text field, so it costs roughly 80 to 120 bytes per neighbour in the datagram. A build without the section simply does not send it, and the server then keeps the last known neighbours; an empty list means the switch received nothing, which is a different thing from not knowing.
 
 A beacon-fed device cannot currently use SNMP as a second NetPulse source. Optional SNMP support in the firmware can be used independently, but it does not add another source to the same NetPulse device.
 
