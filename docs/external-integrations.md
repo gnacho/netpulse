@@ -65,6 +65,7 @@ Start read-only. A useful first slice normally contains only data that already f
 - ARP through `data.arp` and `data.arpDevs`.
 - Interface counters through `data.netIf`.
 - LLDP neighbors through `data.lldp`.
+- The nested guests of a hypervisor-class host (pods, VMs, containers) through `data.workloads` (#2227).
 
 For example, a Bbox, MikroTik or UniFi integration can begin with system, WAN, wireless, DHCP and port data. Optical-line details, instant per-client rates or vendor-specific actions may need a later contract proposal.
 

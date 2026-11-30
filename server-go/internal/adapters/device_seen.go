@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"fmt"
+	"log"
 	"net"
 	"strings"
 	"time"
@@ -128,8 +129,8 @@ func (l *Live) reviveTombstoned(tomb map[string]bool, devices []Device) {
 // tratarse como clientes - MAC base de cada unidad (tabla routers), MAC de
 // bridge del último push de cada agente (la "mgmt" que los switches aprenden
 // por FDB) y BSSID de cada radio (#1307, p.ej. ap1-phy1-mac-addr: los AP se
-// ven a sí mismos como estaciones stale). La usan el purge del registro y
-// el filtrado de las listas finales.
+// ven a sí mismos como estaciones stale). La usa filterTombstoned para
+// retirarlas de la lista final.
 func (l *Live) fleetSeenMACs() map[string]bool {
 	macs := map[string]bool{}
 	// MAC base de cada unidad (tabla routers).
@@ -161,47 +162,29 @@ func (l *Live) fleetSeenMACs() map[string]bool {
 	return macs
 }
 
-// purgeFleetSeen (#1278): borra del registro la MAC base de las unidades de
-// flota. Las bocas/gestiones de los propios equipos se aprendían como
-// "clientes" vía FDB de los switches y quedaban como fantasmas offline para
-// siempre. Purgamos todo el conjunto de fleetSeenMACs (base + bridge +
-// BSSID de radios, #1307); las lápidas del borrado manual van aparte.
-func (l *Live) purgeFleetSeen() {
-	macs := l.fleetSeenMACs()
-	for m := range macs {
-		_, _ = l.db.Exec("DELETE FROM device_seen WHERE mac = ?", m)
-	}
-}
-
-// purgeWanSideSeen borra del registro las MACs que hoy son vecinas del
-// segmento WAN (#2183). Antes se persistían como cualquier cliente y, al
-// dejar de aparecer en el ARP, salían como fantasmas offline en el
-// inventario para siempre. No son equipos de esta red.
-func (l *Live) purgeWanSideSeen(devices []Device) {
-	if l.db == nil {
+// purgeSeenMACs borra de device_seen las MACs que seguro no son clientes
+// (flota, sondas BLA, segmento WAN y peer de la ruta por defecto del
+// gateway). No trocea el IN: modernc.org/sqlite compila con
+// SQLITE_MAX_VARIABLE_NUMBER=32766.
+func (l *Live) purgeSeenMACs(macs map[string]bool) {
+	if l.db == nil || len(macs) == 0 {
 		return
 	}
-	macs := make([]any, 0, len(devices))
-	placeholders := ""
-	for _, d := range devices {
-		if !d.WanSide {
-			continue
-		}
-		mac := normSeenMAC(d.MAC)
-		if mac == "" {
-			continue
-		}
-		macs = append(macs, mac)
-		if placeholders == "" {
-			placeholders = "?"
-		} else {
-			placeholders += ",?"
+	seen := make(map[string]bool, len(macs))
+	args := make([]any, 0, len(macs))
+	for raw := range macs {
+		if m := normSeenMAC(raw); m != "" && !seen[m] {
+			seen[m] = true
+			args = append(args, m)
 		}
 	}
-	if len(macs) == 0 {
+	if len(args) == 0 {
 		return
 	}
-	_, _ = l.db.Exec("DELETE FROM device_seen WHERE mac IN ("+placeholders+")", macs...)
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")
+	if _, err := l.db.Exec("DELETE FROM device_seen WHERE mac IN ("+placeholders+")", args...); err != nil {
+		log.Printf("[netpulse] device_seen: purge failed: %v", err)
+	}
 }
 
 // noteDevicesSeen actualiza el registro (#954) y devuelve los clientes que
@@ -217,7 +200,6 @@ func (l *Live) noteDevicesSeen(devices []Device, nowMs int64) []Device {
 	if l.db == nil {
 		return nil
 	}
-	l.purgeFleetSeen()
 	tomb, err := l.db.DeletedClients()
 	if err != nil {
 		tomb = map[string]bool{}
@@ -517,8 +499,9 @@ func (l *Live) seenByMac() (map[string]seenRow, error) {
 // ninguna fuente viva (lease caducado, ARP limpiada, FDB envejecido) y por
 // tanto buildDevices no emite. Se listan como offline con su último nombre
 // y último seen: retención indefinida (#1145). El front los distingue por
-// Online=false y su LastSeenMs antiguo.
-func (l *Live) ghostDevices(devices []Device) []Device {
+// Online=false y su LastSeenMs antiguo. Omite también las MACs de excluded:
+// presentes este tick, pero descartadas como no-clientes por buildDeviceSet.
+func (l *Live) ghostDevices(devices []Device, excluded map[string]bool) []Device {
 	if l.db == nil {
 		return nil
 	}
@@ -551,7 +534,7 @@ func (l *Live) ghostDevices(devices []Device) []Device {
 	var out []Device
 	for rawMac, s := range byMac {
 		mac := normSeenMAC(rawMac)
-		if live[mac] {
+		if live[mac] || excluded[mac] {
 			continue
 		}
 		if tomb[mac] {

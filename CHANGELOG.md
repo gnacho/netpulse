@@ -9,6 +9,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Added
 
+- A host that runs other machines - an RKE2 node, a PVE box, a Docker host - can report the guests nested inside it through an optional `workloads` section in the push: stable id, name, kind and state per guest. The server keeps the census as reported and shows it on the unit's detail page, a count and a list with each workload's state. It is detail data, not graph data: a node with a hundred pods does not draw a hundred clients (#2227). Thanks to @brainnoms for the contract.
 - A switch fed only by the Realtek beacon can report the LLDP neighbours it receives, as an optional `lldp` section in the datagram, so the topology gets the chassis name, the local port and the management address from the unit that really sees those frames. The section is bounded (64 neighbours, 128 characters per text field), an old build keeps working unchanged, and an absent section keeps the last known neighbours (#2184).
 - A rejected push says why. The server answered `unauthorized`, `invalid_signature` or `stale_payload` and kept only a timestamp, so the panel showed the same "token rejected" badge for a stale token, an agent older than the server and a unit whose clock is minutes off. The reason is stored next to the timestamp, returned by `/api/agents` as `rejectedReason`, shown in the badge tooltip with what to check, and quoted in the auto-rearm alert, which no longer says "restarted but did not come back" when the pushes never got in (#2211).
 
@@ -20,6 +21,9 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Fixed
 
+- The supervisor no longer restarts an agent or rotates its token when the server is rejecting its pushes as `stale_payload`. That reason means the unit clock is outside the freshness window, and neither a restart nor a rotation can move a clock: the loop just restarted the panel once per cooldown and dropped its buffered pushes. It now leaves an alert naming the clock and stays hands off (#2238).
+- A token rotation that succeeds but does not get the agent pushing is logged. Before it fell through both branches and the journal showed the attempt and then nothing (#2238).
+- `POST /api/alerts/silence` requires `duration` or `until`. A body with neither fell through to `forever`, so a client that forgot the field silenced the alert with no expiry and no signal. `forever` still exists, but only when it is asked for by name (#2223).
 - A push with a bad token for a slug that was never registered no longer leaves two rows in kv. Any host that can reach the ingest could fill the table with invented names, and nothing cleans those keys: the badge exists for agents that exist (#2219).
 - The minimum signal filter of the device list applies on the click that sets it. It was read inside the memo but missing from its dependencies, so the list only changed with the next poll, and never on a static one (#2220).
 - The alert card of the home summary no longer lists read alerts and drops one as soon as it is marked read. When the filter leaves it empty it says so, offers one click back to the whole list and a link to the alert log, and its badge no longer subtracts the same read alert twice (#2217).

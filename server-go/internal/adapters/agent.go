@@ -958,6 +958,14 @@ func (l *Live) polledFromAgent(cfg RouterConfig, p *probe.Payload) *routerPolled
 	if out.multiWan == nil && cached != nil {
 		out.multiWan = cached.multiWan
 	}
+	// Workloads (#2227): the nested guests a hypervisor-class pusher
+	// reports. Structural census data like multiWan, so the same
+	// anti-blink rule: a push without the section recycles the last good
+	// one instead of emptying the panel.
+	out.workloads = p.Data.Workloads
+	if out.workloads == nil && cached != nil {
+		out.workloads = cached.workloads
+	}
 	// Vlans travel in the payload too, and were being dropped here: a
 	// router polled through its agent never reached the SSH path that is
 	// the only other place they are read, so its VLAN panel stayed empty.
@@ -1160,7 +1168,7 @@ func (l *Live) polledFromAgent(cfg RouterConfig, p *probe.Payload) *routerPolled
 	}
 	l.extrasCache[cfg.ID] = &extrasSnapshot{ports: out.ports, radios: out.radios,
 		wireless: out.wireless, fdb: out.fdb, fdbVlans: out.fdbVlans, networks: out.networks, netIfaces: out.netIfaces, wifiNet: out.wifiNet, wirelessSide: out.wirelessSide, luci: out.luci, system: sysSnap, systemKind: sysSnapKind, lldp: lldpSnap,
-		clientBw: out.clientBw, vlans: out.vlans, multiWan: out.multiWan, uplinkDevs: out.uplinkDevs}
+		clientBw: out.clientBw, vlans: out.vlans, multiWan: out.multiWan, uplinkDevs: out.uplinkDevs, workloads: out.workloads}
 	l.mu.Unlock()
 
 	// Solo con un payload NUEVO alimentamos las series y el monitor de

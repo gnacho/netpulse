@@ -878,6 +878,12 @@ type RouterDetail struct {
 	// Discovery: estado y override de descubrimiento de clientes por red lógica
 	// de OpenWrt (o dispositivo Linux de respaldo). nil si aún no hay sondeo.
 	Discovery []DiscoveryIface `json:"discovery,omitempty"`
+	// Workloads (#2227): the nested guests a hypervisor-class host runs,
+	// straight from its pusher's `workloads` section - census for the
+	// detail page, never clients or graph nodes. nil = the unit never
+	// reported the section; an empty item list = it reported, and runs
+	// nothing.
+	Workloads *WorkloadsInfo `json:"workloads,omitempty"`
 	// --- salud del sondeo SNMP (#930): solo routers sondeados por SNMP ---
 	// Contadores de éxito/fallo del poll SNMP por router (omitempty: ausente
 	// en routers que no se sondean por SNMP).

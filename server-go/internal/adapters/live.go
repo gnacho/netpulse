@@ -228,6 +228,11 @@ type routerPolled struct {
 	// reported (no such panel, or an older agent); an empty uplink list =
 	// reported, and there is nothing to show.
 	multiWan *MultiWanInfo
+	// workloads (#2227): the nested guests a hypervisor-class host runs, as
+	// its pusher's `workloads` section reports them. Detail-page census
+	// data only: these never become clients or graph nodes. nil = never
+	// reported.
+	workloads *WorkloadsInfo
 	// discovery: mDNS services + randomized MACs (#338). nil = sin datos
 	// (umdns no instalado o sonda fallida).
 	discovery *probe.DiscoveryData
@@ -279,6 +284,10 @@ type extrasSnapshot struct {
 	// uplinkDevs: las últimas interfaces de uplink conocidas (ver
 	// routerPolled.uplinkDevs). Estructurales, como multiWan.
 	uplinkDevs []string
+	// workloads: last good `workloads` section (#2227). Same anti-blink
+	// rule as multiWan: it only ever arrives in a full push, and an
+	// event-driven push without it must not empty the panel.
+	workloads *WorkloadsInfo
 	// system (#441): última sección system BUENA del payload del agente.
 	// Los pushes event-driven (wireless-only) van sin ella; sin este cache
 	// las vitales del router parpadeaban a 0 entre pushes completos.
@@ -3783,9 +3792,40 @@ func buildDiscoveryIfaces(p *routerPolled) []DiscoveryIface {
 	return out
 }
 
+// deviceBuild es la salida de construir los dispositivos de un tick: la lista
+// viva junto con las MACs que las reglas de exclusión descartaron por no ser
+// clientes.
+//
+// excluded (solo lectura) evita que ghostDevices saque como fantasma offline
+// una MAC presente este tick que no es un cliente. purgeable es el subconjunto
+// que seguro no corresponde a clientes (flota, sondas BLA, segmento WAN y peer
+// de la ruta por defecto del gateway) y puede borrarse de device_seen.
+type deviceBuild struct {
+	devices   []Device
+	excluded  map[string]bool
+	purgeable map[string]bool
+}
+
 // buildDevices: unión de leases + MACs vistas (wireless > FDB satélites >
 // FDB gateway si no hay memoria) + device_attrib (index.js:396-460).
 func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []Device {
+	l.mu.Lock()
+	gw := l.gatewayCfg
+	l.mu.Unlock()
+	gwID := ""
+	if gw != nil {
+		gwID = gw.ID
+	}
+	return l.buildDeviceSet(polled, gwID, wanPort).devices
+}
+
+// buildDeviceSet construye los dispositivos del tick y recoge las MACs que sus
+// reglas de exclusión dejaron fuera por no ser clientes (ver deviceBuild).
+//
+// gwID y wanPort los fija quien llama a partir de la misma lectura del
+// gateway: si se leyera l.gatewayCfg aquí otra vez, un SetRouters entre medias
+// podría aplicar la boca WAN de un gateway al ARP de otro.
+func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort string) deviceBuild {
 	leasesByMac := map[string]DhcpLease{}
 	leaseRouter := map[string]string{}
 	arpByMac := map[string]string{}
@@ -3978,16 +4018,11 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 		}
 	}
 	l.mu.Lock()
-	gw := l.gatewayCfg
 	registered := make(map[string]bool, len(l.routers))
 	for _, rc := range l.routers {
 		registered[rc.ID] = true
 	}
 	l.mu.Unlock()
-	gwID := ""
-	if gw != nil {
-		gwID = gw.ID
-	}
 	// A stored attribution outlives the router it names. Deleting a router --
 	// or an integration that registered some, as the UniFi scraper did for
 	// each AP -- leaves its clients in device_attrib pointing at an id that
@@ -4075,6 +4110,19 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 	// for the entry to age out. A source that cannot report states (old
 	// agent, /proc/net/arp fallback) marks nothing stale and keeps the old
 	// behaviour.
+	// excluded (solo lectura) y purgeable (subconjunto seguro para borrar de
+	// device_seen) recogen en este mismo pase las MACs descartadas como no
+	// clientes. Se normalizan una sola vez al entrar.
+	excluded := map[string]bool{}
+	purgeable := map[string]bool{}
+	markNonClient := func(raw string, purge bool) {
+		if m := normSeenMAC(raw); m != "" {
+			excluded[m] = true
+			if purge {
+				purgeable[m] = true
+			}
+		}
+	}
 	// #1485: el ARP aprendido en el puerto WAN del gateway identifica al
 	// primer salto del enlace (ONT/módem en bridge tras PPPoE). Va antes del
 	// paso ARP general para que ese MAC no se atribuya como cliente LAN: se
@@ -4098,6 +4146,7 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 					continue
 				}
 				seen[mac] = seenInfo{routerID: gwID, band: "cable"}
+				markNonClient(mac, true)
 				// Sin IP de puerta de enlace WAN no hay forma de saber cuál
 				// es el primer salto: se conserva el comportamiento anterior
 				// (#1485) en vez de esconder el peer a ciegas.
@@ -4194,6 +4243,13 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 		allMacs[mac] = true
 	}
 	routerMacs := map[string]bool{}
+	addRouterMAC := func(raw string, purge bool) {
+		if raw == "" {
+			return
+		}
+		routerMacs[strings.ToUpper(raw)] = true
+		markNonClient(raw, purge)
+	}
 	// issue #196: MACs de bridge de los routers REGISTRADOS (persistidas),
 	// no solo las de los routers que sondeó bien en este tick. Un router que
 	// falló el sondeo sigue sin ser "cliente desconocido".
@@ -4202,7 +4258,7 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 			for rows.Next() {
 				var mac string
 				if rows.Scan(&mac) == nil {
-					routerMacs[mac] = true
+					addRouterMAC(mac, true)
 				}
 			}
 			rows.Close()
@@ -4213,24 +4269,31 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 	// tabla de clientes al dejar de filtrarse por la retención de #1145.
 	if l.agents != nil {
 		for _, b := range l.agents.LocalBssids() {
-			routerMacs[b] = true
+			addRouterMAC(b, true)
 		}
 	}
 	for _, p := range polled {
-		if p.brMac != "" {
-			routerMacs[p.brMac] = true
+		addRouterMAC(p.brMac, true)
+		// #1307: los BSSID de radios sondeados por SSH se purgan y se ocultan
+		// como fantasmas, pero no entran en routerMacs para no alterar la lista
+		// que reciben inferTopology ni las alertas (filterTombstoned ya los
+		// retira de la lista final).
+		for _, r := range p.radios {
+			markNonClient(r.BSSID, true)
 		}
 		// #1489: identidades del propio switch (MACs de su puerto interno/CPU).
 		// Un vecino las aprende al gestionarlo y sin esto salen como clientes.
 		for _, mac := range p.selfMacs {
-			routerMacs[strings.ToUpper(mac)] = true
+			addRouterMAC(mac, true)
 		}
 	}
 	// #1489: la MAC que responde por la IP de gestion de una unidad de flota es
 	// la propia unidad (pila de mgmt del switch), no un cliente: su FDB la ve en
 	// el puerto interno y las FDB vecinas la aprenden al gestionarla. Se absorbe
-	// junto a las MACs de bridge. Si el Host es un nombre, no casa con ninguna IP
-	// de ARP y no absorbe nada.
+	// junto a las MACs de bridge, pero solo en lectura (no se purga de
+	// device_seen): una IP de Host reasignada o mal escrita, o subredes
+	// solapadas, podrían apuntar a un cliente real. Si el Host es un nombre, no
+	// casa con ninguna IP de ARP y no absorbe nada.
 	mgmtHosts := map[string]bool{}
 	for _, p := range polled {
 		if p.cfg.Host != "" {
@@ -4243,12 +4306,20 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 			mgmtHosts[rc.Host] = true
 		}
 	}
+	// #1278/#1307: cubrir también bridge MACs y BSSIDs del último sondeo
+	// conocido (unidades caídas en este tick), igual que fleetSeenMACs.
+	for _, p := range l.lastPolled {
+		markNonClient(p.brMac, true)
+		for _, r := range p.radios {
+			markNonClient(r.BSSID, true)
+		}
+	}
 	l.mu.Unlock()
 	if len(mgmtHosts) > 0 {
 		for _, p := range polled {
 			for mac, ip := range p.arp {
 				if mgmtHosts[ip] {
-					routerMacs[strings.ToUpper(mac)] = true
+					addRouterMAC(mac, false)
 				}
 			}
 		}
@@ -4259,14 +4330,18 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 	// IP de la puerta de enlace WAN, no por un prefijo de MAC ni por un puerto,
 	// que en PPPoE no existe.
 	defaultRouteMacs := map[string]bool{}
-	for _, p := range polled {
+	for routerID, p := range polled {
 		gwIP := strings.TrimSpace(p.wanInfo.Gateway)
 		if gwIP == "" {
 			continue
 		}
 		for mac, ip := range p.arp {
-			if strings.TrimSpace(ip) == gwIP {
+			if strings.EqualFold(strings.TrimSpace(ip), gwIP) {
 				defaultRouteMacs[strings.ToUpper(mac)] = true
+				// #2183: el peer del gateway tampoco es un cliente y se purga
+				// del registro, esté o no en wanPort; el de otras unidades se
+				// excluye solo en lectura.
+				markNonClient(mac, gwID != "" && routerID == gwID)
 			}
 		}
 	}
@@ -4296,13 +4371,15 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 	}
 	devices := []Device{}
 	for mac := range allMacs {
-		if routerMacs[mac] || defaultRouteMacs[strings.ToUpper(mac)] {
+		upper := strings.ToUpper(mac)
+		if routerMacs[upper] || defaultRouteMacs[upper] {
 			continue // los routers y la ruta por defecto no son clientes
 		}
 		if wanIgnored[mac] {
 			continue // #2183: vecino del segmento WAN, no es de esta red
 		}
 		if isBatadvBlaMAC(mac) {
+			markNonClient(mac, true)
 			continue // #1818: sonda LOOP DETECT del mesh, no es un host
 		}
 		lease, hasLease := leasesByMac[mac]
@@ -4514,7 +4591,11 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 	// MAC hace el contrato determinista para el mismo set de dispositivos.
 	sort.Slice(devices, func(i, j int) bool { return devices[i].MAC < devices[j].MAC })
 	// #1151: canónicas + fusión de enlazadas (orden: normalizar -> fusionar).
-	return normalizeDevices(mergeLinkedDevices(devices, l.deviceLinks()))
+	return deviceBuild{
+		devices:   normalizeDevices(mergeLinkedDevices(devices, l.deviceLinks())),
+		excluded:  excluded,
+		purgeable: purgeable,
+	}
 }
 
 // normalizeDevices: MACs a formato canónico (mayúsculas, ':') y dedup por
@@ -4838,9 +4919,13 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 			wanPort = gp.wanInfo.Port
 		}
 	}
-	devices := l.buildDevices(polled, wanPort)
+	gwID := ""
+	if gw != nil {
+		gwID = gw.ID
+	}
+	built := l.buildDeviceSet(polled, gwID, wanPort)
 	stickyPolled := overlayStickyFdb(polled, memo, nowMs)
-	devices, distNodes := inferTopology(stickyPolled, devices)
+	devices, distNodes := inferTopology(stickyPolled, built.devices)
 	// Capa 2 manual (issue #142): overrides de topología tras el autodiscover.
 	// Sin BD (tests/demo) → no-op.
 	var overrides []TopologyOverride
@@ -4926,9 +5011,10 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	// #1818: fuera los MAC que duran menos de un minuto, ANTES de alertar de
 	// desconocidos y de escribir en device_seen.
 	devices = l.settleTransient(devices, time.Now().UnixMilli())
-	// #2183: los vecinos del segmento WAN no se registran; si quedaron de
-	// antes, se purgan para que no reaparezcan como fantasmas offline.
-	l.purgeWanSideSeen(devices)
+	// #2183: los no-clientes confirmados (flota, sondas BLA, segmento WAN y
+	// peer del gateway) no se registran; si quedaron filas viejas, se purgan
+	// para que no reaparezcan como fantasmas offline.
+	l.purgeSeenMACs(built.purgeable)
 	l.trackUnknownDevices(devices, distNodes)
 	l.trackWiFiNoIP(devices, distNodes)
 	l.trackOfflineDevices(devices)
@@ -4945,17 +5031,13 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	// #1145: retención indefinida - clientes del registro que ya no se ven
 	// en ninguna fuente viva salen como offline (con último nombre y seen).
 	// El overview es el snapshot SSE del que vive la tabla de clientes.
-	devices = append(devices, l.ghostDevices(devices)...)
+	devices = append(devices, l.ghostDevices(devices, built.excluded)...)
 	// Clientes reales por router (atribución wireless/FDB, no leases)
 	countClientsPerRouter(routerList, devices)
 	// Sparkline de la tarjeta para fuentes sin throughput bps (#1741).
 	l.fillSparklineFromPorts(routerList)
 	adguard := l.pollAdGuard(ctx)
 	wireguard := l.pollWireGuard(devices)
-	gwID := ""
-	if gw != nil {
-		gwID = gw.ID
-	}
 	// MACs registradas (routers.mac): permiten a fleetFdbEvidence anclar
 	// unidades sin bridge MAC utilizable (DSM: docker0 en bridgeDetect, sin
 	// lldpd) desde el FDB del switch que aprende su NIC (p. ej. NAS en xg4).
@@ -5493,11 +5575,16 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 	if p != nil {
 		multiWan = p.multiWan
 	}
+	var workloads *WorkloadsInfo
+	if p != nil {
+		workloads = p.workloads
+	}
 	detail := &RouterDetail{
 		Router: router, Ports: enriched, Radios: radios, Backhaul: nil,
 		Series:  PerfSeries{H1: seriesOf("1h"), H24: seriesOf("24h"), D7: seriesOf("7d")},
 		Clients: clients, Extras: extras, Vlans: vlans, Networks: networks, MultiWan: multiWan,
 		Discovery: buildDiscoveryIfaces(p),
+		Workloads: workloads,
 	}
 	// #930: contadores de salud SNMP del router (solo si se sondea por SNMP).
 	if cfg.SnmpEnabled {
@@ -5575,6 +5662,7 @@ func (l *Live) latencySpark24h(routerID string) []float64 {
 func (l *Live) attributedDevices() []Device {
 	l.mu.Lock()
 	polled := cloneLastPolled(l.lastPolled)
+	gwCfg := l.gatewayCfg
 	l.mu.Unlock()
 	// #656/#678: memo sticky fresca ANTES de buildDevices (atribución) y como
 	// overlay de inferTopology (paridad con el overview), ANTES del sellado PVE
@@ -5586,17 +5674,17 @@ func (l *Live) attributedDevices() []Device {
 	// vuelve como cliente cableado del gateway y el mapa pierde el chip del
 	// peer WAN). Misma resolución que en buildOverview.
 	detailWanPort := ""
-	l.mu.Lock()
-	gwCfg := l.gatewayCfg
-	l.mu.Unlock()
+	detailGwID := ""
 	if gwCfg != nil {
+		detailGwID = gwCfg.ID
 		if gp := polled[gwCfg.ID]; gp != nil {
 			detailWanPort = gp.wanInfo.Port
 		}
 	}
+	built := l.buildDeviceSet(polled, detailGwID, detailWanPort)
 	devices, _ := inferTopology(
 		overlayStickyFdb(polled, detailMemo, detailNowMs),
-		l.buildDevices(polled, detailWanPort),
+		built.devices,
 	)
 	// #1292: lápidas fuera de la lista del detalle (la fuente viva puede
 	// seguir emitiendo la MAC borrada).
@@ -5612,11 +5700,14 @@ func (l *Live) attributedDevices() []Device {
 	// inevitable; el upsert es idempotente y barato.
 	// #1818: mismo gate de permanencia antes de persistir.
 	devices = l.settleTransient(devices, time.Now().UnixMilli())
+	// #2183: misma purga única que buildOverview para no-clientes confirmados.
+	l.purgeSeenMACs(built.purgeable)
 	l.noteDevicesSeen(devices, time.Now().UnixMilli())
 	l.applyDeviceSeen(devices)
 	// #1145: retención indefinida - clientes del registro que ya no se ven
-	// en ninguna fuente viva salen como offline con su último nombre y seen.
-	devices = append(devices, l.ghostDevices(devices)...)
+	// en ninguna fuente viva salen como offline con su último nombre y seen,
+	// omitiendo las MACs que buildDeviceSet excluyó como no-clientes.
+	devices = append(devices, l.ghostDevices(devices, built.excluded)...)
 	return devices
 }
 

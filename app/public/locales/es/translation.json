@@ -1347,6 +1347,21 @@
       "stickyNote": "Cada cliente se queda en una sola conexión cada vez, así que desde un mismo ordenador verás una dirección, no una mezcla.",
       "source": "Se configura en el panel del propio router. NetPulse solo lo muestra."
     },
+    "workloads": {
+      "title": "Cargas de trabajo",
+      "total_one": "{{count}} carga",
+      "total_other": "{{count}} cargas",
+      "empty": "Este host no reporta cargas de trabajo.",
+      "showAll": "Ver las {{n}}",
+      "collapse": "Cerrar",
+      "state": {
+        "running": "En ejecución",
+        "pending": "Pendiente",
+        "stopped": "Detenida",
+        "unknown": "Desconocido"
+      },
+      "source": "La empuja el propio host. NetPulse solo la muestra."
+    },
     "wireguard": {
       "lastIp": "Última IP",
       "peersConnected": "Peers conectados",
