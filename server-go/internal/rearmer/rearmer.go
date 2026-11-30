@@ -343,6 +343,11 @@ func (r *Rearmer) Rearm(slug string) (Result, error) {
 			if r.waitForPush(slug, prevSeen2, before2) {
 				recovered = true
 				log.Printf("[netpulse] rearmer: %s recovered after token rotation", slug)
+			} else {
+				// #2238: antes este caso quedaba mudo (ni recuperado ni
+				// error), y el journal solo enseñaba el intento.
+				log.Printf("[netpulse] rearmer: token rotation on %s applied but the agent did not push within %v - check the unit clock and its agent version",
+					slug, r.pollWait)
 			}
 		} else {
 			log.Printf("[netpulse] rearmer: token rotation on %s failed: %v", slug, err)
@@ -626,6 +631,16 @@ func (s *Supervisor) CheckOnce() {
 		if !s.slotFree(slug) {
 			continue
 		}
+		// #2238: si el servidor rechaza los pushes por el reloj del equipo,
+		// reiniciar el servicio o rotar el token no arregla nada (el payload
+		// se rechaza por su timestamp). Se deja el aviso con el motivo una
+		// vez por cooldown y no se toca el router.
+		if s.rejectReason(slug) == "stale_payload" {
+			s.markSlot(slug)
+			log.Printf("[netpulse] supervisor: agent %s is rejected as stale_payload (unit clock) - not rearming, sync the clock", slug)
+			s.emitStaleFail(slug)
+			continue
+		}
 		// #890: visibilidad de la estrategia de recuperación — el usuario
 		// debe poder seguir qué pasa con un agente caído sin mirar código.
 		log.Printf("[netpulse] supervisor: agent %s has no pushes within TTL - rearming via SSH (timeout %v, push wait %v, cooldown %v)",
@@ -699,13 +714,6 @@ func isPreconditionError(err error) bool {
 // insertar una copia. Al recuperarse se cierra el incidente (closeFailID) y
 // el próximo fallo vuelve a crear una alerta nueva.
 func (s *Supervisor) emitFail(slug string) {
-	s.mu.Lock()
-	id, ok := s.failIDs[slug]
-	if !ok {
-		id = fmt.Sprintf("alert-agent-autorearm-fail-%s-%d", slug, time.Now().UnixMilli())
-		s.failIDs[slug] = id
-	}
-	s.mu.Unlock()
 	desc := fmt.Sprintf("The supervisor restarted netpulse-agent on %s but the agent has not pushed again; next attempt in %d s", slug, int(s.cooldown.Seconds()))
 	// #2211: si el servidor está rechazando los pushes, el motivo manda sobre
 	// "reiniciado y no volvió". Un reloj desfasado se ve como agente muerto y
@@ -714,10 +722,29 @@ func (s *Supervisor) emitFail(slug string) {
 		desc = fmt.Sprintf("The supervisor restarted netpulse-agent on %s but its pushes are being rejected (401 %s). %s Next attempt in %d s",
 			slug, reason, rejectHint(reason), int(s.cooldown.Seconds()))
 	}
+	s.emitFailDesc(fmt.Sprintf("Auto-rearm without recovery on %s", slug), slug, desc)
+}
+
+// emitStaleFail (#2238): el supervisor NO ha reiniciado nada porque el
+// rechazo es por reloj. La descripción no puede decir "reinició y no volvió".
+func (s *Supervisor) emitStaleFail(slug string) {
+	s.emitFailDesc(fmt.Sprintf("Agent pushes rejected on %s", slug), slug, fmt.Sprintf(
+		"Every push from %s is rejected as stale_payload: the unit clock is outside the server's freshness window. Restarting the agent or rotating its token cannot fix a clock, so the supervisor is not rearming it; sync the unit clock. Next check in %d s",
+		slug, int(s.cooldown.Seconds())))
+}
+
+func (s *Supervisor) emitFailDesc(title, slug, desc string) {
+	s.mu.Lock()
+	id, ok := s.failIDs[slug]
+	if !ok {
+		id = fmt.Sprintf("alert-agent-autorearm-fail-%s-%d", slug, time.Now().UnixMilli())
+		s.failIDs[slug] = id
+	}
+	s.mu.Unlock()
 	s.engine.EmitOrUpdate(alerts.AlertEvent{
 		ID:       id,
 		Category: alerts.CatSystem, Urgent: false, Severity: "warn",
-		Title:       fmt.Sprintf("Auto-rearm without recovery on %s", slug),
+		Title:       title,
 		Description: desc,
 		Type:        alerts.TypeAutoRearmFailed,
 		Vars:        map[string]string{"router": slug, "cooldown": fmt.Sprintf("%d", int(s.cooldown.Seconds()))},

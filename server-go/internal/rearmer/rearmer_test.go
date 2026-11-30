@@ -589,16 +589,16 @@ func TestRearmNetgripFreshRechazado(t *testing.T) {
 }
 
 // TestSupervisorAlertaConMotivoDelRechazo (#2211): si el servidor está
-// rechazando los pushes, la alerta dice por qué. Un stale_payload es un reloj
-// desfasado, que ningún rearme arregla, así que la descripción tiene que
-// mandar a mirar el reloj y no a "reiniciado y no volvió".
+// rechazando los pushes, la alerta dice por qué. El caso stale_payload dejó
+// de rearmar con #2238 y tiene su propio test; aquí se usa unauthorized, que
+// sí pasa por el rearme y por la descripción con motivo y pista.
 func TestSupervisorAlertaConMotivoDelRechazo(t *testing.T) {
 	env := makeRearmEnv(t, "patio")
 	env.pushViejo("patio")
 	env.expira(time.Minute)
 	env.arm.SetPollWait(50 * time.Millisecond)
 	if _, err := env.d.Exec("INSERT INTO kv (key, value) VALUES (?, ?)",
-		"agent.reject_reason.patio", "stale_payload"); err != nil {
+		"agent.reject_reason.patio", "unauthorized"); err != nil {
 		t.Fatalf("kv motivo: %v", err)
 	}
 
@@ -609,10 +609,46 @@ func TestSupervisorAlertaConMotivoDelRechazo(t *testing.T) {
 		if ev.Title != "Auto-rearm without recovery on patio" {
 			continue
 		}
-		if !strings.Contains(ev.Description, "stale_payload") || !strings.Contains(ev.Description, "clock") {
-			t.Fatalf("la alerta debe citar el motivo y el reloj, fue: %q", ev.Description)
+		if !strings.Contains(ev.Description, "unauthorized") || !strings.Contains(ev.Description, "token") {
+			t.Fatalf("la alerta debe citar el motivo y la pista, fue: %q", ev.Description)
 		}
 		return
 	}
 	t.Fatalf("no se emitió la alerta de fallo, eventos: %d", env.engine.count())
+}
+
+// #2238: un push rechazado por el reloj no se arregla reiniciando el
+// servicio ni rotando el token. El supervisor no toca el router y deja una
+// alerta que cita el reloj; la segunda pasada no repite nada.
+func TestSupervisorNoRearmaSiElRechazoEsStalePayload(t *testing.T) {
+	env := makeRearmEnv(t, "patio")
+	env.pushViejo("patio")
+	env.expira(time.Minute)
+	if _, err := env.d.Exec("INSERT INTO kv (key, value) VALUES (?, ?)",
+		"agent.reject_reason.patio", "stale_payload"); err != nil {
+		t.Fatalf("reject kv: %v", err)
+	}
+
+	env.arm.SetPollWait(100 * time.Millisecond)
+	sup := rearmer.NewSupervisor(env.arm, env.reg, env.d.DB, env.engine, time.Hour, time.Hour)
+	sup.CheckOnce()
+
+	if env.ssh.count() != 0 {
+		t.Fatalf("stale_payload no debe rearmar: tuve %d comandos SSH", env.ssh.count())
+	}
+	if env.engine.count() != 1 {
+		t.Fatalf("quiero una alerta de fallo, tuve %d", env.engine.count())
+	}
+	ev := env.engine.events()[0]
+	if ev.Title != "Agent pushes rejected on patio" {
+		t.Fatalf("título inesperado: %q", ev.Title)
+	}
+	if !strings.Contains(ev.Description, "clock") || !strings.Contains(ev.Description, "not rearming") {
+		t.Fatalf("la alerta debe citar el reloj y que no se rearma: %q", ev.Description)
+	}
+
+	sup.CheckOnce()
+	if env.ssh.count() != 0 || env.engine.count() != 1 {
+		t.Fatalf("segunda pasada: ssh=%d alertas=%d", env.ssh.count(), env.engine.count())
+	}
 }
