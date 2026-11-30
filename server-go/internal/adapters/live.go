@@ -5126,6 +5126,20 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	// de #1137 incluidos). Antes de la semántica: los blobs del gateway que
 	// queden vacíos los absorbe después #1374 sin dejar huérfanos.
 	claimSwitchFdbClients(polled, devices, distNodes, gwID, fdbEvidence, lldpEvidence, overrideUplinks)
+	// Facet fold (NETPULSE-ONE-LEGION): an agent row the fleet declared
+	// facet of an existing device is not a box — it drops out of the
+	// canvas and the overview's router list, and the parent device
+	// carries the pointer (Device.Facet) so its panels render inside the
+	// device's detail view. Health still scores the FULL fleet: a stopped
+	// agent keeps costing the pill, the badge lives on the device.
+	healthRouters := routerList
+	routerList, devices = foldFacetRouters(routerList, devices, overrides, func(id string) (int, bool) {
+		p := polled[id]
+		if p == nil || p.workloads == nil {
+			return 0, false
+		}
+		return len(p.workloads.Items), true
+	})
 	topo := BuildTopoSemantics(routerList, devices, wgStats, distNodes, wan.Gateway, fdbEvidence, lldpEvidence, overrideUplinks) // SPEC-65 D65-3 + #1042/#1051/#1279/#1321
 	// #1374: retirar de la lista que ve el frontend los distnodes absorbidos
 	// como sombra de un switch gestionado. Slice NUEVO: filtrar in situ
@@ -5158,7 +5172,7 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	}
 	fillUplinkSpeedsFromChild(polled, childEvidence, topo.Links)
 	return &Overview{
-		Health:  computeHealth(routerList, adguard, wireguard),
+		Health:  computeHealth(healthRouters, adguard, wireguard),
 		WAN:     wan,
 		Traffic: TrafficByRange{H1: trafficOf("1h"), H24: trafficOf("24h"), D7: trafficOf("7d"), D30: trafficOf("30d")},
 		Adguard: ag, Wireguard: wgStats, Routers: routerList,
@@ -5307,7 +5321,9 @@ func (l *Live) GetRouters(context.Context) []Router {
 	// this endpoint did not, so the routers page and the map disagreed --
 	// 34 against 45 on the same router.
 	countClientsPerRouter(out, l.attributedDevices())
-	return out
+	// Facet fold (NETPULSE-ONE-LEGION): a faceted agent row is a panel on
+	// its host's device, not a card in the fleet list.
+	return l.foldFacetedRouters(out)
 }
 
 // countClientsPerRouter sets each router's client count and band split to
@@ -5637,7 +5653,9 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 // GetDevices: buildDevices sobre el último sondeo (+ inferencia FDB de
 // topología: Port/AttachTo, como en buildOverview).
 func (l *Live) GetDevices(context.Context) []Device {
-	return l.attributedDevices()
+	// Facet fold (NETPULSE-ONE-LEGION): parent devices carry the facet
+	// pointer so the fleet list and the detail drawer see the same truth.
+	return l.foldFacetedDevices(l.attributedDevices())
 }
 
 // latencySpark24h: serie 24h de latencia de la unidad en buckets horarios

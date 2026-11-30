@@ -646,6 +646,10 @@
       "dismiss": "Dismiss"
     },
     "new": "New",
+    "facet": {
+      "online": "{{label}} agent live",
+      "down": "{{label}} agent down"
+    },
     "onlyOnline": "Only online",
     "onlineAll": "All",
     "onlineOnly": "Online",

@@ -269,6 +269,23 @@ export interface LldpInfo {
   portDesc?: string
 }
 
+/**
+ * NETPULSE-ONE-LEGION: puntero del server a una fila de agente plegada
+ * (facet) sobre este device. La fila del agente ya no es una caja en el
+ * mapa: sus paneles se renderizan dentro del detalle del device padre.
+ */
+export interface DeviceFacet {
+  /** id de la fila del agente (slug, p. ej. rke2-legion). */
+  routerId: string
+  /** Cabecera del panel: nombre del override o de la fila del agente. */
+  label: string
+  /** Estado de la fila del agente: false → badge "{{label}} agent down". */
+  online: boolean
+  /** Censo de workloads del último push (cabecera del panel sin fetch). */
+  workloadCount?: number
+  workloadsKnown?: boolean
+}
+
 export interface Device {
   /** Velocidad negociada (Mbps) de la boca donde está enchufado, si se sabe. */
   speedMbps?: number
@@ -294,6 +311,13 @@ export interface Device {
   sparkline: number[]
   /** Puerto físico del router/switch donde se aprende la MAC (cableados; FDB). */
   port?: string | null
+  /**
+   * NETPULSE-ONE-LEGION: un agent router declarado facet de ESTE device
+   * (override kind=facet). La fila del agente no es una caja: su panel
+   * (vitals + workloads) vive dentro del detalle de este device y el
+   * badge `{{label}} agent down` aparece cuando deja de empujar.
+   */
+  facet?: DeviceFacet
   /**
    * Nombre amigable del puerto definido en LuCI (issue #258, `config
    * switchvlan 'port_labels'` en /etc/config/luci). La app lo muestra como

@@ -44,14 +44,16 @@ func (s *server) handleTopologyOverrideCreate(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, "invalid_mac")
 		return
 	}
-	if body.Kind != "hypervisor" && body.Kind != "switch" && body.Kind != "attach" {
+	if body.Kind != "hypervisor" && body.Kind != "switch" && body.Kind != "attach" && body.Kind != "facet" {
 		writeError(w, http.StatusBadRequest, "invalid_kind")
 		return
 	}
 	// parent (solo kind=attach) acepta: MAC de device (formato original),
 	// id de router, o "routerId:puerto" (issue #690). La store lo normaliza
 	// (adapters.NormalizeParentRef) al guardarlo.
-	if body.Kind == "attach" {
+	// kind=facet (NETPULSE-ONE-LEGION): parent es SIEMPRE la MAC del device
+	// anfitrión; el target (mac) es el id del agente (slug, ruta #1485).
+	if body.Kind == "attach" || body.Kind == "facet" {
 		if strings.TrimSpace(body.Parent) == "" {
 			writeError(w, http.StatusBadRequest, "attach_requires_parent")
 			return
@@ -81,7 +83,7 @@ func (s *server) handleTopologyOverrideUpdate(w http.ResponseWriter, r *http.Req
 		writeBodyError(w, st, "invalid_body", "")
 		return
 	}
-	if body.Kind != nil && *body.Kind != "hypervisor" && *body.Kind != "switch" && *body.Kind != "attach" {
+	if body.Kind != nil && *body.Kind != "hypervisor" && *body.Kind != "switch" && *body.Kind != "attach" && *body.Kind != "facet" {
 		writeError(w, http.StatusBadRequest, "invalid_kind")
 		return
 	}
