@@ -1745,11 +1745,13 @@
       "kind": {
         "hypervisor": "宿主机",
         "switch": "交换机",
-        "attach": "附加"
+        "attach": "附加",
+                "facet": "切面"
       },
       "kindHypervisor": "宿主机",
       "kindSwitch": "交换机",
       "kindAttach": "附加",
+      "kindFacet": "切面",
       "parent": "附加到",
       "parentPlaceholder": "选择目标…",
       "parentRouters": "设备",

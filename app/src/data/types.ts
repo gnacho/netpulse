@@ -625,7 +625,7 @@ export interface TopoSemLink {
  *   - kind 'switch': el equipo es un switch gestionado (aunque sin LLDP).
  *   - kind 'attach': el dispositivo cuelga de `parent` (VM con MAC random).
  */
-export type TopologyOverrideKind = 'hypervisor' | 'switch' | 'attach'
+export type TopologyOverrideKind = 'hypervisor' | 'switch' | 'attach' | 'facet'
 
 export interface TopologyOverride {
   /** id = mac normalizada */

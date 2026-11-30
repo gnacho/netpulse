@@ -2081,11 +2081,13 @@
       "kind": {
         "hypervisor": "Hipervisor",
         "switch": "Switch",
-        "attach": "Asignar"
+        "attach": "Asignar",
+                "facet": "Faceta"
       },
       "kindHypervisor": "Hipervisor",
       "kindSwitch": "Switch",
       "kindAttach": "Asignar",
+      "kindFacet": "Faceta",
       "parent": "Dónde cuelga",
       "parentPlaceholder": "Selecciona destino…",
       "parentRouters": "Unidades",
