@@ -442,23 +442,23 @@ func (c *OpenWrtClient) GetDhcpLeases() []DhcpLease {
 	return parseDhcpLeasesFile(out)
 }
 
-// GetWanInfo: estado del uplink (issue #276). Via ubus network.interface
-// dump, que trae todas las interfaces y deja elegir la que lleva internet
-// por su ruta por defecto en vez de por llamarse "wan" (un PPPoE puede
-// llamarse de cualquier forma, y el nombre "wan" puede ser un módem ocioso).
-// Cae al status de la interfaz "wan" con los ubus antiguos; si el router no
-// tiene ninguna (AP), devuelve WanInfo vacío.
-func (c *OpenWrtClient) GetWanInfo() probe.WanInfo {
+// GetInterfaceDump devuelve el estado del uplink (issue #276) y la lista de
+// interfaces lógicas de OpenWrt en una única llamada a
+// `ubus call network.interface dump`, eligiendo el uplink por su ruta por
+// defecto en vez de por llamarse "wan". Si el dump no trae información WAN,
+// cae al status de la interfaz "wan" como fallback solo para Wan.
+func (c *OpenWrtClient) GetInterfaceDump() probe.InterfaceDump {
+	var dump probe.InterfaceDump
 	if raw, err := c.UbusCall("network.interface", "dump", nil); err == nil {
-		if info := probe.ParseWanStatus(raw); info.Proto != "" || info.IP != "" || info.Gateway != "" {
-			return info
+		dump = probe.ParseInterfaceDump(raw, "")
+		if dump.Wan.Proto != "" || dump.Wan.IP != "" || dump.Wan.Gateway != "" {
+			return dump
 		}
 	}
-	raw, err := c.UbusCall("network.interface.wan", "status", nil)
-	if err == nil {
-		return probe.ParseWanStatus(raw)
+	if raw, err := c.UbusCall("network.interface.wan", "status", nil); err == nil {
+		dump.Wan = probe.ParseWanStatus(raw)
 	}
-	return probe.WanInfo{}
+	return dump
 }
 
 // GetDhcpReservations: the `config host` entries of /etc/config/dhcp, for

@@ -26,6 +26,7 @@ import type {
   Device,
   DeviceQuery,
   DeviceTotals,
+  DiscoveryIface,
   DistributionNode,
   HealthScore,
   OverviewBundle,
@@ -67,7 +68,7 @@ import {
   saveDemoAlertsConfig,
 } from '@/data/alertConfig'
 import { buildClientDevices } from '@/pages/devices-data'
-import { getRouterExtras } from '@/components/routers/routerExtras'
+import { getDemoDiscovery, getRouterExtras } from '@/components/routers/routerExtras'
 import type { RouterExtras } from '@/components/routers/routerExtras'
 
 // ---------------------------------------------------------------------------
@@ -108,6 +109,8 @@ export interface RouterDetailData {
   /** Las varias conexiones a internet del router, si reporta más de una.
    *  Solo lectura: las gestiona el panel del propio router. */
   multiWan?: MultiWanInfo
+  /** Descubrimiento de clientes por red lógica de OpenWrt (o dispositivo Linux de respaldo). */
+  discovery?: DiscoveryIface[]
   /** #2227: las cargas anidadas de un host clase hipervisor (pods de un
    *  nodo, VMs de un hypervisor). Censo del detalle: nunca nodos del grafo. */
   workloads?: WorkloadsInfo
@@ -1413,6 +1416,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         wireguard?: WireGuardStats
         vlans?: VlanPort[]
         networks?: NetworkInfo[]
+        discovery?: DiscoveryIface[]
         multiWan?: MultiWanInfo
         workloads?: WorkloadsInfo
         snmpOk?: number
@@ -1436,6 +1440,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         wireguard: json.wireguard,
         vlans: json.vlans,
         networks: json.networks,
+        discovery: json.discovery,
         multiWan: json.multiWan,
         workloads: json.workloads,
         snmpOk: json.snmpOk,
@@ -1453,6 +1458,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       router,
       extras: getRouterExtras(id),
       clients: devices.filter((d) => d.routerId === id),
+      discovery: getDemoDiscovery(id),
       adguard: isGateway ? adguard : undefined,
       wireguard: isGateway ? wireguard : undefined,
     }

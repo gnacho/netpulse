@@ -10,6 +10,7 @@ import i18n, { dayAbbr } from '@/i18n'
 import type { Router } from '@/data/mock'
 import { adguard, routers } from '@/data/mock'
 import { fmtTemp, type TempUnit } from '@/lib/temperature'
+import type { DiscoveryIface } from '@/data/types'
 
 // ---------------------------------------------------------------------------
 // Extras por router
@@ -500,4 +501,36 @@ export function uptimeHours(uptime: string): number {
   const d = /([0-9]+)d/.exec(uptime)?.[1] ?? '0'
   const h = /([0-9]+)h/.exec(uptime)?.[1] ?? '0'
   return Number(d) * 24 + Number(h)
+}
+
+// ---------------------------------------------------------------------------
+// Descubrimiento de clientes de la demo (panel del detalle). Cubre los tres
+// casos que el panel distingue: el gateway con su WAN fuera por Automático,
+// una unidad que sale por un uplink inalámbrico (wwan sobre phy1-sta0) y una
+// con agente antiguo, que no informa de redes y solo tiene filas de
+// dispositivo.
+// ---------------------------------------------------------------------------
+
+const demoDiscovery: Record<string, DiscoveryIface[]> = {
+  flint2: [
+    { kind: 'network', name: 'lan', devices: ['br-lan'], up: true, mode: 'auto', auto: true, effective: true, neighbours: 24 },
+    { kind: 'network', name: 'guest', devices: ['br-guest'], up: true, mode: 'auto', auto: true, effective: true, neighbours: 3 },
+    { kind: 'network', name: 'wan', devices: ['eth1'], up: true, mode: 'auto', auto: false, effective: false, neighbours: 2 },
+    { kind: 'network', name: 'wan6', devices: ['eth1'], up: true, mode: 'auto', auto: false, effective: false, neighbours: 2 },
+  ],
+  living: [
+    { kind: 'network', name: 'lan', devices: ['br-lan'], up: true, mode: 'auto', auto: true, effective: true, neighbours: 12 },
+  ],
+  estudio: [
+    { kind: 'network', name: 'lan', devices: ['br-lan'], up: true, mode: 'auto', auto: true, effective: true, neighbours: 8 },
+    { kind: 'network', name: 'wwan', devices: ['phy1-sta0'], up: true, mode: 'auto', auto: false, effective: false, neighbours: 37 },
+    { kind: 'network', name: 'wg0', devices: ['wg0'], up: false, mode: 'off', auto: true, effective: false, neighbours: 0 },
+  ],
+  patio: [
+    { kind: 'device', name: 'br-lan', mode: 'auto', auto: true, effective: true, neighbours: 5 },
+  ],
+}
+
+export function getDemoDiscovery(id: string): DiscoveryIface[] | undefined {
+  return demoDiscovery[id]
 }

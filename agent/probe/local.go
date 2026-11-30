@@ -399,7 +399,7 @@ func (p *Prober) Build(ctx context.Context, router, version string) *Payload {
 		Version: version,
 	}
 	// Wan antes que FDB: probeFDB usa la boca del uplink para marcarla.
-	pl.Data.Wan = p.probeWan(ctx)
+	pl.Data.Wan, pl.Data.NetIfaces = p.probeWan(ctx)
 	pl.Data.Vlans, pl.Data.Networks = p.probeVlans(ctx)
 	pl.Data.System = p.probeSystem(ctx)
 	pl.Data.Wireless = p.probeWireless(ctx, true)
@@ -835,21 +835,23 @@ func (p *Prober) probeDHCP(ctx context.Context) *DHCPData {
 }
 
 // probeWan: estado del uplink (proto, IP pública, gateway, DNS y la boca por
-// la que sale), eligiendo la interfaz por su ruta por defecto y no por
-// llamarse "wan". nil cuando no hay nada utilizable: un AP sin uplink, o un
-// equipo sin ubus. Guarda el resultado para probeFDB.
-func (p *Prober) probeWan(ctx context.Context) *WanInfo {
+// la que sale) e interfaces lógicas de `ubus call network.interface dump`,
+// eligiendo el uplink por su ruta por defecto y no por llamarse "wan". WanInfo
+// es nil cuando no hay uplink utilizable (un AP o un equipo sin ubus), pero
+// conserva las interfaces lógicas. Guarda el uplink para probeFDB.
+func (p *Prober) probeWan(ctx context.Context) (*WanInfo, []NetIface) {
 	p.lastWan = nil
 	out := p.runBest(ctx, CmdNetworkDump, 0)
 	if out == "" {
-		return nil
+		return nil, nil
 	}
-	info := ParseWanStatusPreferring([]byte(out), p.activeUplink())
+	dump := ParseInterfaceDump([]byte(out), p.activeUplink())
+	info := dump.Wan
 	if info.Proto == "" && info.IP == "" && info.Gateway == "" && info.Port == "" {
-		return nil
+		return nil, dump.Ifaces
 	}
 	p.lastWan = &info
-	return &info
+	return &info, dump.Ifaces
 }
 
 // probeFDB: MACs aprendidas (brctl) + puertos ethernet (layout + /sys).
