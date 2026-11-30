@@ -1301,6 +1301,8 @@
       "deviceLabel": "device",
       "down": "down",
       "neighbours": "Confirmed neighbors",
+      "neighboursShort_one": "{{count}} neighbor",
+      "neighboursShort_other": "{{count}} neighbors",
       "mode": "Client discovery",
       "modeAria": "Client discovery for {{name}}",
       "autoOn": "Automatic (on)",

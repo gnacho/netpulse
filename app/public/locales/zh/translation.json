@@ -1079,6 +1079,7 @@
       "deviceLabel": "设备",
       "down": "已断开",
       "neighbours": "已确认邻居",
+      "neighboursShort_other": "{{count}} 个邻居",
       "mode": "客户端发现",
       "modeAria": "{{name}} 的客户端发现",
       "autoOn": "自动（开启）",

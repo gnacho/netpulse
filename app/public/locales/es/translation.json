@@ -1301,6 +1301,8 @@
       "deviceLabel": "dispositivo",
       "down": "caída",
       "neighbours": "Vecinos confirmados",
+      "neighboursShort_one": "{{count}} vecino",
+      "neighboursShort_other": "{{count}} vecinos",
       "mode": "Descubrimiento",
       "modeAria": "Descubrimiento de clientes en {{name}}",
       "autoOn": "Automático (sí)",

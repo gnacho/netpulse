@@ -68,7 +68,7 @@ import {
   saveDemoAlertsConfig,
 } from '@/data/alertConfig'
 import { buildClientDevices } from '@/pages/devices-data'
-import { getRouterExtras } from '@/components/routers/routerExtras'
+import { getDemoDiscovery, getRouterExtras } from '@/components/routers/routerExtras'
 import type { RouterExtras } from '@/components/routers/routerExtras'
 
 // ---------------------------------------------------------------------------
@@ -1458,6 +1458,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       router,
       extras: getRouterExtras(id),
       clients: devices.filter((d) => d.routerId === id),
+      discovery: getDemoDiscovery(id),
       adguard: isGateway ? adguard : undefined,
       wireguard: isGateway ? wireguard : undefined,
     }

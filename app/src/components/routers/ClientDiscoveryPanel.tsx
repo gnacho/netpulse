@@ -17,11 +17,14 @@ export function ClientDiscoveryPanel({
   routerId,
   discovery,
   isAdmin,
+  isDemo = false,
   onUpdated,
 }: {
   routerId: string
   discovery: DiscoveryIface[]
   isAdmin: boolean
+  /** Demo: el cambio se aplica solo en local, sin guardar en el servidor. */
+  isDemo?: boolean
   onUpdated?: () => void
 }) {
   const { t } = useTranslation()
@@ -47,6 +50,7 @@ export function ClientDiscoveryPanel({
     )
     setRows(nextRows)
     setError(null)
+    if (isDemo) return
     setBusy(true)
 
     const networks: Record<string, string> = {}
@@ -80,6 +84,68 @@ export function ClientDiscoveryPanel({
     } finally {
       setBusy(false)
     }
+  }
+
+  function renderName(row: DiscoveryIface) {
+    return (
+      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        {row.kind === 'network' ? (
+          <>
+            <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
+              <Radar className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.75} />
+              {row.name}
+            </span>
+            {row.devices && row.devices.length > 0 && (
+              <span className="font-mono text-caption text-text-muted">
+                · {row.devices.join(', ')}
+              </span>
+            )}
+            {row.up === false && (
+              <span className="rounded bg-border/50 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-text-muted">
+                {t('routerDetail.discovery.down')}
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="inline-flex items-center gap-1.5 font-mono text-mono-sm font-semibold text-text-primary">
+              <Radar className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.75} />
+              {row.name}
+            </span>
+            <span className="rounded bg-border/50 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-text-muted">
+              {t('routerDetail.discovery.deviceLabel')}
+            </span>
+          </>
+        )}
+      </div>
+    )
+  }
+
+  function renderMode(row: DiscoveryIface, className?: string) {
+    const autoLabel = t(row.auto ? 'routerDetail.discovery.autoOn' : 'routerDetail.discovery.autoOff')
+    if (!isAdmin) {
+      const label =
+        row.mode === 'auto'
+          ? autoLabel
+          : row.mode === 'on'
+            ? t('routerDetail.discovery.on')
+            : t('routerDetail.discovery.off')
+      return <span className="font-mono text-caption text-text-secondary">{label}</span>
+    }
+    return (
+      <SegmentedControl<DiscoveryMode>
+        size="sm"
+        className={className}
+        value={row.mode}
+        onChange={(val) => void handleModeChange(row.kind, row.name, val)}
+        ariaLabel={t('routerDetail.discovery.modeAria', { name: row.name })}
+        options={[
+          { value: 'auto', label: autoLabel },
+          { value: 'on', label: t('routerDetail.discovery.on') },
+          { value: 'off', label: t('routerDetail.discovery.off') },
+        ]}
+      />
+    )
   }
 
   return (
@@ -124,7 +190,23 @@ export function ClientDiscoveryPanel({
                 {error}
               </p>
             )}
-            <div className="mt-4 overflow-x-auto">
+            {/* Móvil: una tarjeta por fila (la tabla no cabe a 390 px). */}
+            <ul className="mt-4 space-y-3 sm:hidden">
+              {rows.map((row) => (
+                <li key={`${row.kind}:${row.name}`} className="border-b border-border/30 pb-3 last:border-0 last:pb-0">
+                  <div className="flex items-start justify-between gap-3">
+                    {renderName(row)}
+                    <span className="shrink-0 font-mono text-mono-sm text-text-secondary">
+                      {t('routerDetail.discovery.neighboursShort', { count: row.neighbours })}
+                    </span>
+                  </div>
+                  <div className="mt-2">
+                    {renderMode(row, 'flex w-full [&>button]:flex-1 [&>button]:whitespace-nowrap')}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 hidden overflow-x-auto sm:block">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-border/60 text-[10px] font-semibold uppercase tracking-[0.06em] text-text-muted">
@@ -134,75 +216,15 @@ export function ClientDiscoveryPanel({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => {
-                    const autoLabel = t(
-                      row.auto ? 'routerDetail.discovery.autoOn' : 'routerDetail.discovery.autoOff',
-                    )
-                    const readOnlyLabel =
-                      row.mode === 'auto'
-                        ? autoLabel
-                        : row.mode === 'on'
-                          ? t('routerDetail.discovery.on')
-                          : t('routerDetail.discovery.off')
-                    return (
-                      <tr key={`${row.kind}:${row.name}`} className="border-b border-border/30 last:border-0">
-                        <td className="py-2.5 pr-4">
-                          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                            {row.kind === 'network' ? (
-                              <>
-                                <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
-                                  <Radar className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.75} />
-                                  {row.name}
-                                </span>
-                                {row.devices && row.devices.length > 0 && (
-                                  <span className="font-mono text-caption text-text-muted">
-                                    · {row.devices.join(', ')}
-                                  </span>
-                                )}
-                                {row.up === false && (
-                                  <span className="rounded bg-border/50 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-text-muted">
-                                    {t('routerDetail.discovery.down')}
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <>
-                                <span className="inline-flex items-center gap-1.5 font-mono text-mono-sm font-semibold text-text-primary">
-                                  <Radar className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.75} />
-                                  {row.name}
-                                </span>
-                                <span className="rounded bg-border/50 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-text-muted">
-                                  {t('routerDetail.discovery.deviceLabel')}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-2.5 pr-4 font-mono text-mono-sm text-text-secondary">
-                          {row.neighbours}
-                        </td>
-                        <td className="py-2.5 text-right">
-                          {isAdmin ? (
-                            <SegmentedControl<DiscoveryMode>
-                              size="sm"
-                              value={row.mode}
-                              onChange={(val) => void handleModeChange(row.kind, row.name, val)}
-                              ariaLabel={t('routerDetail.discovery.modeAria', { name: row.name })}
-                              options={[
-                                { value: 'auto', label: autoLabel },
-                                { value: 'on', label: t('routerDetail.discovery.on') },
-                                { value: 'off', label: t('routerDetail.discovery.off') },
-                              ]}
-                            />
-                          ) : (
-                            <span className="font-mono text-caption text-text-secondary">
-                              {readOnlyLabel}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
+                  {rows.map((row) => (
+                    <tr key={`${row.kind}:${row.name}`} className="border-b border-border/30 last:border-0">
+                      <td className="py-2.5 pr-4">{renderName(row)}</td>
+                      <td className="py-2.5 pr-4 font-mono text-mono-sm text-text-secondary">
+                        {row.neighbours}
+                      </td>
+                      <td className="py-2.5 text-right">{renderMode(row)}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

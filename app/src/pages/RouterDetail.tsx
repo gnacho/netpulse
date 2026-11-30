@@ -300,7 +300,8 @@ export default function RouterDetail() {
         <ClientDiscoveryPanel
           routerId={router.id}
           discovery={detail.discovery}
-          isAdmin={isAdmin}
+          isAdmin={isAdmin || isDemo}
+          isDemo={isDemo}
           onUpdated={() => {
             void getRouterDetail(id).then((d) => {
               if (d) setDetail(d)
