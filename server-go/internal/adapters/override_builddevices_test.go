@@ -57,7 +57,7 @@ func TestGhostDevicesApplyManualOverrides(t *testing.T) {
 		 VALUES ('AA:BB:CC:DD:EE:FF', 'projector', '投影', 'tv', '', ?, ?)`, now, now); err != nil {
 		t.Fatalf("seed override: %v", err)
 	}
-	ghosts := l.ghostDevices(nil)
+	ghosts := l.ghostDevices(nil, nil)
 	if len(ghosts) != 1 {
 		t.Fatalf("esperado 1 fantasma, got %d", len(ghosts))
 	}

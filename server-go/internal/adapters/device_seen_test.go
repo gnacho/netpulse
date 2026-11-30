@@ -56,7 +56,7 @@ func TestGhostDevicesOfflineRetention(t *testing.T) {
 	}, 1000)
 
 	// Solo uno sigue vivo: el otro sale como ghost con su nombre y seen.
-	ghosts := l.ghostDevices([]Device{{MAC: "11:22:33:44:55:66", Online: true}})
+	ghosts := l.ghostDevices([]Device{{MAC: "11:22:33:44:55:66", Online: true}}, nil)
 	if len(ghosts) != 1 {
 		t.Fatalf("ghosts = %d, want 1", len(ghosts))
 	}
@@ -75,7 +75,7 @@ func TestGhostDevicesOfflineRetention(t *testing.T) {
 	if ghosts := l.ghostDevices([]Device{
 		{MAC: "11:22:33:44:55:66", Online: true},
 		{MAC: "AA:BB:CC:DD:EE:FF", Online: true},
-	}); len(ghosts) != 0 {
+	}, nil); len(ghosts) != 0 {
 		t.Fatalf("ghosts = %d, want 0", len(ghosts))
 	}
 }
@@ -105,7 +105,7 @@ func TestNoteDevicesSeenKeepsLastName(t *testing.T) {
 	l.noteDevicesSeen([]Device{{MAC: "aa:bb:cc:dd:ee:ff", Online: true, Hostname: "iphone"}}, 1000)
 	l.noteDevicesSeen([]Device{{MAC: "AA:BB:CC:DD:EE:FF", Online: true}}, 2000)
 
-	ghosts := l.ghostDevices(nil)
+	ghosts := l.ghostDevices(nil, nil)
 	if len(ghosts) != 1 || ghosts[0].Hostname != "iphone" {
 		t.Fatalf("ghosts = %+v, want 1 con hostname iphone", ghosts)
 	}
@@ -149,7 +149,7 @@ func TestDeletedClientTombstone(t *testing.T) {
 	if _, err := d.Exec("INSERT INTO device_seen (mac, first_seen, last_seen) VALUES (?, 1, 2)", mac); err != nil {
 		t.Fatal(err)
 	}
-	for _, g := range l.ghostDevices(nil) {
+	for _, g := range l.ghostDevices(nil, nil) {
 		if g.MAC == mac {
 			t.Errorf("la MAC enterrada sale como fantasma: %+v", g)
 		}
@@ -204,7 +204,8 @@ func TestPurgeFleetSeenIncludesRadioBSSIDs(t *testing.T) {
 			t.Fatalf("seed %s: %v", m, err)
 		}
 	}
-	l.purgeFleetSeen()
+	built := l.buildDeviceSet(l.lastPolled, "", "")
+	l.purgeSeenMACs(built.purgeable)
 	for _, m := range purged {
 		var n int
 		if err := d.QueryRow("SELECT COUNT(*) FROM device_seen WHERE mac = ?", m).Scan(&n); err != nil || n != 0 {
@@ -305,7 +306,7 @@ func TestNoteDevicesSeenSkipsMACLikeNames(t *testing.T) {
 		{MAC: "ff:ff:ff:00:00:01", Online: true, Name: "iphone-peter", Type: "movil"}, // nombre real
 	}, 1000)
 
-	ghosts := l.ghostDevices(nil)
+	ghosts := l.ghostDevices(nil, nil)
 	byMAC := map[string]Device{}
 	for _, g := range ghosts {
 		byMAC[g.MAC] = g
@@ -400,7 +401,7 @@ func TestGhostDevicesStickyType(t *testing.T) {
 		{MAC: "aa:bb:cc:dd:ee:ff", Online: true, Hostname: "roborock-s8", Type: "aspirador"},
 		{MAC: "11:22:33:44:55:66", Online: true, Hostname: "sin-tipo"},
 	}, 1000)
-	ghosts := l.ghostDevices(nil)
+	ghosts := l.ghostDevices(nil, nil)
 	byMAC := map[string]Device{}
 	for _, g := range ghosts {
 		byMAC[g.MAC] = g
@@ -465,7 +466,7 @@ func TestDeviceSeenNewFlagsFromSeenDay(t *testing.T) {
 
 	// Los fantasmas (ya fuera de toda fuente viva) leen el mismo first_seen:
 	// un alta de hoy que se fue sigue siendo un alta de hoy.
-	ghosts := l.ghostDevices(nil)
+	ghosts := l.ghostDevices(nil, nil)
 	if len(ghosts) != 5 {
 		t.Fatalf("ghosts = %d, want 5 (ninguno está en la lista que se pasa)", len(ghosts))
 	}
