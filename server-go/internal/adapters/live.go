@@ -5289,7 +5289,9 @@ func (l *Live) BoardInfoFor(id string) *BoardInfo {
 }
 
 // GetRouters: tarjetas desde la caché del último tick (index.js:600-610).
-func (l *Live) GetRouters(context.Context) []Router {
+// routerRows: base fleet rows (sin plegar). The facet fold lives in the
+// GetRouters wrapper so foldFacetedDevices can see the faceted rows too.
+func (l *Live) routerRows() []Router {
 	l.mu.Lock()
 	routers := append([]RouterConfig(nil), l.routers...)
 	polled := cloneLastPolled(l.lastPolled)
@@ -5321,9 +5323,14 @@ func (l *Live) GetRouters(context.Context) []Router {
 	// this endpoint did not, so the routers page and the map disagreed --
 	// 34 against 45 on the same router.
 	countClientsPerRouter(out, l.attributedDevices())
-	// Facet fold (NETPULSE-ONE-LEGION): a faceted agent row is a panel on
-	// its host's device, not a card in the fleet list.
-	return l.foldFacetedRouters(out)
+	return out
+}
+
+// GetRouters: filas de la flota con el plegado de facets aplicado
+// (NETPULSE-ONE-LEGION): una fila de agente declarada facet de un device
+// es un panel de su anfitrión, no una tarjeta en la lista.
+func (l *Live) GetRouters(context.Context) []Router {
+	return l.foldFacetedRouters(l.routerRows())
 }
 
 // countClientsPerRouter sets each router's client count and band split to

@@ -164,6 +164,9 @@ func (l *Live) foldFacetedDevices(devices []Device) []Device {
 	if len(ov) == 0 {
 		return devices
 	}
-	_, d := foldFacetRouters(nil, devices, ov, l.censusOfLastPolled)
+	// The fold learns the facet's status and census from the ROUTER rows,
+	// so the device half needs them too: pass the unfolded base list (the
+	// nil-routers call would fold nothing — there would be no target).
+	_, d := foldFacetRouters(l.routerRows(), devices, ov, l.censusOfLastPolled)
 	return d
 }
