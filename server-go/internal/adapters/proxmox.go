@@ -20,14 +20,20 @@ package adapters
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
+	"github.com/gnacho/netpulse/server-go/internal/logonce"
 	"github.com/gnacho/netpulse/server-go/internal/pve"
 )
+
+// pveWarn avisa una sola vez por hwaddr inválida de cada NIC de un invitado:
+// el inventario se vuelve a leer en cada sondeo del cluster.
+var pveWarn = logonce.New("[netpulse:pve] ")
 
 // pveInventoryTTL: refresco del inventario (resources + MACs). Un cluster
 // pequeño (~10-20 VMs) cuesta N+1 GETs; cada 5 min es razonable.
@@ -259,7 +265,12 @@ func (l *Live) fetchPveInventory(clients []pveInstClient) *pveInventory {
 				log.Printf("[netpulse:pve] %s config %s/%d: %v", ic.inst.ID, r.Type, r.VMID, err)
 				continue
 			}
-			for _, nic := range pve.NICsOfConfig(cfg) {
+			nics, bad := pve.NICsOfConfig(cfg)
+			for _, b := range bad {
+				key := fmt.Sprintf("%s\x00%s/%d\x00%s\x00%s", ic.inst.ID, r.Type, r.VMID, b.NIC, b.Raw)
+				pveWarn.Printf(key, "%s %s/%d: skipping NIC %s with invalid hwaddr %q", ic.inst.ID, r.Type, r.VMID, b.NIC, b.Raw)
+			}
+			for _, nic := range nics {
 				inv.ctByMAC[nic.MAC] = pveVM{Name: r.Name, Node: r.Node, Type: r.Type, Instance: ic.inst.ID, Tag: nic.Tag}
 			}
 		}
