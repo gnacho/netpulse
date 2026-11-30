@@ -1,4 +1,4 @@
-// agent_workloads_test.go — #2227: la sección neutral `workloads` viaja en
+// agent_workloads_test.go - #2227: la sección neutral `workloads` viaja en
 // el payload del pusher y aterriza en el detalle de la unidad. Un host clase
 // hipervisor (nodo RKE2, caja PVE) declara aquí sus huéspedes anidados; el
 // servidor los guarda tal cual y NO los convierte en clientes del grafo.

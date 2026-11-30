@@ -1,12 +1,12 @@
-// workloads.go — la sección neutral `workloads` del payload (#2227): los
+// workloads.go - la sección neutral `workloads` del payload (#2227): los
 // huéspedes que corre un host clase hipervisor (pods de un nodo RKE2, VMs de
 // un PVE, contenedores de un Docker). Viaja como censo, no como base de
 // datos: el servidor guarda la sección tal cual y la expone en el detalle de
 // la unidad; NO añade clientes al grafo de topología.
 package probe
 
-// WorkloadItem es un huésped anidado. ID es un UID estable del workload —
-// nunca un índice de la lista — para que el servidor pueda seguir a un item
+// WorkloadItem es un huésped anidado. ID es un UID estable del workload -
+// nunca un índice de la lista - para que el servidor pueda seguir a un item
 // entre pushes aunque la fuente reordene. Kind/State crudos de la fuente
 // deben normalizarse a "unknown" por el productor, nunca viajar sin
 // normalizar.

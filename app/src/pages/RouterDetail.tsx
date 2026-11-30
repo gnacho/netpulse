@@ -254,7 +254,7 @@ export default function RouterDetail() {
       )}
 
       {/* Las cargas anidadas de un host clase hipervisor (#2227): el censo
-          que su pusher empuja, en el detalle — nunca clientes del grafo. */}
+          que su pusher empuja, en el detalle - nunca clientes del grafo. */}
       {detail?.workloads && <WorkloadsPanel info={detail.workloads} />}
 
       {/* ⑤⑥ Servicios + Puertos (gateway) / Radios + Puertos (APs) */}

@@ -814,7 +814,7 @@ type RouterDetail struct {
 	// and there is nothing to show, which is what removes the panel.
 	MultiWan *MultiWanInfo `json:"multiWan,omitempty"`
 	// Workloads (#2227): the nested guests a hypervisor-class host runs,
-	// straight from its pusher's `workloads` section — census for the
+	// straight from its pusher's `workloads` section - census for the
 	// detail page, never clients or graph nodes. nil = the unit never
 	// reported the section; an empty item list = it reported, and runs
 	// nothing.

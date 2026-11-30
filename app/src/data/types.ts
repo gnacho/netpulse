@@ -547,7 +547,7 @@ export interface MultiWanInfo {
 }
 
 /** One nested guest of a hypervisor-class host (#2227). id is a stable
- *  workload UID — never a list index — so the row survives a reordering
+ *  workload UID - never a list index - so the row survives a reordering
  *  push. kind/state arrive normalized by the producer; unrecognized
  *  strings must render as unknown, never as running. */
 export interface WorkloadItem {

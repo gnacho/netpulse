@@ -95,7 +95,7 @@ type PayloadData struct {
 	// Read-only here. nil = this router reports no multi-WAN, which is also
 	// what an older agent sends.
 	MultiWan *MultiWanInfo `json:"multiWan,omitempty"`
-	// Workloads (#2227): the nested guests a hypervisor-class host runs —
+	// Workloads (#2227): the nested guests a hypervisor-class host runs -
 	// pods of an RKE2 node, VMs of a PVE box, containers of a Docker host.
 	// Census data for the unit's detail page, never graph nodes. nil = the
 	// probe failed this push (the server keeps the last good section); an
