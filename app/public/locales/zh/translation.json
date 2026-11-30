@@ -306,12 +306,15 @@
     "host": {
       "hypervisor": "虚拟机管理程序",
       "proxmox": "Proxmox",
-      "note": "宿主机：其虚拟网桥后有 {{count}} 个 CT/VM，不是交换机"
+      "note": "宿主机：其虚拟网桥后有 {{count}} 个 CT/VM，不是交换机",
+      "workloadSummary": "{{label}} · {{count}} · {{down, plural, =0{全部运行} other{# 个已停止}}}"
     },
     "ct": {
       "pill": "CT",
       "note": "宿主机上的容器 · 其流量走宿主机的网线",
-      "noteIn": "{{host}} 上的容器 · 虚拟网桥（{{port}}）· 流量走宿主机的网线"
+      "noteIn": "{{host}} 上的容器 · 虚拟网桥（{{port}}）· 流量走宿主机的网线",
+      "stateRunning": "工作负载运行中",
+      "stateDown": "工作负载 {{state}}"
     },
     "peers": {
       "overflowTitle": "还有 {{count}} 个对端",

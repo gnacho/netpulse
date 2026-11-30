@@ -5133,12 +5133,12 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	// device's detail view. Health still scores the FULL fleet: a stopped
 	// agent keeps costing the pill, the badge lives on the device.
 	healthRouters := routerList
-	routerList, devices = foldFacetRouters(routerList, devices, overrides, func(id string) (int, bool) {
+	routerList, devices = foldFacetRouters(routerList, devices, overrides, func(id string) ([]probe.WorkloadItem, int, bool) {
 		p := polled[id]
 		if p == nil || p.workloads == nil {
-			return 0, false
+			return nil, 0, false
 		}
-		return len(p.workloads.Items), true
+		return p.workloads.Items, len(p.workloads.Items), true
 	})
 	topo := BuildTopoSemantics(routerList, devices, wgStats, distNodes, wan.Gateway, fdbEvidence, lldpEvidence, overrideUplinks) // SPEC-65 D65-3 + #1042/#1051/#1279/#1321
 	// #1374: retirar de la lista que ve el frontend los distnodes absorbidos

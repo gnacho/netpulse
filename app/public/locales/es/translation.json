@@ -1723,12 +1723,15 @@
     "host": {
       "hypervisor": "hipervisor",
       "proxmox": "Proxmox",
-      "note": "Hipervisor: {{count}} CTs/VMs tras su bridge virtual — no es un switch"
+      "note": "Hipervisor: {{count}} CTs/VMs tras su bridge virtual — no es un switch",
+      "workloadSummary": "{{label}} · {{count}} · {{down, plural, =0{todas en marcha} one{# caída} other{# caídas}}}"
     },
     "ct": {
       "pill": "CT",
       "note": "Contenedor en el hipervisor · su tráfico viaja por el cable del host",
-      "noteIn": "Contenedor en {{host}} · bridge virtual ({{port}}) · tráfico por el cable del host"
+      "noteIn": "Contenedor en {{host}} · bridge virtual ({{port}}) · tráfico por el cable del host",
+      "stateRunning": "Carga en marcha",
+      "stateDown": "Carga {{state}}"
     },
     "peers": {
       "overflowTitle": "{{count}} peers más",

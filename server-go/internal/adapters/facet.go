@@ -22,7 +22,17 @@
 // instead of resurrecting a second box.
 package adapters
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/gnacho/netpulse/agent/probe"
+)
+
+// facetWorkloadItemCap bounds the workload ITEMS projected into the facet
+// pointer. The topology payload ships one facet per faceted device on
+// every device list; 100+ pod names per host would ride every response.
+// Workloads keeps the true total; the canvas only ever grids a dozen.
+const facetWorkloadItemCap = 64
 
 // DeviceFacet is the facet pointer a parent device carries: which agent
 // row folds into it, under which label, and whether that agent is
@@ -41,7 +51,19 @@ type DeviceFacet struct {
 	// the agent never reported the section.
 	Workloads      int  `json:"workloadCount,omitempty"`
 	WorkloadsKnown bool `json:"workloadsKnown,omitempty"`
+	// WorkloadItems is the bounded sample of the census the canvas grids
+	// as CT chips under the host (the facet→hypervisor bridge,
+	// FACET-TOPOLOGY-CANVAS). Capped at facetWorkloadItemCap — Workloads
+	// stays the true total. Non-running items always survive the cap:
+	// a down guest must stay findable in the sample, so the fill order
+	// keeps every not-running item before trimming running ones.
+	WorkloadItems []probe.WorkloadItem `json:"workloadItems,omitempty"`
 }
+
+// censusFunc reports, per agent id, the last workload census the polled
+// state holds: the raw items, their true count, and whether the agent
+// ever reported the section.
+type censusFunc func(routerID string) (items []probe.WorkloadItem, count int, ok bool)
 
 // foldFacetRouters applies enabled facet overrides to the view lists.
 // routers/devices may be nil (fold only the half the caller has).
@@ -52,7 +74,7 @@ type DeviceFacet struct {
 // routers without the folded targets, devices with Facet set on folded
 // parents. When nothing folds, the inputs are returned untouched.
 func foldFacetRouters(routers []Router, devices []Device, overrides []TopologyOverride,
-	census func(routerID string) (count int, ok bool)) ([]Router, []Device) {
+	census censusFunc) ([]Router, []Device) {
 	// Index enabled facets: target id (lowercased — targets may be router
 	// slugs, and the #1485 lane already matches those case-insensitively)
 	// → override. First enabled row per target wins (List is ordered by
@@ -96,8 +118,9 @@ func foldFacetRouters(routers []Router, devices []Device, overrides []TopologyOv
 				f.Label = r.Name
 			}
 			if census != nil {
-				if n, ok := census(r.ID); ok {
+				if items, n, ok := census(r.ID); ok {
 					f.Workloads, f.WorkloadsKnown = n, true
+					f.WorkloadItems = capWorkloadSample(items, facetWorkloadItemCap)
 				}
 			}
 			folded[parent] = f
@@ -128,14 +151,54 @@ func foldFacetRouters(routers []Router, devices []Device, overrides []TopologyOv
 
 // censusOfLastPolled reports the last workload census an agent pushed
 // (live state; ok=false when the agent never reported the section).
-func (l *Live) censusOfLastPolled(id string) (int, bool) {
+func (l *Live) censusOfLastPolled(id string) ([]probe.WorkloadItem, int, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	p := l.lastPolled[id]
 	if p == nil || p.workloads == nil {
-		return 0, false
+		return nil, 0, false
 	}
-	return len(p.workloads.Items), true
+	return p.workloads.Items, len(p.workloads.Items), true
+}
+
+// capWorkloadSample trims a census to `cap` items for the facet pointer
+// without hiding a problem: every not-running item is kept first (the
+// down-state needle must survive the cut — the canvas paints it in warn
+// and the tooltip counts it), then running ones fill the rest in census
+// order. The copy never aliases the polled slice's backing array (#1378
+// law: projections do not share live state).
+func capWorkloadSample(items []probe.WorkloadItem, max int) []probe.WorkloadItem {
+	if len(items) <= max {
+		out := make([]probe.WorkloadItem, len(items))
+		copy(out, items)
+		return out
+	}
+	out := make([]probe.WorkloadItem, 0, max)
+	for _, w := range items {
+		if !workloadRunning(w.State) {
+			out = append(out, w)
+		}
+	}
+	for _, w := range items {
+		if len(out) >= max {
+			break
+		}
+		if workloadRunning(w.State) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// workloadRunning is the canvas honesty rule: anything the pusher did
+// not report as running (case-insensitive; "Up"/"ok" accepted for
+// producers that speak docker) is a warning chip.
+func workloadRunning(state string) bool {
+	switch strings.ToLower(state) {
+	case "running", "up", "ok":
+		return true
+	}
+	return false
 }
 
 // foldFacetedRouters drops agent rows the fleet declared as facets of an

@@ -284,6 +284,13 @@ export interface DeviceFacet {
   /** Censo de workloads del último push (cabecera del panel sin fetch). */
   workloadCount?: number
   workloadsKnown?: boolean
+  /**
+   * Muestra acotada del censo que el canvas pinta como CT chips bajo el
+   * host (facet→hipervisor, FACET-TOPOLOGY-CANVAS). El server la capa a
+   * 64 conservando SIEMPRE los no-running: la aguja caída nunca se cae
+   * de la muestra. `workloadCount` sigue siendo el total verdadero.
+   */
+  workloadItems?: WorkloadItem[]
 }
 
 export interface Device {

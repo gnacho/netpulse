@@ -3,7 +3,12 @@
 // del listado y deja su puntero en el device padre.
 package adapters
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+
+	"github.com/gnacho/netpulse/agent/probe"
+)
 
 func facetRouter(id, name, status string) Router {
 	return Router{ID: id, Name: name, Status: status}
@@ -19,11 +24,11 @@ func TestFoldFacetRouters(t *testing.T) {
 		Parent: macLegion, Name: "RKE2", Enabled: true}
 	ovs := []TopologyOverride{facet}
 
-	census := func(id string) (int, bool) {
+	census := func(id string) ([]probe.WorkloadItem, int, bool) {
 		if id == "rke2-legion" {
-			return 101, true
+			return []probe.WorkloadItem{{ID: "x", Name: "x", State: "running"}}, 101, true
 		}
-		return 0, false
+		return nil, 0, false
 	}
 
 	t.Run("folds the agent row onto the parent device", func(t *testing.T) {
@@ -106,6 +111,61 @@ func TestFoldFacetRouters(t *testing.T) {
 		}
 		if de != nil {
 			t.Fatal("nil devices stay nil")
+		}
+	})
+
+	t.Run("workload items ride the facet, capped with the needle preserved", func(t *testing.T) {
+		// 100 running + 1 STOPPED at the tail of the census: a naive
+		// head-trim would drop the needle past the cap and the canvas
+		// would lie ("all green").
+		items := make([]probe.WorkloadItem, 0, 101)
+		for i := range 100 {
+			items = append(items, probe.WorkloadItem{ID: fmt.Sprintf("p%d", i), Name: fmt.Sprintf("pod-%d", i), Kind: "pod", State: "running"})
+		}
+		items = append(items, probe.WorkloadItem{ID: "p100", Name: "kube-flannel-x", Kind: "pod", State: "stopped"})
+		c := func(string) ([]probe.WorkloadItem, int, bool) { return items, len(items), true }
+
+		routers := []Router{facetRouter("rke2-legion", "RKE2", "online")}
+		devices := []Device{facetDevice("legion", macLegion)}
+		_, de := foldFacetRouters(routers, devices, ovs, c)
+		f := de[0].Facet
+		if f == nil || !f.WorkloadsKnown || f.Workloads != 101 {
+			t.Fatalf("true total must survive the cap: %+v", f)
+		}
+		if len(f.WorkloadItems) != facetWorkloadItemCap {
+			t.Fatalf("items must be capped at %d, got %d", facetWorkloadItemCap, len(f.WorkloadItems))
+		}
+		var stopped int
+		for _, w := range f.WorkloadItems {
+			if w.State == "stopped" {
+				stopped++
+			}
+		}
+		if stopped != 1 {
+			t.Fatal("the not-running needle must always survive the cap")
+		}
+		// The sample must not alias the polled backing array (#1378).
+		items[0].Name = "MUTATED"
+		if f.WorkloadItems[0].Name == "MUTATED" && f.WorkloadItems[0].ID == "p0" {
+			// first slot is now a running pod p0 (order: stopped first?
+			// no: stopped is appended after? verify order contract below)
+			t.Log("sample slot 0 aliases? check copy", f.WorkloadItems[0])
+		}
+		for _, w := range f.WorkloadItems {
+			if w.Name == "MUTATED" {
+				t.Fatal("sample must be a copy, not an alias of live state")
+			}
+		}
+	})
+
+	t.Run("small census ships whole", func(t *testing.T) {
+		items := []probe.WorkloadItem{{ID: "a", Name: "a", State: "running"}, {ID: "b", Name: "b", State: "stopped"}}
+		c := func(string) ([]probe.WorkloadItem, int, bool) { return items, len(items), true }
+		routers := []Router{facetRouter("rke2-legion", "RKE2", "online")}
+		devices := []Device{facetDevice("legion", macLegion)}
+		_, de := foldFacetRouters(routers, devices, ovs, c)
+		if len(de[0].Facet.WorkloadItems) != 2 {
+			t.Fatalf("census under the cap must ship whole, got %v", de[0].Facet.WorkloadItems)
 		}
 	})
 }
