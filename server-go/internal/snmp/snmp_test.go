@@ -75,6 +75,15 @@ func TestExtractMacFromOidDot1q(t *testing.T) {
 	}
 }
 
+// TestExtractMacFromOidRejectsTrailingGarbage verifica que un octeto de OID
+// con basura al final (p. ej. "2abc") se rechaza en lugar de aceptarse como 2.
+func TestExtractMacFromOidRejectsTrailingGarbage(t *testing.T) {
+	oid := OidDot1dTpFdbPort + ".2abc.0.0.0.0.1"
+	if got := extractMacFromOid(oid, OidDot1dTpFdbPort); got != "" {
+		t.Fatalf("extractMacFromOid(%q) = %q, esperaba vacío", oid, got)
+	}
+}
+
 func TestPortStatsSpeedString(t *testing.T) {
 	tests := []struct {
 		name string

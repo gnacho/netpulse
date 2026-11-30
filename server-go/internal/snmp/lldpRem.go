@@ -12,8 +12,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gnacho/netpulse/server-go/internal/logonce"
 	"github.com/gosnmp/gosnmp"
 )
+
+// snmpWarn avisa una sola vez por PDU MAC descartada: el sondeo repite el
+// mismo valor en cada ciclo.
+var snmpWarn = logonce.New("[netpulse:snmp] ")
 
 // LldpRemEntry es un vecino LLDP anunciado en un puerto local del switch.
 // Todos los campos del anuncio son opcionales; vacío = no anunciado.
@@ -114,7 +119,7 @@ func lldpRemEntries(pdus []gosnmp.SnmpPDU, portToIfIndex map[int]int, mgmt map[s
 			chassisSubtype[k] = int(uint64Val(pdu))
 		case 5: // lldpRemChassisId
 			if chassisSubtype[k] == 4 { // macAddress
-				e.ChassisMac = macFromOctets(octetsVal(pdu))
+				e.ChassisMac = macFromPDU(pdu)
 			} else if s := stringVal(pdu); s != "" {
 				e.Chassis = s
 			}
@@ -122,7 +127,7 @@ func lldpRemEntries(pdus []gosnmp.SnmpPDU, portToIfIndex map[int]int, mgmt map[s
 			portSubtype[k] = int(uint64Val(pdu))
 		case 7: // lldpRemPortId (fallback de PortDesc si no hay descripción)
 			if portSubtype[k] == 3 { // macAddress
-				e.PortDesc = macFromOctets(octetsVal(pdu))
+				e.PortDesc = macFromPDU(pdu)
 			} else {
 				e.PortDesc = stringVal(pdu)
 			}
@@ -293,10 +298,20 @@ func octetsVal(v gosnmp.SnmpPDU) []byte {
 	return nil
 }
 
-// macFromOctets formatea una MAC MAYÚSCULA canónica (#960) de 6 bytes
-// ("" si el dato no es usable).
-func macFromOctets(b []byte) string {
-	if len(b) < 6 {
+// macFromPDU convierte el OCTET STRING de una PDU en una MAC MAYÚSCULAS
+// canónica (#960), o "" si el OID no existe, llega vacío o no tiene
+// exactamente 6 octetos.
+func macFromPDU(v gosnmp.SnmpPDU) string {
+	if v.Type == gosnmp.NoSuchObject || v.Type == gosnmp.NoSuchInstance {
+		return ""
+	}
+	b := octetsVal(v)
+	if len(b) == 0 {
+		return ""
+	}
+	if len(b) != 6 {
+		key := fmt.Sprintf("%s\x00%d", v.Name, len(b))
+		snmpWarn.Printf(key, "ignoring non-6-byte MAC PDU %s (len=%d)", v.Name, len(b))
 		return ""
 	}
 	return fmt.Sprintf("%02X:%02X:%02X:%02X:%02X:%02X", b[0], b[1], b[2], b[3], b[4], b[5])

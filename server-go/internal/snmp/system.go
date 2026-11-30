@@ -74,30 +74,9 @@ func PollBridgeAddress(s *gosnmp.GoSNMP) (string, error) {
 		if v.Name != OidDot1dBaseBridgeAddress {
 			continue
 		}
-		return bridgeMacFromPDU(v), nil
+		return macFromPDU(v), nil
 	}
 	return "", nil
-}
-
-// bridgeMacFromPDU convierte el OCTET STRING de dot1dBaseBridgeAddress a
-// MAC MAYÚSCULAS canónica ("" si el dato no es usable).
-func bridgeMacFromPDU(v gosnmp.SnmpPDU) string {
-	if v.Type == gosnmp.NoSuchObject || v.Type == gosnmp.NoSuchInstance {
-		return ""
-	}
-	var b []byte
-	switch val := v.Value.(type) {
-	case []byte:
-		b = val
-	case string:
-		b = []byte(val)
-	default:
-		return ""
-	}
-	if len(b) < 6 {
-		return ""
-	}
-	return fmt.Sprintf("%02X:%02X:%02X:%02X:%02X:%02X", b[0], b[1], b[2], b[3], b[4], b[5])
 }
 
 // PollMikrotikTemp lee la temperatura de la health table de MikroTik (#1725).
