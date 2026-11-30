@@ -813,6 +813,12 @@ type RouterDetail struct {
 	// the router never reported any; an empty uplink list = it reported
 	// and there is nothing to show, which is what removes the panel.
 	MultiWan *MultiWanInfo `json:"multiWan,omitempty"`
+	// Workloads (#2227): the nested guests a hypervisor-class host runs,
+	// straight from its pusher's `workloads` section — census for the
+	// detail page, never clients or graph nodes. nil = the unit never
+	// reported the section; an empty item list = it reported, and runs
+	// nothing.
+	Workloads *WorkloadsInfo `json:"workloads,omitempty"`
 	// --- salud del sondeo SNMP (#930): solo routers sondeados por SNMP ---
 	// Contadores de éxito/fallo del poll SNMP por router (omitempty: ausente
 	// en routers que no se sondean por SNMP).

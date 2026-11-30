@@ -18,6 +18,7 @@ import { RouterDetailHeader } from '@/components/routers/RouterDetailHeader'
 import { RouterInfo } from '@/components/routers/RouterInfo'
 import { RouterPerformance } from '@/components/routers/RouterPerformance'
 import { MultiWanPanel } from '@/components/routers/MultiWanPanel'
+import { WorkloadsPanel } from '@/components/routers/WorkloadsPanel'
 import { WanLatency } from '@/components/routers/WanLatency'
 import { VlanPanel } from '@/components/routers/VlanPanel'
 import { NetworksPanel } from '@/components/routers/NetworksPanel'
@@ -251,6 +252,10 @@ export default function RouterDetail() {
       {(detail?.multiWan?.uplinks?.length ?? 0) >= 2 && detail?.multiWan && (
         <MultiWanPanel info={detail.multiWan} />
       )}
+
+      {/* Las cargas anidadas de un host clase hipervisor (#2227): el censo
+          que su pusher empuja, en el detalle — nunca clientes del grafo. */}
+      {detail?.workloads && <WorkloadsPanel info={detail.workloads} />}
 
       {/* ⑤⑥ Servicios + Puertos (gateway) / Radios + Puertos (APs) */}
       {isGateway ? (

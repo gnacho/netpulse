@@ -546,6 +546,29 @@ export interface MultiWanInfo {
   uplinks: MultiWanUplink[]
 }
 
+/** One nested guest of a hypervisor-class host (#2227). id is a stable
+ *  workload UID — never a list index — so the row survives a reordering
+ *  push. kind/state arrive normalized by the producer; unrecognized
+ *  strings must render as unknown, never as running. */
+export interface WorkloadItem {
+  id: string
+  name: string
+  /** pod | vm | container | ... */
+  kind?: string
+  /** running | pending | stopped | unknown */
+  state?: string
+}
+
+/** The host's nested guests, straight from its pusher's `workloads`
+ *  section. Detail-page census data: these are never clients or graph
+ *  nodes (#2227). */
+export interface WorkloadsInfo {
+  /** Stable host/node id, when the pusher declares one. */
+  parent?: string
+  /** Empty = the host reported and runs nothing. */
+  items?: WorkloadItem[]
+}
+
 export interface VlanPort {
   port: string
   vlans: VlanEntry[]
