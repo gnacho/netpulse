@@ -1724,7 +1724,9 @@
       "hypervisor": "hipervisor",
       "proxmox": "Proxmox",
       "note": "Hipervisor: {{count}} CTs/VMs tras su bridge virtual — no es un switch",
-      "workloadSummary": "{{label}} · {{count}} · {{down, plural, =0{todas en marcha} one{# caída} other{# caídas}}}"
+      "workloadAllRunning": "todas en marcha",
+      "workloadDown_one": "{{count}} caída",
+      "workloadDown_other": "{{count}} caídas"
     },
     "ct": {
       "pill": "CT",

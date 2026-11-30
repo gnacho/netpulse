@@ -307,7 +307,8 @@
       "hypervisor": "虚拟机管理程序",
       "proxmox": "Proxmox",
       "note": "宿主机：其虚拟网桥后有 {{count}} 个 CT/VM，不是交换机",
-      "workloadSummary": "{{label}} · {{count}} · {{down, plural, =0{全部运行} other{# 个已停止}}}"
+      "workloadAllRunning": "全部运行",
+      "workloadDown_other": "{{count}} 个已停止"
     },
     "ct": {
       "pill": "CT",

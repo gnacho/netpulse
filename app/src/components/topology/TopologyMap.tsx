@@ -531,11 +531,12 @@ function ChipTooltip({
       ) : null}
       {!chip.isCt && d.facet?.workloadsKnown && (
         <div className="mt-2 text-caption font-semibold leading-snug text-text-secondary">
-          {t('topology.host.workloadSummary', {
-            label: d.facet.label,
-            count: d.facet.workloadCount ?? 0,
-            down: (d.facet.workloadItems ?? []).filter((w) => !workloadRunning(w.state)).length,
-          })}
+          {d.facet.label} · {d.facet.workloadCount ?? 0} ·{' '}
+          {(d.facet.workloadItems ?? []).filter((w) => !workloadRunning(w.state)).length === 0
+            ? t('topology.host.workloadAllRunning')
+            : t('topology.host.workloadDown', {
+                count: (d.facet.workloadItems ?? []).filter((w) => !workloadRunning(w.state)).length,
+              })}
         </div>
       )}
       {!chip.isCt && !d.facet?.workloadsKnown && hostCtCount > 0 && (

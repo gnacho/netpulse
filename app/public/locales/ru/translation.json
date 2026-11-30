@@ -1745,7 +1745,11 @@
       "hypervisor": "гипервизор",
       "proxmox": "Proxmox",
       "note": "Гипервизор: {{count}} контейнеров/ВМ за его виртуальным мостом. Это не коммутатор",
-      "workloadSummary": "{{label}} · {{count}} · {{down, plural, =0{все запущены} one{# остановлен} few{# остановлены} other{# остановлено}}}"
+      "workloadAllRunning": "все запущены",
+      "workloadDown_one": "{{count}} остановлен",
+      "workloadDown_few": "{{count}} остановлены",
+      "workloadDown_many": "{{count}} остановлено",
+      "workloadDown_other": "{{count}} остановлено"
     },
     "ct": {
       "pill": "CT",
