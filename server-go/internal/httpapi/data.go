@@ -504,8 +504,9 @@ func (s *server) handleAlertsDismiss(w http.ResponseWriter, r *http.Request) {
 
 // handleAlertsSilence (POST): body {"id":"...","duration":"1h|2h|8h|24h|7d|forever"}
 // o {"id":"...","until":<unix segundos>} → pospone las alertas con la misma
-// dedup key (category|title|routerId). Desde #2185 la alerta no se oculta:
-// queda marcada como pospuesta en el feed.
+// dedup key (category|title|routerId). Uno de los dos campos es obligatorio
+// (#2223): sin ellos no se pospone nada, forever se pide por nombre. Desde
+// #2185 la alerta no se oculta: queda marcada como pospuesta en el feed.
 func (s *server) handleAlertsSilence(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ID       string `json:"id"`
@@ -520,8 +521,17 @@ func (s *server) handleAlertsSilence(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_input", "id is required")
 		return
 	}
+	// #2223: sin duración ni fecha el switch caía en forever, así que un
+	// cliente que olvidaba el campo posponía la alerta para siempre en
+	// silencio. Uno de los dos es obligatorio; forever se pide por nombre.
+	if body.Duration == "" && body.Until <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid_input", `duration or until is required ("forever" silences without expiry)`)
+		return
+	}
 	var dur time.Duration
 	switch body.Duration {
+	case "":
+		// hasta: lo fija until más abajo
 	case "1h":
 		dur = time.Hour
 	case "2h":
@@ -532,7 +542,7 @@ func (s *server) handleAlertsSilence(w http.ResponseWriter, r *http.Request) {
 		dur = 24 * time.Hour
 	case "7d":
 		dur = 7 * 24 * time.Hour
-	case "forever", "":
+	case "forever":
 		dur = 0
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_input", "duration must be 1h, 2h, 8h, 24h, 7d or forever")

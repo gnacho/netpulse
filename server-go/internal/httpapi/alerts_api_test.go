@@ -340,3 +340,30 @@ func TestAlertsSnoozeEndpoint(t *testing.T) {
 		res.Body.Close()
 	}
 }
+
+// #2223: un cuerpo sin duration ni until no puede posponer para siempre.
+// forever sigue disponible, pero solo cuando se pide por su nombre.
+func TestAlertsSilenceRequiresExpiry(t *testing.T) {
+	ts := makeTestServer(t)
+	_, cookie, _ := loginCookie(t, ts.URL, "admin", "test123456")
+
+	res := doJSON(t, "POST", ts.URL, "/api/alerts/silence", cookie, `{"id":"alert-handshake-wg"}`)
+	if res.StatusCode != 400 {
+		t.Fatalf("silence sin duración: %d, esperaba 400", res.StatusCode)
+	}
+	res.Body.Close()
+
+	for _, a := range alertItems(t, get(t, ts.URL, "/api/alerts", cookie)) {
+		if a["id"] == "alert-handshake-wg" {
+			if snoozed, _ := a["snoozed"].(bool); snoozed {
+				t.Fatalf("se pospuso una alerta sin duración: %v", a)
+			}
+		}
+	}
+
+	res = doJSON(t, "POST", ts.URL, "/api/alerts/silence", cookie, `{"id":"alert-handshake-wg","duration":"forever"}`)
+	if res.StatusCode != 200 {
+		t.Fatalf("forever explícito: %d", res.StatusCode)
+	}
+	res.Body.Close()
+}
