@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/alerts"
 )
 
@@ -247,11 +248,10 @@ func (l *Live) ImpostorApproved() []string {
 // no forma parte de la flota NetPulse). Persiste en kv y, si hay una alerta
 // de impostor activa para él, la resuelve al momento.
 func (l *Live) ApproveImpostorBssid(bssid string) error {
-	mac, err := net.ParseMAC(strings.TrimSpace(bssid))
-	if err != nil {
-		return fmt.Errorf("invalid bssid %q: %w", bssid, err)
+	norm := macaddr.Normalize(bssid)
+	if norm == "" {
+		return fmt.Errorf("invalid bssid %q", bssid)
 	}
-	norm := strings.ToUpper(mac.String())
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.impostorAllow[norm] = true
@@ -267,7 +267,10 @@ func (l *Live) ApproveImpostorBssid(bssid string) error {
 // el BSSID sigue visible, la regla vuelve a alertar en la próxima evaluación
 // (con la confirmación anti-transitorio de siempre).
 func (l *Live) RevokeImpostorBssid(bssid string) {
-	norm := strings.ToUpper(strings.TrimSpace(bssid))
+	norm := macaddr.Normalize(bssid)
+	if norm == "" {
+		return
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.impostorAllow, norm)

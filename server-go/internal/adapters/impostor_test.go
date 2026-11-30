@@ -370,3 +370,37 @@ func TestImpostorRuleDisableResolvesActive(t *testing.T) {
 		t.Fatalf("re-activar debe re-alertar con evidencia vigente; alertas: %d", len(got))
 	}
 }
+
+func TestImpostorApproveAndRevokeMACNormalization(t *testing.T) {
+	t.Run("revocar con guiones quita el BSSID aprobado con guiones", func(t *testing.T) {
+		l, _ := newImpostorLive(t)
+		if err := l.ApproveImpostorBssid("02-00-00-00-00-aa"); err != nil {
+			t.Fatalf("ApproveImpostorBssid con guiones falló: %v", err)
+		}
+		l.RevokeImpostorBssid("02-00-00-00-00-aa")
+		if got := l.ImpostorApproved(); len(got) != 0 {
+			t.Fatalf("tras revocar con guiones, la lista aprobada debe quedar vacía; obtuve %v", got)
+		}
+	})
+
+	t.Run("revocar con 12 hex quita el BSSID aprobado con 12 hex", func(t *testing.T) {
+		l, _ := newImpostorLive(t)
+		if err := l.ApproveImpostorBssid("0200000000bb"); err != nil {
+			t.Fatalf("ApproveImpostorBssid con 12 hex falló: %v", err)
+		}
+		l.RevokeImpostorBssid("0200000000bb")
+		if got := l.ImpostorApproved(); len(got) != 0 {
+			t.Fatalf("tras revocar con 12 hex, la lista aprobada debe quedar vacía; obtuve %v", got)
+		}
+	})
+
+	t.Run("aprobar rechaza EUI-64 de 8 bytes y Cisco con puntos", func(t *testing.T) {
+		l, _ := newImpostorLive(t)
+		if err := l.ApproveImpostorBssid("02:00:00:00:00:00:00:01"); err == nil {
+			t.Errorf("ApproveImpostorBssid aceptó EUI-64 de 8 bytes; esperaba error")
+		}
+		if err := l.ApproveImpostorBssid("0200.0000.0001"); err == nil {
+			t.Errorf("ApproveImpostorBssid aceptó formato Cisco con puntos; esperaba error")
+		}
+	})
+}

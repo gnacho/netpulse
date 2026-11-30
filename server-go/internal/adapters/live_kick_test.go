@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -114,4 +115,40 @@ func TestKickUsteerClient_ConnectedClientsFails(t *testing.T) {
 	if len(runner.calls) != 3 {
 		t.Fatalf("expected 3 calls, got %d", len(runner.calls))
 	}
+}
+
+func TestKickUsteerClient_HyphenatedAndBareMAC(t *testing.T) {
+	t.Run("MAC con guiones encuentra al cliente conectado", func(t *testing.T) {
+		runner := &fakeKickRunner{
+			responses: map[string]string{
+				"192.0.2.2|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"02:00:00:00:00:aa":{"signal":-52}}}`,
+				fmt.Sprintf("192.0.2.2|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"02:00:00:00:00:AA","reason":5,"deauth":true,"ban_time":120000}`): "",
+			},
+		}
+		routers := []RouterConfig{{ID: "ap1", Name: "ap1", Host: "192.0.2.2"}}
+		if err := kickUsteerClient("02-00-00-00-00-aa", routers, runner); err != nil {
+			t.Fatalf("expulsar MAC con guiones falló: %v", err)
+		}
+	})
+
+	t.Run("MAC de 12 hex sin separador encuentra al cliente conectado", func(t *testing.T) {
+		runner := &fakeKickRunner{
+			responses: map[string]string{
+				"192.0.2.2|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"02:00:00:00:00:aa":{"signal":-52}}}`,
+				fmt.Sprintf("192.0.2.2|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"02:00:00:00:00:AA","reason":5,"deauth":true,"ban_time":120000}`): "",
+			},
+		}
+		routers := []RouterConfig{{ID: "ap1", Name: "ap1", Host: "192.0.2.2"}}
+		if err := kickUsteerClient("0200000000aa", routers, runner); err != nil {
+			t.Fatalf("expulsar MAC de 12 hex sin separador falló: %v", err)
+		}
+	})
+
+	t.Run("KickUsteerClient acepta MAC de 12 hex sin separador", func(t *testing.T) {
+		l := &Live{}
+		err := l.KickUsteerClient(context.Background(), "0200000000aa")
+		if err != nil && err.Error() == "invalid MAC" {
+			t.Fatalf("KickUsteerClient rechazó MAC de 12 hex sin separador con %q", err)
+		}
+	})
 }

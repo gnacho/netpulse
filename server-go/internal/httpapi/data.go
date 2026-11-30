@@ -711,16 +711,12 @@ func (s *server) handleUsteer(w http.ResponseWriter, r *http.Request) {
 // handleUsteerKick: POST /api/usteer/{mac}/kick - expulsa un cliente de su AP
 // usteer actual para forzar la reconexión a otro AP.
 func (s *server) handleUsteerKick(w http.ResponseWriter, r *http.Request) {
-	mac := r.PathValue("mac")
+	mac := macaddr.Normalize(r.PathValue("mac"))
 	if mac == "" {
-		writeError(w, http.StatusBadRequest, "invalid_input", "mac is required")
+		writeError(w, http.StatusBadRequest, "invalid_mac", "invalid MAC")
 		return
 	}
 	if err := s.adapter.KickUsteerClient(r.Context(), mac); err != nil {
-		if err.Error() == "invalid MAC" {
-			writeError(w, http.StatusBadRequest, "invalid_input", err.Error())
-			return
-		}
 		if strings.Contains(err.Error(), "client not found") {
 			writeError(w, http.StatusNotFound, "not_found", err.Error())
 			return

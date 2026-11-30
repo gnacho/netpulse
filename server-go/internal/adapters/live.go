@@ -5905,8 +5905,8 @@ type sshRunner interface {
 // cada uno hasta que un intento tenga éxito. Solo devuelve error cuando el
 // cliente no está en ningún router o cuando todos los intentos fallan.
 func (l *Live) KickUsteerClient(ctx context.Context, mac string) error {
-	target := strings.ToUpper(strings.TrimSpace(mac))
-	if target == "" || !validMAC(target) {
+	target := macaddr.Normalize(mac)
+	if target == "" {
 		return fmt.Errorf("invalid MAC")
 	}
 	l.mu.Lock()
@@ -5917,6 +5917,10 @@ func (l *Live) KickUsteerClient(ctx context.Context, mac string) error {
 }
 
 func kickUsteerClient(target string, routers []RouterConfig, runner sshRunner) error {
+	target = macaddr.Normalize(target)
+	if target == "" {
+		return fmt.Errorf("invalid MAC")
+	}
 	var failures []string
 
 	for _, cfg := range routers {
@@ -5959,12 +5963,6 @@ func kickUsteerClient(target string, routers []RouterConfig, runner sshRunner) e
 		return fmt.Errorf("could not disconnect from %s", strings.Join(failures, "; "))
 	}
 	return fmt.Errorf("client not found")
-}
-
-// validMAC acepta MAC con separadores ':' o '-'. Exige 17 caracteres (con
-// separador) porque el llamador pasa target tal cual a usteer sin insertar ':'.
-func validMAC(s string) bool {
-	return macaddr.NormalizeSeparated(s) != ""
 }
 
 // buildUsteerAP construye un UsteerAP desde una entrada cruda de local_info.
