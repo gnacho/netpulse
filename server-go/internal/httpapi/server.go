@@ -225,6 +225,10 @@ type server struct {
 	beaconSeq    map[string]uint32
 	beaconCandMu sync.Mutex
 	beaconCand   map[string]beaconCandidate
+	// Último contador crudo por (slug, puerto, sentido) para desenrollar los
+	// acumulados de 32 bits del firmware (#2221).
+	beaconCntMu sync.Mutex
+	beaconCnt   map[string]beaconCounter
 
 	// Backups automáticos (#741): mutex single-flight entre el run manual
 	// (POST /api/backup/run) y el scheduler periódico.
