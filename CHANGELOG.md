@@ -21,6 +21,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Fixed
 
+- `POST /api/alerts/silence` requires `duration` or `until`. A body with neither fell through to `forever`, so a client that forgot the field silenced the alert with no expiry and no signal. `forever` still exists, but only when it is asked for by name (#2223).
 - A push with a bad token for a slug that was never registered no longer leaves two rows in kv. Any host that can reach the ingest could fill the table with invented names, and nothing cleans those keys: the badge exists for agents that exist (#2219).
 - The minimum signal filter of the device list applies on the click that sets it. It was read inside the memo but missing from its dependencies, so the list only changed with the next poll, and never on a static one (#2220).
 - The alert card of the home summary no longer lists read alerts and drops one as soon as it is marked read. When the filter leaves it empty it says so, offers one click back to the whole list and a link to the alert log, and its badge no longer subtracts the same read alert twice (#2217).
