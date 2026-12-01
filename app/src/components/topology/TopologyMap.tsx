@@ -22,7 +22,7 @@ import { DEVICE_ICONS, deviceIcon } from '@/components/DeviceRow'
 import { fmtTemp, useTempUnit } from '@/lib/temperature'
 import { cn } from '@/lib/utils'
 import type { ChipNode, DistNodeView, RouterNode, TopologyModel } from './model'
-import { COLOR, VB_H, VB_W, bandColor, linkColor, statusColor } from './model'
+import { COLOR, VB_H, VB_W, bandColor, linkColor, statusColor, workloadRunning } from './model'
 
 /** Nombre preferente de un puerto: la etiqueta LuCI si existe, si no el id
  * físico (issue #258). */
@@ -466,13 +466,14 @@ function ChipTooltip({
       <div className="flex items-center justify-between gap-2">
         <span className="font-display text-sm font-semibold text-text-primary">{d.name}</span>
         <StatusPill
-          tone={chip.isCt ? 'muted' : chip.wired ? 'ok' : chip.weak ? 'warn' : 'ok'}
+          tone={chip.workloadState === 'warn' ? 'warn' : chip.isCt ? 'muted' : chip.wired ? 'ok' : chip.weak ? 'warn' : 'ok'}
           label={chip.isCt ? t(`topology.${guestKind(d)}.pill`) : chip.wired ? t('common.cable') : d.band}
         />
       </div>
       <div className="mt-0.5 font-mono text-caption text-text-muted">
-        {manufacturerLabel(d.manufacturer)} · {d.mac}
+        {chip.isWorkload ? (d.manufacturer || t('topology.ct.pill')) : manufacturerLabel(d.manufacturer)} · {d.mac}
       </div>
+      {!chip.isWorkload && (
       <div className="mt-2 space-y-1.5">
         {/* Conexión + IP en una horizontal; la IP no se trunca (issue #149) */}
         <div className="flex items-center justify-between gap-2 rounded-lg bg-canvas/60 px-2 py-1.5">
@@ -499,6 +500,7 @@ function ChipTooltip({
           />
         )}
       </div>
+      )}
       {d.lldp && (
         <div className="mt-2 text-caption font-semibold text-accent">
           {t('topology.lldpIdentified', {
@@ -509,14 +511,35 @@ function ChipTooltip({
           })}
         </div>
       )}
-      {chip.isCt && (
+      {chip.isWorkload ? (
+        <div
+          className={cn(
+            'mt-2 text-caption font-semibold leading-snug',
+            chip.workloadState === 'warn' ? 'text-warn' : 'text-text-secondary',
+          )}
+        >
+          {chip.workloadState === 'warn'
+            ? t('topology.ct.stateDown', { state: chip.workloadRaw || 'down' })
+            : t('topology.ct.stateRunning')}
+        </div>
+      ) : chip.isCt ? (
         <div className="mt-2 text-caption leading-snug text-text-secondary">
           {ctHost
             ? t(`topology.${guestKind(d)}.noteIn`, { host: ctHost.name, port: portName(ctHost.port ?? undefined, ctHost.portLabel) })
             : t(`topology.${guestKind(d)}.note`)}
         </div>
+      ) : null}
+      {!chip.isCt && d.facet?.workloadsKnown && (
+        <div className="mt-2 text-caption font-semibold leading-snug text-text-secondary">
+          {d.facet.label} · {d.facet.workloadCount ?? 0} ·{' '}
+          {(d.facet.workloadItems ?? []).filter((w) => !workloadRunning(w.state)).length === 0
+            ? t('topology.host.workloadAllRunning')
+            : t('topology.host.workloadDown', {
+                count: (d.facet.workloadItems ?? []).filter((w) => !workloadRunning(w.state)).length,
+              })}
+        </div>
       )}
-      {!chip.isCt && hostCtCount > 0 && (
+      {!chip.isCt && !d.facet?.workloadsKnown && hostCtCount > 0 && (
         <div className="mt-2 text-caption leading-snug text-text-secondary">
           {t('topology.host.note', { count: hostCtCount })}
         </div>
@@ -2029,13 +2052,18 @@ const ChipGroup = memo(function ChipGroup({
   const Icon = deviceIcon(d)
   // #1757: la VLAN manda sobre el color del borde para que dos clientes del
   // mismo puerto/VLAN se lean como el mismo segmento. LLDP sigue con su badge.
-  const stroke = chip.vlan
-    ? vlanColor(chip.vlan.id)
-    : d.lldp
-      ? COLOR.accent
-      : chip.wired
-        ? COLOR.ok
-        : 'rgb(var(--border-strong))'
+  // Facet CT caído (FACET-TOPOLOGY-CANVAS): el estado del censo manda — un
+  // huésped no-running se busca POR COLOR desde el mapa, ámbar = hay un
+  // problema bajo este hipervisor.
+  const stroke = chip.workloadState === 'warn'
+    ? COLOR.warn
+    : chip.vlan
+      ? vlanColor(chip.vlan.id)
+      : d.lldp
+        ? COLOR.accent
+        : chip.wired
+          ? COLOR.ok
+          : 'rgb(var(--border-strong))'
   // Host hipervisor (Proxmox…): mini NODO redondo con sus CTs detrás, no un
   // chip cuadrado más (#656 feedback). Acento cuando viene de la API PVE.
   // #1446: un host sin invitados sigue siendo host (si no, caía a cliente).
@@ -2107,12 +2135,13 @@ const ChipGroup = memo(function ChipGroup({
             y={-7}
             width={14}
             height={14}
-            style={{ color: chip.wired ? COLOR.ok : 'rgb(var(--text-primary))' }}
+            style={{ color: chip.workloadState === 'warn' ? COLOR.warn : chip.wired ? COLOR.ok : 'rgb(var(--text-primary))' }}
             strokeWidth={1.9}
             aria-hidden
           />
-          {/* badge de banda (wifi): esquina inferior derecha */}
-          {!chip.wired && (
+          {/* badge de banda (wifi): esquina inferior derecha. Los CT de facet
+              no tienen banda: son huéspedes del censo, no clientes wifi. */}
+          {!chip.wired && !chip.isWorkload && (
             <circle
               cx={half - 2}
               cy={half - 2}

@@ -33,6 +33,7 @@ const KIND_STYLE: Record<TopologyOverrideKind, string> = {
   hypervisor: 'bg-ok/10 text-ok',
   switch: 'bg-accent-soft text-accent',
   attach: 'bg-info/10 text-info',
+  facet: 'bg-warning/10 text-warning',
 }
 
 /**
@@ -177,7 +178,7 @@ export function TopologyOverridesManager({ onSaved, initialMac }: Props) {
           mac: draft.mac.trim(),
           kind: draft.kind,
           name: draft.name.trim() || undefined,
-          parent: draft.kind === 'attach' ? draft.parent.trim() || undefined : undefined,
+          parent: draft.kind === 'attach' || draft.kind === 'facet' ? draft.parent.trim() || undefined : undefined,
         }),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -211,7 +212,7 @@ export function TopologyOverridesManager({ onSaved, initialMac }: Props) {
         body: JSON.stringify({
           kind: editDraft.kind,
           name: editDraft.name.trim() || undefined,
-          parent: editDraft.kind === 'attach' ? editDraft.parent.trim() || undefined : undefined,
+          parent: editDraft.kind === 'attach' || editDraft.kind === 'facet' ? editDraft.parent.trim() || undefined : undefined,
         }),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -259,6 +260,7 @@ export function TopologyOverridesManager({ onSaved, initialMac }: Props) {
     { value: 'hypervisor' as const, label: t('settings.overrides.kindHypervisor') },
     { value: 'switch' as const, label: t('settings.overrides.kindSwitch') },
     { value: 'attach' as const, label: t('settings.overrides.kindAttach') },
+    { value: 'facet' as const, label: t('settings.overrides.kindFacet') },
   ]
 
   return (
@@ -299,7 +301,7 @@ export function TopologyOverridesManager({ onSaved, initialMac }: Props) {
                   >
                     {t(`settings.overrides.kind.${o.kind}`)}
                   </span>
-                  {o.kind === 'attach' && o.parent && (
+                  {(o.kind === 'attach' || o.kind === 'facet') && o.parent && (
                     <span className="truncate font-mono text-caption text-text-muted">→ {o.parent}</span>
                   )}
                 </div>
@@ -391,7 +393,7 @@ export function TopologyOverridesManager({ onSaved, initialMac }: Props) {
               onChange={(v) => setDraft((d) => ({ ...d, kind: v }))}
               ariaLabel={t('settings.overrides.kind')}
             />
-            {draft.kind === 'attach' && (
+            {(draft.kind === 'attach' || draft.kind === 'facet') && (
               <ParentPicker value={draft.parent} onChange={(v) => setDraft((d) => ({ ...d, parent: v }))} />
             )}
             {/* #1982: dos botones "+Add" (el de abrir y el de guardar)
@@ -411,7 +413,7 @@ export function TopologyOverridesManager({ onSaved, initialMac }: Props) {
               </button>
               <button
                 type="submit"
-                disabled={submitting || !draft.mac.trim() || (draft.kind === 'attach' && !draft.parent.trim())}
+                disabled={submitting || !draft.mac.trim() || ((draft.kind === 'attach' || draft.kind === 'facet') && !draft.parent.trim())}
                 className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-canvas transition-opacity duration-150 hover:opacity-90 disabled:opacity-40"
               >
                 <Check className="h-4 w-4" strokeWidth={2} />
@@ -446,7 +448,7 @@ export function TopologyOverridesManager({ onSaved, initialMac }: Props) {
               onChange={(v) => setEditDraft((d) => ({ ...d, kind: v }))}
               ariaLabel={t('settings.overrides.kind')}
             />
-            {editDraft.kind === 'attach' && (
+            {(editDraft.kind === 'attach' || editDraft.kind === 'facet') && (
               <ParentPicker value={editDraft.parent} onChange={(v) => setEditDraft((d) => ({ ...d, parent: v }))} />
             )}
             <div className="flex items-center justify-end gap-2">
@@ -459,7 +461,7 @@ export function TopologyOverridesManager({ onSaved, initialMac }: Props) {
               </button>
               <button
                 type="submit"
-                disabled={editSubmitting || (editDraft.kind === 'attach' && !editDraft.parent.trim())}
+                disabled={editSubmitting || ((editDraft.kind === 'attach' || editDraft.kind === 'facet') && !editDraft.parent.trim())}
                 className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-canvas transition-opacity duration-150 hover:opacity-90 disabled:opacity-40"
               >
                 <Pencil className="h-4 w-4" strokeWidth={2} />

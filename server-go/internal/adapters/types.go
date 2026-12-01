@@ -369,6 +369,12 @@ type Device struct {
 	// AttachTo: hub del que cuelga en el mapa (router por defecto; id de
 	// DistributionNode inferido o de otro Device — hipervisor/switch).
 	AttachTo string `json:"attachTo,omitempty"`
+	// Facet (NETPULSE-ONE-LEGION): an enabled facet override marks an
+	// agent router (target = agent slug, #1485 ids) as another face of
+	// THIS device (parent = this MAC). The fold (facet.go) drops the
+	// router from the box list and hangs the pointer here so the agent's
+	// panels render inside the device's detail view. nil = no facet.
+	Facet *DeviceFacet `json:"facet,omitempty"`
 	// SpeedMbps: velocidad negociada de la boca donde está enchufado, si la
 	// conocemos (boca del switch vía controlador). 0 = desconocida.
 	SpeedMbps int `json:"speedMbps,omitempty"`

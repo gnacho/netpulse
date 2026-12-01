@@ -15,8 +15,17 @@
  * con arcos prohibidos (uplink, etiqueta, WAN, abanico cableado); cableados
  * en abanicos por hub; CTs en grid bajo el host.
  */
-import type { Band, Device, DistributionNode, Router, TopoSemantics, TopoSemLink, WanInfo, WGPeer, WireGuardStats } from '@/data/mock'
+import type { Band, Device, DeviceType, DistributionNode, Router, TopoSemantics, TopoSemLink, WanInfo, WGPeer, WireGuardStats } from '@/data/mock'
+import type { WorkloadItem } from '@/data/types'
 import { relaxDistNodes } from './distLayout'
+
+/** Regla de honestidad del censo (FACET-TOPOLOGY-CANVAS): solo running/Up/ok
+ *  (sin distinguir mayúsculas) es verde; todo lo demás es warn en el mapa.
+ *  Exportada: el tooltip la usa para contar los caídos del resumen. */
+export const workloadRunning = (state: string | undefined) => {
+  const s = (state ?? 'running').toLowerCase()
+  return s === 'running' || s === 'up' || s === 'ok'
+}
 
 /** viewBox del lienzo SVG */
 export const VB_W = 1000
@@ -61,6 +70,13 @@ export interface ChipNode {
   hubId: string
   /** CT/VM anidado bajo un hipervisor (grid, sin enlace propio al router) */
   isCt: boolean
+  /** CT sintetizado del censo de un facet (huésped empujado, no cliente
+   * de red): sin banda, sin IP; el estado del push manda en el color. */
+  isWorkload?: boolean
+  /** 'warn' = el censo reporta el workload caído (no running/Up/ok) */
+  workloadState?: 'ok' | 'warn'
+  /** estado crudo del censo (p. ej. "stopped"), para el tooltip */
+  workloadRaw?: string
   /** #1757: VLAN del puerto del cliente cableado (bridge VLAN filtering).
    *  Ausente si la unidad no publica VLANs o el puerto no aparece. */
   vlan?: { id: number; name?: string; pvid: boolean }
@@ -932,6 +948,15 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
   const hypervisorHosts = new Set(
     distributionNodes.filter((n) => n.kind === 'hypervisor' && n.hostDeviceId).map((n) => n.hostDeviceId!),
   )
+  // Facet/etiqueta (FACET-TOPOLOGY-CANVAS): el trato de hipervisor también
+  // lo siembra el lado DEVICE. Un facet que reporta censo es una cara de
+  // hipervisor sobre este box, y el sello `infra=hypervisor` que el server
+  // proyecta desde el override manual del admin merece el mismo trato que
+  // el distnode de Proxmox. Solo visual: el grid CT de estos hosts se
+  // sintetiza abajo (nunca se duplica un host ya alimentado por distnode).
+  for (const d of devices) {
+    if (d.infra === 'hypervisor' || d.facet?.workloadsKnown) hypervisorHosts.add(d.id)
+  }
   /** origen del hipervisor por host ("proxmox" = sellado vía API PVE, #561) */
   const hypervisorSourceByHost = new Map<string, string>()
   for (const n of distributionNodes) {
@@ -1410,6 +1435,58 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
     })
     ctsByHost.set(hostId, kids)
     ctCountByHost.set(hostId, kids.length)
+    chips.push(...kids)
+  }
+
+  // -- facet CT grid (FACET-TOPOLOGY-CANVAS) --------------------------------
+  // Hipervisores tratados por lado device (facet con censo / sello
+  // infra=hypervisor) SIN distnode: los huéspedes no son clientes de red
+  // (el censo viaja en el payload, no tiene MAC), así que childrenOf no
+  // pinta nada y el grid se sintetiza desde facet.workloadItems. Un host
+  // alimentado por distnode (Proxmox) queda byte-for-byte en el bucle de
+  // arriba: nunca se duplica. El grid se capa a FACET_CT_CAP chips; el
+  // badge del host muestra el censo COMPLETO (ctCountByHost = total
+  // verdadero), y el estado caído viaja en el chip (warn) para que el
+  // mapa grite lo que el panel detalla.
+  const FACET_CT_CAP = 12
+  const facetCtDevice = (w: WorkloadItem, host: Device): Device => ({
+    id: `ct-${host.id}-${w.id}`,
+    name: w.name,
+    type: 'desconocido' as DeviceType,
+    manufacturer: w.kind ?? '',
+    ip: '',
+    mac: '',
+    routerId: host.routerId,
+    band: '—',
+    signalDbm: null,
+    trafficMbps: 0,
+    online: (w.state ?? 'running').toLowerCase() === 'running',
+    sparkline: [],
+    infra: 'ct',
+  })
+  const distFedHosts = new Set(
+    distributionNodes.filter((n) => n.kind === 'hypervisor' && n.hostDeviceId).map((n) => n.hostDeviceId!),
+  )
+  for (const d of devices) {
+    if (!hypervisorHosts.has(d.id) || distFedHosts.has(d.id)) continue
+    const items = d.facet?.workloadItems ?? []
+    if (items.length === 0) continue
+    const hostChip = chips.find((c) => c.id === d.id)
+    if (!hostChip) continue
+    const kids = items.slice(0, FACET_CT_CAP).map((w) => {
+      const c = mkChip(facetCtDevice(w, d), d.id, true)
+      c.isWorkload = true
+      c.workloadState = workloadRunning(w.state) ? 'ok' : 'warn'
+      c.workloadRaw = w.state
+      return c
+    })
+    kids.forEach((c, i) => {
+      c.x = hostChip.x - ((Math.min(kids.length, CT_COLS) - 1) * CT_DX) / 2 + (i % CT_COLS) * CT_DX
+      c.y = hostChip.y + CT_OFFSET_Y + Math.floor(i / CT_COLS) * CT_DY
+      c.size = 22
+    })
+    ctsByHost.set(d.id, kids)
+    ctCountByHost.set(d.id, d.facet?.workloadCount ?? items.length)
     chips.push(...kids)
   }
 

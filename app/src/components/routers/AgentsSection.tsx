@@ -73,7 +73,7 @@ const TIMELINE_FAILED_S = 60
 const TIMELINE_STALLED_S = 90
 
 /** Fila de un agente con sus acciones de recuperación (estado local). */
-function AgentRow({ agent, router, nowSec }: { agent?: AgentInfo; router: Router | undefined; nowSec: number }) {
+function AgentRow({ agent, router, nowSec, facet }: { agent?: AgentInfo; router: Router | undefined; nowSec: number; facet?: { name?: string; parentName?: string } }) {
   const { t } = useTranslation()
   const { reinstallAgent, uninstallAgent, removeAgent, createAgentInstall, refreshAgents } = useNetPulse()
   const auth = useAuth()
@@ -321,6 +321,11 @@ function AgentRow({ agent, router, nowSec }: { agent?: AgentInfo; router: Router
             >
               {router.name}
             </Link>
+          ) : facet ? (
+            <span className="font-medium text-text-primary">
+              {facet.name ?? slug}
+              {facet.parentName ? ` @ ${facet.parentName}` : ''}
+            </span>
           ) : (
             <span className="font-medium text-text-primary">{slug}</span>
           )}
@@ -925,7 +930,29 @@ function DiscoveredStrip() {
  * sin agente. Vive al final de la página /routers (#284). */
 export function AgentsSection() {
   const { t } = useTranslation()
-  const { agents, routers } = useNetPulse()
+  const { agents, routers, devices } = useNetPulse()
+
+  // Facet overrides (agent rows folded into a host device): the Agents table
+  // must not re-mint a "second host" identity for a faceted slug — label it
+  // with the facet name and the device it folds into instead of a bare slug.
+  const [facetBySlug, setFacetBySlug] = useState<Record<string, { name?: string; parentName?: string }>>({})
+  useEffect(() => {
+    let dead = false
+    fetch('/api/topology/overrides')
+      .then((r) => (r.ok ? r.json() : { overrides: [] }))
+      .then((j) => {
+        if (dead) return
+        const m: Record<string, { name?: string; parentName?: string }> = {}
+        for (const o of (j.overrides ?? []) as { mac: string; kind: string; name?: string; parent?: string }[]) {
+          if (o.kind !== 'facet') continue
+          const dev = devices.find((d) => d.mac.toUpperCase() === (o.parent ?? '').toUpperCase())
+          m[o.mac] = { name: o.name || undefined, parentName: dev?.name || undefined }
+        }
+        setFacetBySlug(m)
+      })
+      .catch(() => {})
+    return () => { dead = true }
+  }, [devices])
 
   // Filas: agentes registrados (por slug) + routers agent-only sin agente.
   const rows = useMemo(() => {
@@ -986,7 +1013,7 @@ export function AgentsSection() {
             </thead>
             <tbody>
               {rows.map(({ agent, router }) => (
-                <AgentRow key={agent?.slug ?? router?.id ?? ''} agent={agent} router={router} nowSec={nowSec} />
+                <AgentRow key={agent?.slug ?? router?.id ?? ''} agent={agent} router={router} nowSec={nowSec} facet={agent ? facetBySlug[agent.slug] : undefined} />
               ))}
             </tbody>
           </table>

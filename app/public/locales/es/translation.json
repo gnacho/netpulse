@@ -646,6 +646,10 @@
       "dismiss": "Descartar"
     },
     "new": "Nuevo",
+    "facet": {
+      "online": "agente {{label}} en línea",
+      "down": "agente {{label}} caído"
+    },
     "onlyOnline": "Solo online",
     "onlineAll": "Todos",
     "onlineOnly": "Online",
@@ -1719,12 +1723,17 @@
     "host": {
       "hypervisor": "hipervisor",
       "proxmox": "Proxmox",
-      "note": "Hipervisor: {{count}} CTs/VMs tras su bridge virtual — no es un switch"
+      "note": "Hipervisor: {{count}} CTs/VMs tras su bridge virtual — no es un switch",
+      "workloadAllRunning": "todas en marcha",
+      "workloadDown_one": "{{count}} caída",
+      "workloadDown_other": "{{count}} caídas"
     },
     "ct": {
       "pill": "CT",
       "note": "Contenedor en el hipervisor · su tráfico viaja por el cable del host",
-      "noteIn": "Contenedor en {{host}} · bridge virtual ({{port}}) · tráfico por el cable del host"
+      "noteIn": "Contenedor en {{host}} · bridge virtual ({{port}}) · tráfico por el cable del host",
+      "stateRunning": "Carga en marcha",
+      "stateDown": "Carga {{state}}"
     },
     "peers": {
       "overflowTitle": "{{count}} peers más",
@@ -2077,11 +2086,13 @@
       "kind": {
         "hypervisor": "Hipervisor",
         "switch": "Switch",
-        "attach": "Asignar"
+        "attach": "Asignar",
+                "facet": "Faceta"
       },
       "kindHypervisor": "Hipervisor",
       "kindSwitch": "Switch",
       "kindAttach": "Asignar",
+      "kindFacet": "Faceta",
       "parent": "Dónde cuelga",
       "parentPlaceholder": "Selecciona destino…",
       "parentRouters": "Unidades",

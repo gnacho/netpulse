@@ -278,6 +278,13 @@ export function DeviceRow({ device, variant = 'compact', className, onClick }: D
               {t('devices.new')}
             </span>
           )}
+          {/* NETPULSE-ONE-LEGION: badge del agente facet caído (la caja
+              plegada nunca vuelve; el device lleva la noticia). */}
+          {device.facet && !device.facet.online && (
+            <span className="shrink-0 rounded-full bg-warn/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warn">
+              {t('devices.facet.down', { label: device.facet.label })}
+            </span>
+          )}
         </div>
         <div className="truncate text-caption text-text-muted">
           {variant === 'compact' ? (

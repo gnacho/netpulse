@@ -1744,12 +1744,19 @@
     "host": {
       "hypervisor": "гипервизор",
       "proxmox": "Proxmox",
-      "note": "Гипервизор: {{count}} контейнеров/ВМ за его виртуальным мостом. Это не коммутатор"
+      "note": "Гипервизор: {{count}} контейнеров/ВМ за его виртуальным мостом. Это не коммутатор",
+      "workloadAllRunning": "все запущены",
+      "workloadDown_one": "{{count}} остановлен",
+      "workloadDown_few": "{{count}} остановлены",
+      "workloadDown_many": "{{count}} остановлено",
+      "workloadDown_other": "{{count}} остановлено"
     },
     "ct": {
       "pill": "CT",
       "note": "Контейнер на гипервизоре · его трафик идёт по кабелю хоста",
-      "noteIn": "Контейнер на {{host}} · виртуальный мост ({{port}}) · трафик идёт по кабелю хоста"
+      "noteIn": "Контейнер на {{host}} · виртуальный мост ({{port}}) · трафик идёт по кабелю хоста",
+      "stateRunning": "Нагрузка запущена",
+      "stateDown": "Нагрузка {{state}}"
     },
     "peers": {
       "overflowTitle": "ещё {{count}} пиров",
@@ -2103,11 +2110,13 @@
       "kind": {
         "hypervisor": "Гипервизор",
         "switch": "Коммутатор",
-        "attach": "Привязка"
+        "attach": "Привязка",
+                "facet": "Грань"
       },
       "kindHypervisor": "Гипервизор",
       "kindSwitch": "Коммутатор",
       "kindAttach": "Привязка",
+      "kindFacet": "Грань",
       "parent": "Привязать к",
       "parentPlaceholder": "Выберите цель…",
       "parentRouters": "Устройства",

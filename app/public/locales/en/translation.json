@@ -646,6 +646,10 @@
       "dismiss": "Dismiss"
     },
     "new": "New",
+    "facet": {
+      "online": "{{label}} agent live",
+      "down": "{{label}} agent down"
+    },
     "onlyOnline": "Only online",
     "onlineAll": "All",
     "onlineOnly": "Online",
@@ -1719,12 +1723,17 @@
     "host": {
       "hypervisor": "hypervisor",
       "proxmox": "Proxmox",
-      "note": "Hypervisor: {{count}} CTs/VMs behind its virtual bridge — not a switch"
+      "note": "Hypervisor: {{count}} CTs/VMs behind its virtual bridge — not a switch",
+      "workloadAllRunning": "all running",
+      "workloadDown_one": "{{count}} down",
+      "workloadDown_other": "{{count}} down"
     },
     "ct": {
       "pill": "CT",
       "note": "Container on the hypervisor · its traffic rides the host's cable",
-      "noteIn": "Container on {{host}} · virtual bridge ({{port}}) · traffic rides the host's cable"
+      "noteIn": "Container on {{host}} · virtual bridge ({{port}}) · traffic rides the host's cable",
+      "stateRunning": "Workload running",
+      "stateDown": "Workload {{state}}"
     },
     "peers": {
       "overflowTitle": "{{count}} more peers",
@@ -2077,11 +2086,13 @@
       "kind": {
         "hypervisor": "Hypervisor",
         "switch": "Switch",
-        "attach": "Attach"
+        "attach": "Attach",
+                "facet": "Facet"
       },
       "kindHypervisor": "Hypervisor",
       "kindSwitch": "Switch",
       "kindAttach": "Attach",
+      "kindFacet": "Facet",
       "parent": "Attach to",
       "parentPlaceholder": "Select target…",
       "parentRouters": "Units",
