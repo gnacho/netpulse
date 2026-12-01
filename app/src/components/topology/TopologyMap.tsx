@@ -2052,7 +2052,7 @@ const ChipGroup = memo(function ChipGroup({
   const Icon = deviceIcon(d)
   // #1757: la VLAN manda sobre el color del borde para que dos clientes del
   // mismo puerto/VLAN se lean como el mismo segmento. LLDP sigue con su badge.
-  // Facet CT caído (FACET-TOPOLOGY-CANVAS): el estado del censo manda — un
+  // Facet CT caído (FACET-TOPOLOGY-CANVAS): el estado del censo manda - un
   // huésped no-running se busca POR COLOR desde el mapa, ámbar = hay un
   // problema bajo este hipervisor.
   const stroke = chip.workloadState === 'warn'

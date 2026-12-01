@@ -933,7 +933,7 @@ export function AgentsSection() {
   const { agents, routers, devices } = useNetPulse()
 
   // Facet overrides (agent rows folded into a host device): the Agents table
-  // must not re-mint a "second host" identity for a faceted slug — label it
+  // must not re-mint a "second host" identity for a faceted slug - label it
   // with the facet name and the device it folds into instead of a bare slug.
   const [facetBySlug, setFacetBySlug] = useState<Record<string, { name?: string; parentName?: string }>>({})
   useEffect(() => {

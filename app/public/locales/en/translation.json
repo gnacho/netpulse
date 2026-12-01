@@ -1723,7 +1723,7 @@
     "host": {
       "hypervisor": "hypervisor",
       "proxmox": "Proxmox",
-      "note": "Hypervisor: {{count}} CTs/VMs behind its virtual bridge — not a switch",
+      "note": "Hypervisor: {{count}} CTs/VMs behind its virtual bridge - not a switch",
       "workloadAllRunning": "all running",
       "workloadDown_one": "{{count}} down",
       "workloadDown_other": "{{count}} down"

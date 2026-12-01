@@ -1,11 +1,11 @@
 /**
- * DeviceFacetPanel — NETPULSE-ONE-LEGION.
+ * DeviceFacetPanel - NETPULSE-ONE-LEGION.
  *
  * An agent row the fleet declared `facet` of this device is not a box:
  * it is another face of the host (the RKE2 agent on the legion machine).
  * The server drops it from routers[]/topology and hangs a DeviceFacet
  * pointer on the parent device; this panel is where the folded agent's
- * truth lives — vitals straight from the agent row plus its workload
+ * truth lives - vitals straight from the agent row plus its workload
  * census (the #2227 WorkloadsPanel, reused untouched).
  *
  * When the agent stops pushing, the device carries the badge (no ghost
@@ -28,7 +28,7 @@ interface FacetDetailResponse {
 }
 
 /** One vitals chip; null values (pusher without the section) are skipped,
- *  never painted as zero — the #441 law for external units. */
+ *  never painted as zero - the #441 law for external units. */
 function Vital({ label, value }: { label: string; value: string | null }) {
   if (value === null) return null
   return (

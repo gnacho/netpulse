@@ -1,4 +1,4 @@
-// facet_test.go — el plegado de facets (NETPULSE-ONE-LEGION): una fila de
+// facet_test.go - el plegado de facets (NETPULSE-ONE-LEGION): una fila de
 // agente declarada facet de un device existente NO es una caja; desaparece
 // del listado y deja su puntero en el device padre.
 package adapters

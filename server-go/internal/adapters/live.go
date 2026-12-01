@@ -5127,7 +5127,7 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	// queden vacíos los absorbe después #1374 sin dejar huérfanos.
 	claimSwitchFdbClients(polled, devices, distNodes, gwID, fdbEvidence, lldpEvidence, overrideUplinks)
 	// Facet fold (NETPULSE-ONE-LEGION): an agent row the fleet declared
-	// facet of an existing device is not a box — it drops out of the
+	// facet of an existing device is not a box - it drops out of the
 	// canvas and the overview's router list, and the parent device
 	// carries the pointer (Device.Facet) so its panels render inside the
 	// device's detail view. Health still scores the FULL fleet: a stopped
@@ -5139,7 +5139,7 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 			return nil, 0, false
 		}
 		// #2236 freshness: past the TTL the census is not data, it is a
-		// fossil — fold without chips (gnacho on #2233).
+		// fossil - fold without chips (gnacho on #2233).
 		w := freshWorkloads(p.workloads, p.polledAt, l.nowMillis())
 		if w == nil {
 			return nil, 0, false
