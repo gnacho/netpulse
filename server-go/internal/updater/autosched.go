@@ -58,11 +58,32 @@ type AlertEmitter interface {
 	Emit(ev alerts.AlertEvent) bool
 }
 
+// autoRunStore persiste el estado del disparo programado. Es una interfaz
+// para que el test compruebe el orden (marcar antes de aplicar) sin leer la
+// base: la lectura podía devolver el valor viejo bajo carga y hacía el test
+// intermitente (#2222).
+type autoRunStore interface {
+	MarkRun(atMs int64)
+	SaveResult(result string)
+}
+
+// kvAutoRunStore es el store real: claves en la tabla kv (la UI las lee).
+type kvAutoRunStore struct{ db *sql.DB }
+
+func (k kvAutoRunStore) MarkRun(atMs int64) {
+	setAutoKv(k.db, "last_run", strconv.FormatInt(atMs, 10))
+}
+
+func (k kvAutoRunStore) SaveResult(result string) { setAutoKv(k.db, "last_result", result) }
+
 // Scheduler ejecuta el auto-update programado.
 type Scheduler struct {
 	db   *sql.DB
 	ua   CheckerApplier
 	emit AlertEmitter
+
+	// runStore persiste last_run y last_result; nil = el de kv sobre db.
+	runStore autoRunStore
 
 	now  func() time.Time
 	logf func(format string, args ...any)
@@ -73,9 +94,10 @@ type Scheduler struct {
 // NewScheduler construye el scheduler (Start lo arranca como daemon).
 func NewScheduler(db *sql.DB, ua CheckerApplier) *Scheduler {
 	return &Scheduler{
-		db:  db,
-		ua:  ua,
-		now: time.Now,
+		db:       db,
+		ua:       ua,
+		runStore: kvAutoRunStore{db: db},
+		now:      time.Now,
 		logf: func(f string, a ...any) {
 			log.Printf("[netpulse:autoupdate] "+f, a...)
 		},
@@ -117,22 +139,28 @@ func (s *Scheduler) tick() {
 // procede. El resultado queda en kv (UI) y en el historial del updater.
 func (s *Scheduler) shot(st AutoUpdateSettings, prev autoRunState) {
 	nowMs := s.now().UnixMilli()
-	setAutoKv(s.db, "last_run", strconv.FormatInt(nowMs, 10))
+	store := s.runStore
+	if store == nil {
+		store = kvAutoRunStore{db: s.db}
+	}
+	// Persistir el slot ANTES de comprobar y aplicar: si el proceso muere
+	// durante el apply, el arranque siguiente no re-dispara el mismo slot.
+	store.MarkRun(nowMs)
 
 	status := s.ua.Check(context.Background())
 	switch {
 	case status.CheckFailed:
-		saveAutoResult(s.db, "check-failed")
+		store.SaveResult("check-failed")
 		s.alert(false, "check-failed", fmt.Sprintf("Update check failed (reason: %s); it will retry on the next scheduled run", status.CheckErr), map[string]string{"reason": status.CheckErr})
 	case !status.UpdateAvailable:
-		saveAutoResult(s.db, "up-to-date")
+		store.SaveResult("up-to-date")
 	case !status.CanApply:
 		// Readiness o layout sin apply: se avisa (hay novedad esperando y no
 		// se podrá aplicar hasta que el admin lo resuelva).
-		saveAutoResult(s.db, "cannot-apply")
+		store.SaveResult("cannot-apply")
 		s.alert(false, "cannot-apply", "An update is available but this install cannot apply it now (check readiness in Settings)", nil)
 	default:
-		saveAutoResult(s.db, "applied")
+		store.SaveResult("applied")
 		if s.ua.ApplyBy("scheduled") {
 			s.alert(true, "applied", fmt.Sprintf("Scheduled update started: %s (binary only, with health verification and automatic rollback)", statusLatestDeref(status)), map[string]string{"version": statusLatestDeref(status)})
 		} else {
@@ -330,10 +358,6 @@ func loadAutoRunState(db *sql.DB) autoRunState {
 func AutoRunState(db *sql.DB) (int64, string) {
 	st := loadAutoRunState(db)
 	return st.LastRunMs, st.LastResult
-}
-
-func saveAutoResult(db *sql.DB, result string) {
-	setAutoKv(db, "last_result", result)
 }
 
 // --- helpers locales (patrón speedtest/firmware) ---
