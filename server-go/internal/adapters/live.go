@@ -5135,10 +5135,16 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	healthRouters := routerList
 	routerList, devices = foldFacetRouters(routerList, devices, overrides, func(id string) ([]probe.WorkloadItem, int, bool) {
 		p := polled[id]
-		if p == nil || p.workloads == nil {
+		if p == nil {
 			return nil, 0, false
 		}
-		return p.workloads.Items, len(p.workloads.Items), true
+		// #2236 freshness: past the TTL the census is not data, it is a
+		// fossil — fold without chips (gnacho on #2233).
+		w := freshWorkloads(p.workloads, p.polledAt, l.nowMillis())
+		if w == nil {
+			return nil, 0, false
+		}
+		return w.Items, len(w.Items), true
 	})
 	topo := BuildTopoSemantics(routerList, devices, wgStats, distNodes, wan.Gateway, fdbEvidence, lldpEvidence, overrideUplinks) // SPEC-65 D65-3 + #1042/#1051/#1279/#1321
 	// #1374: retirar de la lista que ve el frontend los distnodes absorbidos

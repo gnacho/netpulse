@@ -150,15 +150,21 @@ func foldFacetRouters(routers []Router, devices []Device, overrides []TopologyOv
 }
 
 // censusOfLastPolled reports the last workload census an agent pushed
-// (live state; ok=false when the agent never reported the section).
+// (live state; ok=false when the agent never reported the section or the
+// census is older than the #2236 TTL — a dead pusher must not keep painting
+// facet counts and CT chips, only its offline badge).
 func (l *Live) censusOfLastPolled(id string) ([]probe.WorkloadItem, int, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	p := l.lastPolled[id]
-	if p == nil || p.workloads == nil {
+	if p == nil {
 		return nil, 0, false
 	}
-	return p.workloads.Items, len(p.workloads.Items), true
+	w := freshWorkloads(p.workloads, p.polledAt, l.nowMillis())
+	if w == nil {
+		return nil, 0, false
+	}
+	return w.Items, len(w.Items), true
 }
 
 // capWorkloadSample trims a census to `cap` items for the facet pointer

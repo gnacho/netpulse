@@ -6,6 +6,7 @@ package adapters
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/gnacho/netpulse/agent/probe"
 )
@@ -168,4 +169,29 @@ func TestFoldFacetRouters(t *testing.T) {
 			t.Fatalf("census under the cap must ship whole, got %v", de[0].Facet.WorkloadItems)
 		}
 	})
+}
+
+// #2236 freshness applied to the facet fold (gnacho on #2233): both census
+// readers must report ok=false past the 15-minute TTL, so a dead pusher
+// keeps its offline badge but stops painting counts and CT chips.
+func TestCensusOfLastPolledFreshness(t *testing.T) {
+	l := NewLive(nil, nil, nil, nil)
+	now := time.Now().UnixMilli()
+	items := []probe.WorkloadItem{{ID: "a", Name: "a", State: "running"}}
+	l.lastPolled["fresh"] = &routerPolled{polledAt: now - 60_000, workloads: &probe.Workloads{Items: items}}
+	l.lastPolled["stale"] = &routerPolled{polledAt: now - int64(16*time.Minute/time.Millisecond), workloads: &probe.Workloads{Items: items}}
+	l.lastPolled["zero-stamp"] = &routerPolled{workloads: &probe.Workloads{Items: items}}
+
+	if _, n, ok := l.censusOfLastPolled("fresh"); !ok || n != 1 {
+		t.Fatalf("fresh census must report ok with its count, got ok=%v n=%d", ok, n)
+	}
+	if _, n, ok := l.censusOfLastPolled("stale"); ok || n != 0 {
+		t.Fatalf("census past the TTL must report ok=false, got ok=%v n=%d", ok, n)
+	}
+	if _, _, ok := l.censusOfLastPolled("zero-stamp"); ok {
+		t.Fatal("a never-polled zero stamp is a fossil, not a fresh census")
+	}
+	if _, _, ok := l.censusOfLastPolled("missing"); ok {
+		t.Fatal("missing agent must report ok=false")
+	}
 }
