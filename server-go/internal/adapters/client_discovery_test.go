@@ -9,8 +9,10 @@ import (
 	"context"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/gnacho/netpulse/agent/probe"
+	"github.com/gnacho/netpulse/server-go/internal/db"
 )
 
 func boolPtr(b bool) *bool { return &b }
@@ -440,5 +442,85 @@ func TestPolledFromAgentKeepsUplinkDevsOnEventPush(t *testing.T) {
 	}
 	if p.wanInfo.Proto != "" {
 		t.Fatalf("wanInfo es dirección viva y no se recicla: %+v", p.wanInfo)
+	}
+}
+
+// Un vecino de uplink descartado por descubrimiento no sale como fantasma
+// offline en GetOverview ni en GetDevices, pero conserva su fila previa en
+// device_seen.
+func TestDiscoverySkippedUplinkNeighbourNotGhost(t *testing.T) {
+	const (
+		uplinkMAC = "0C:EF:15:00:00:30"
+		lanMAC    = "AA:BB:CC:00:00:02"
+	)
+
+	d, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer d.Close()
+
+	for _, mac := range []string{uplinkMAC, lanMAC} {
+		if _, err := d.Exec(`INSERT INTO device_seen (mac, first_seen, last_seen, name) VALUES (?, 1, 1, '')`, mac); err != nil {
+			t.Fatalf("sembrar %s: %v", mac, err)
+		}
+	}
+
+	routers := []RouterConfig{
+		{ID: "gw", Name: "Gateway", Host: "127.0.0.1", SSHPort: 1, IsGateway: true, AgentOnly: true},
+		{ID: "travel", Name: "Travel", Host: "192.168.2.1", SSHPort: 1, AgentOnly: true},
+	}
+	l, reg := newOverviewTestLive(t, d, routers)
+	now := time.Now().Unix()
+	reg.Ingest(&probe.Payload{
+		Router:  "gw",
+		Ts:      now,
+		Version: "3.0.51",
+		Data:    probe.PayloadData{},
+	})
+	reg.Ingest(&probe.Payload{
+		Router:  "travel",
+		Ts:      now,
+		Version: "3.0.51",
+		Data: probe.PayloadData{
+			Wan:       &probe.WanInfo{Proto: "dhcp", Device: "phy1-sta0", Port: "phy1-sta0"},
+			NetIfaces: travelNetIfaces(),
+			Arp: map[string]string{
+				uplinkMAC: "10.20.0.177",
+				lanMAC:    "192.168.2.50",
+			},
+			ArpDevs: map[string]string{
+				uplinkMAC: "phy1-sta0",
+				lanMAC:    "br-lan",
+			},
+		},
+	})
+
+	ov, err := l.GetOverview(t.Context())
+	if err != nil {
+		t.Fatalf("GetOverview: %v", err)
+	}
+	check := func(where string, devs []Device) {
+		t.Helper()
+		foundLAN := false
+		for _, dev := range devs {
+			if dev.MAC == uplinkMAC {
+				t.Errorf("%s: el vecino de uplink %s no debe aparecer como fantasma: %+v", where, dev.MAC, dev)
+			}
+			if dev.MAC == lanMAC {
+				foundLAN = true
+			}
+		}
+		if !foundLAN {
+			t.Errorf("%s: cliente LAN %s ausente", where, lanMAC)
+		}
+	}
+	check("GetOverview", ov.Devices)
+	check("GetDevices", l.GetDevices(t.Context()))
+	if n := countRows(t, d, "SELECT COUNT(*) FROM device_seen WHERE mac = ? AND first_seen = 1", uplinkMAC); n != 1 {
+		t.Errorf("el vecino de uplink %s debe conservar su fila en device_seen (filas=%d)", uplinkMAC, n)
+	}
+	if n := countRows(t, d, "SELECT COUNT(*) FROM device_seen WHERE mac = ? AND first_seen = 1", lanMAC); n != 1 {
+		t.Errorf("el cliente LAN %s debe conservar su fila con first_seen = 1 (filas=%d)", lanMAC, n)
 	}
 }
