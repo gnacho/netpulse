@@ -2,9 +2,11 @@ package presence
 
 import (
 	"encoding/json"
+	"log"
 	"sync"
 	"time"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/db"
 )
 
@@ -47,6 +49,29 @@ func NewStore(d *db.DB) *Store {
 	return s
 }
 
+// normalizeMACs normaliza las MACs de una persona, descarta las que no
+// normalizan y elimina duplicados conservando el orden. Si logInvalid es true,
+// registra cada valor no vacío descartado.
+func normalizeMACs(raw []string, personID string, logInvalid bool) []string {
+	clean := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, r := range raw {
+		norm := macaddr.Normalize(r)
+		if norm == "" {
+			if logInvalid && r != "" {
+				log.Printf("[netpulse:presence] skipping invalid MAC %q for person %q", r, personID)
+			}
+			continue
+		}
+		if _, dup := seen[norm]; dup {
+			continue
+		}
+		seen[norm] = struct{}{}
+		clean = append(clean, norm)
+	}
+	return clean
+}
+
 func (s *Store) load() {
 	if s.db == nil {
 		return
@@ -57,6 +82,9 @@ func (s *Store) load() {
 	}
 	var people []Person
 	if json.Unmarshal([]byte(raw), &people) == nil {
+		for i := range people {
+			people[i].MACs = normalizeMACs(people[i].MACs, people[i].ID, true)
+		}
 		s.people = people
 		s.rebuildIndex()
 	}
@@ -66,6 +94,9 @@ func (s *Store) rebuildIndex() {
 	s.macToPerson = map[string]string{}
 	for _, p := range s.people {
 		for _, mac := range p.MACs {
+			if mac == "" {
+				continue
+			}
 			s.macToPerson[mac] = p.ID
 		}
 	}
@@ -95,6 +126,7 @@ func (s *Store) AddPerson(p Person) error {
 	if p.ID == "" {
 		p.ID = time.Now().Format("20060102150405")
 	}
+	p.MACs = normalizeMACs(p.MACs, p.ID, false)
 	s.people = append(s.people, p)
 	s.rebuildIndex()
 	s.save()
@@ -106,6 +138,7 @@ func (s *Store) UpdatePerson(p Person) error {
 	defer s.mu.Unlock()
 	for i, existing := range s.people {
 		if existing.ID == p.ID {
+			p.MACs = normalizeMACs(p.MACs, p.ID, false)
 			s.people[i] = p
 			s.rebuildIndex()
 			s.save()
@@ -129,9 +162,13 @@ func (s *Store) DeletePerson(id string) {
 }
 
 func (s *Store) PersonForMAC(mac string) string {
+	norm := macaddr.Normalize(mac)
+	if norm == "" {
+		return ""
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.macToPerson[mac]
+	return s.macToPerson[norm]
 }
 
 func (s *Store) CurrentStatus() []Status {

@@ -8,8 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/agent/probe"
+	"github.com/gnacho/netpulse/server-go/internal/logonce"
 )
+
+// macWarn avisa una sola vez por valor de las filas de scan cuyo BSSID no es
+// una MAC válida: los scans se repiten en cada push del agente.
+var macWarn = logonce.New("[netpulse:channelplan] ")
 
 // Store persiste scans y calcula recomendaciones de canal.
 type Store struct {
@@ -48,7 +54,14 @@ func (s *Store) SaveScan(routerID string, ts int64, scans []probe.ScanResult) er
 	defer stmt.Close()
 
 	for _, sc := range scans {
-		if _, err := stmt.Exec(routerID, sc.Iface, strings.ToUpper(sc.BSSID), sc.SSID, sc.Channel, sc.Freq, sc.Signal, sc.WidthMhz, ts); err != nil {
+		bssid := macaddr.Normalize(sc.BSSID)
+		if bssid == "" {
+			if sc.BSSID != "" {
+				macWarn.Printf(sc.BSSID, "skipping scan row with invalid BSSID %q (router=%s)", sc.BSSID, routerID)
+			}
+			continue
+		}
+		if _, err := stmt.Exec(routerID, sc.Iface, bssid, sc.SSID, sc.Channel, sc.Freq, sc.Signal, sc.WidthMhz, ts); err != nil {
 			return err
 		}
 	}

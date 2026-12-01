@@ -20,7 +20,14 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/gnacho/netpulse/agent/macaddr"
+	"github.com/gnacho/netpulse/server-go/internal/logonce"
 )
+
+// macWarn avisa una sola vez por valor de las filas de device_seen cuya MAC
+// no es válida: resolveMACs se ejecuta en cada tick de ingesta.
+var macWarn = logonce.New("[netpulse:dnsactivity] ")
 
 // State describe por qué la ingesta puede estar parada. Se persiste en kv y se
 // expone en los endpoints para que la UI lo diga en vez de mostrar vacío.
@@ -223,9 +230,16 @@ func resolveMACs(ctx context.Context, d *sql.DB) (map[string]string, error) {
 	defer rows.Close()
 	out := map[string]string{}
 	for rows.Next() {
-		var mac, ip string
-		if err := rows.Scan(&mac, &ip); err != nil {
+		var rawMAC, ip string
+		if err := rows.Scan(&rawMAC, &ip); err != nil {
 			return nil, err
+		}
+		mac := macaddr.Normalize(rawMAC)
+		if mac == "" {
+			if rawMAC != "" {
+				macWarn.Printf(rawMAC, "skipping device_seen row with invalid MAC %q (ip=%s)", rawMAC, ip)
+			}
+			continue
 		}
 		if k := canonicalIP(ip); k != "" {
 			out[k] = mac
