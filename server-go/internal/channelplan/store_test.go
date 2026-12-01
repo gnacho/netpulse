@@ -729,3 +729,40 @@ func TestRecommendCanalFueraDeBandaNoSugiere(t *testing.T) {
 		}
 	}
 }
+
+// TestSaveScanNormalizesAndDropsInvalidBSSID comprueba que SaveScan normaliza
+// los BSSIDs a forma canónica y descarta los vacíos o mal formados, evitando
+// que fallen los cruces de red propia (ownSeeds / prefijo de malla).
+func TestSaveScanNormalizesAndDropsInvalidBSSID(t *testing.T) {
+	d, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer d.Close()
+
+	st := channelplan.NewStore(d.DB)
+	st.SetOwnSeeds(func() []string { return []string{"02:00:00:00:00:AA"} })
+
+	scans := []probe.ScanResult{
+		{Iface: "wlan0", BSSID: "02-00-00-00-00-aa", SSID: "lab-own", Channel: 1, Freq: 2412, Signal: -55},
+		{Iface: "wlan0", BSSID: "", SSID: "vacio", Channel: 6, Freq: 2437, Signal: -60},
+		{Iface: "wlan0", BSSID: "no-es-bssid", SSID: "invalido", Channel: 11, Freq: 2462, Signal: -65},
+	}
+	if err := st.SaveScan("ap1", time.Now().Unix(), scans); err != nil {
+		t.Fatalf("SaveScan: %v", err)
+	}
+
+	got, err := st.RecentScans("ap1", time.Hour)
+	if err != nil {
+		t.Fatalf("RecentScans: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("esperaba solo 1 scan válido (descartando vacío e inválido), obtuve %d: %+v", len(got), got)
+	}
+	if got[0].BSSID != "02:00:00:00:00:AA" {
+		t.Fatalf("BSSID = %q, esperaba forma canónica 02:00:00:00:00:AA", got[0].BSSID)
+	}
+	if !got[0].Own {
+		t.Fatalf("el BSSID propio con guiones no fue reconocido como Own=true: %+v", got[0])
+	}
+}

@@ -3,8 +3,13 @@ package dnsactivity
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/gnacho/netpulse/server-go/internal/adapters"
+	"github.com/gnacho/netpulse/server-go/internal/logonce"
 )
 
 func TestTopForMACAggregatesAndOrders(t *testing.T) {
@@ -135,14 +140,113 @@ func TestApplyIsAdditive(t *testing.T) {
 func TestResolveMACsCanonicalizes(t *testing.T) {
 	d := testDB(t)
 	if _, err := d.Exec(`INSERT INTO device_seen (mac, first_seen, last_seen, ip) VALUES
-		('m1', 0, 0, ' 192.168.1.42 ')`); err != nil {
+		('02:00:00:00:00:01', 0, 0, ' 192.0.2.42 ')`); err != nil {
 		t.Fatal(err)
 	}
 	macs, err := resolveMACs(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if macs["192.168.1.42"] != "m1" {
+	if macs["192.0.2.42"] != "02:00:00:00:00:01" {
 		t.Errorf("mapa = %+v", macs)
+	}
+}
+
+// TestResolveMACsNormalizesAndSkipsInvalidRows comprueba que resolveMACs
+// normaliza las MACs de device_seen a forma canónica (para que TopForMAC y
+// TotalsForMAC las encuentren), descarta filas con MAC no válida y evita que
+// una fila vacía pise una atribución válida de la misma IP.
+func TestResolveMACsNormalizesAndSkipsInvalidRows(t *testing.T) {
+	d := testDB(t)
+	st := NewStore(d)
+	ctx := context.Background()
+
+	if _, err := d.Exec(`INSERT INTO device_seen (mac, first_seen, last_seen, ip) VALUES
+		('02:00:00:00:00:aa', 0, 0, '192.0.2.10'),
+		('no-es-mac', 0, 0, '192.0.2.11'),
+		('02:00:00:00:00:bb', 0, 0, '192.0.2.12'),
+		('', 0, 0, '192.0.2.12')`); err != nil {
+		t.Fatalf("sembrar device_seen: %v", err)
+	}
+
+	macs, err := resolveMACs(ctx, d)
+	if err != nil {
+		t.Fatalf("resolveMACs: %v", err)
+	}
+
+	t.Run("fila en minúsculas se canonicaliza para que TotalsForMAC la encuentre", func(t *testing.T) {
+		if macs["192.0.2.10"] != "02:00:00:00:00:AA" {
+			t.Errorf("resolveMACs[192.0.2.10] = %q, esperaba 02:00:00:00:00:AA", macs["192.0.2.10"])
+		}
+		now := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
+		buckets, firsts := aggregate([]adapters.DNSQuery{
+			{Time: now, ClientIP: "192.0.2.10", Domain: "service.example"},
+		}, macs)
+		if err := st.Apply(ctx, buckets, firsts); err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+		q, _, err := st.TotalsForMAC(ctx, "02:00:00:00:00:AA", now.Add(-time.Hour), now.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("TotalsForMAC: %v", err)
+		}
+		if q != 1 {
+			t.Fatalf("TotalsForMAC devolvió %d consultas para 02:00:00:00:00:AA, esperaba 1", q)
+		}
+	})
+
+	t.Run("fila corrupta no-MAC se descarta", func(t *testing.T) {
+		if got, ok := macs["192.0.2.11"]; ok {
+			t.Fatalf("la fila corrupta no debía atribuirse: obtuve %q", got)
+		}
+	})
+
+	t.Run("fila con MAC vacía no pisa una MAC válida de la misma IP", func(t *testing.T) {
+		if got := macs["192.0.2.12"]; got != "02:00:00:00:00:BB" {
+			t.Fatalf("resolveMACs[192.0.2.12] = %q, esperaba 02:00:00:00:00:BB", got)
+		}
+	})
+}
+
+// TestResolveMACsWarnsOncePerInvalidMAC comprueba que una fila de device_seen
+// con MAC no vacía que no normaliza se descarta y se avisa una sola vez por
+// valor entre ticks; una fila con MAC vacía se descarta en silencio.
+func TestResolveMACsWarnsOncePerInvalidMAC(t *testing.T) {
+	var lines []string
+	old := macWarn
+	macWarn = logonce.NewWithLogf("[netpulse:dnsactivity] ", func(f string, a ...any) {
+		lines = append(lines, fmt.Sprintf(f, a...))
+	})
+	t.Cleanup(func() { macWarn = old })
+
+	d := testDB(t)
+	if _, err := d.Exec(`INSERT INTO device_seen (mac, first_seen, last_seen, ip) VALUES
+		('no-es-mac', 0, 0, '192.0.2.20'),
+		('', 0, 0, '192.0.2.21'),
+		('02:00:00:00:00:01', 0, 0, '192.0.2.22')`); err != nil {
+		t.Fatalf("sembrar device_seen: %v", err)
+	}
+
+	ctx := context.Background()
+	var macs map[string]string
+	for i := 0; i < 3; i++ {
+		var err error
+		macs, err = resolveMACs(ctx, d)
+		if err != nil {
+			t.Fatalf("resolveMACs %d: %v", i, err)
+		}
+	}
+
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "[netpulse:dnsactivity] ") ||
+		!strings.Contains(lines[0], `"no-es-mac"`) {
+		t.Fatalf("avisos = %q, esperaba uno solo con prefijo y valor crudo", lines)
+	}
+	if macs["192.0.2.22"] != "02:00:00:00:00:01" {
+		t.Fatalf("resolveMACs[192.0.2.22] = %q, esperaba 02:00:00:00:00:01", macs["192.0.2.22"])
+	}
+	if got, ok := macs["192.0.2.20"]; ok {
+		t.Fatalf("fila inválida no debía atribuirse: %q", got)
+	}
+	if got, ok := macs["192.0.2.21"]; ok {
+		t.Fatalf("fila con MAC vacía no debía atribuirse: %q", got)
 	}
 }
