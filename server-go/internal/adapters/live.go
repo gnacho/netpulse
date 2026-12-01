@@ -5359,6 +5359,15 @@ type liveExtras struct {
 }
 
 // GetRouterDetail (index.js:612-715). Id desconocido → (nil, nil).
+// nowMillis: epoch en ms con el reloj inyectable. Live puede construirse sin
+// reloj en los tests (now == nil), y ahí se usa time.Now.
+func (l *Live) nowMillis() int64 {
+	if l.now == nil {
+		return time.Now().UnixMilli()
+	}
+	return l.now().UnixMilli()
+}
+
 func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, error) {
 	l.mu.Lock()
 	var cfg *RouterConfig
@@ -5577,7 +5586,9 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 	}
 	var workloads *WorkloadsInfo
 	if p != nil {
-		workloads = p.workloads
+		// #2236: un censo de un pusher que dejó de empujar no se queda
+		// pintado para siempre.
+		workloads = freshWorkloads(p.workloads, p.polledAt, l.nowMillis())
 	}
 	detail := &RouterDetail{
 		Router: router, Ports: enriched, Radios: radios, Backhaul: nil,

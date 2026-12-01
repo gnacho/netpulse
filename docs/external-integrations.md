@@ -67,6 +67,8 @@ Start read-only. A useful first slice normally contains only data that already f
 - LLDP neighbors through `data.lldp`.
 - The nested guests of a hypervisor-class host (pods, VMs, containers) through `data.workloads` (#2227).
 
+`data.workloads` is a census, not a database: the server keeps at most 256 items and 128 runes per text field, dropping the excess, and it hides the cached census when the pusher has not sent a push for 15 minutes, so a dead pusher does not leave a stale panel (#2236).
+
 For example, a Bbox, MikroTik or UniFi integration can begin with system, WAN, wireless, DHCP and port data. Optical-line details, instant per-client rates or vendor-specific actions may need a later contract proposal.
 
 Do not convert an instantaneous rate into a fake cumulative counter. Do not invent FTTH fields inside an unrelated section. If the data matters and has no neutral home, stop and propose the contract change.

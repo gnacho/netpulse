@@ -966,6 +966,13 @@ func (l *Live) polledFromAgent(cfg RouterConfig, p *probe.Payload) *routerPolled
 	if out.workloads == nil && cached != nil {
 		out.workloads = cached.workloads
 	}
+	if out.workloads != nil {
+		capped, dropped, truncated := capWorkloads(out.workloads)
+		if dropped > 0 || truncated > 0 {
+			workloadsWarn.Printf(cfg.ID, "capped the workloads census of %s: %d items dropped, %d fields shortened", cfg.ID, dropped, truncated)
+		}
+		out.workloads = capped
+	}
 	// Vlans travel in the payload too, and were being dropped here: a
 	// router polled through its agent never reached the SSH path that is
 	// the only other place they are read, so its VLAN panel stayed empty.
