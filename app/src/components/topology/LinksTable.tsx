@@ -80,7 +80,7 @@ function LinkNames({ row }: { row: BackhaulRow }) {
       <span className={cn('text-text-muted', row.kind === 'wg' && 'text-tunnel')} aria-hidden>
         {row.kind === 'wg' ? '⇢' : '↔'}
       </span>
-      <span className="font-medium text-text-primary">{row.bKey ? t(row.bKey, row.bVars) : row.b}</span>
+      <span className="font-medium text-text-primary">{row.bKey ? row.bVars ? t(row.bKey, row.bVars) : t(row.bKey) : row.b}</span>
     </span>
   )
 }
