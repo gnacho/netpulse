@@ -1,0 +1,88 @@
+package adapters
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gnacho/netpulse/agent/probe"
+	"github.com/gnacho/netpulse/server-go/internal/db"
+)
+
+// #2236: el censo se guarda tal cual, así que el servidor lo recorta al
+// ingerir: tope de items y de longitud por campo, sin rechazar el push.
+func TestPolledFromAgentCapsWorkloads(t *testing.T) {
+	l := NewLive(nil, nil, []RouterConfig{{ID: "rke2-legion", Host: "192.0.2.9", AgentOnly: true}}, nil)
+	items := make([]probe.WorkloadItem, 300)
+	for i := range items {
+		items[i] = probe.WorkloadItem{ID: "id", Name: strings.Repeat("ñ", 200), Kind: "pod", State: "running"}
+	}
+	payload := &probe.Payload{Router: "rke2-legion", Ts: 1, Data: probe.PayloadData{
+		Workloads: &probe.Workloads{Items: items},
+	}}
+	p := l.polledFromAgent(l.routers[0], payload)
+	if p.workloads == nil {
+		t.Fatal("workloads nil")
+	}
+	if len(p.workloads.Items) != 256 {
+		t.Fatalf("items: %d, esperaba 256", len(p.workloads.Items))
+	}
+	if got := len([]rune(p.workloads.Items[0].Name)); got != 128 {
+		t.Fatalf("nombre: %d runas, esperaba 128", got)
+	}
+	// El payload publicado no se toca: sigue con sus 300 items.
+	if len(payload.Data.Workloads.Items) != 300 {
+		t.Fatalf("mutó el payload: %d", len(payload.Data.Workloads.Items))
+	}
+}
+
+// Un censo de un pusher que dejó de empujar no se queda pintado para siempre.
+func TestFreshWorkloadsExpires(t *testing.T) {
+	w := &probe.Workloads{Items: []probe.WorkloadItem{{ID: "a", Name: "coredns"}}}
+	now := time.Now().UnixMilli()
+	if got := freshWorkloads(w, now-int64(time.Minute/time.Millisecond), now); got == nil {
+		t.Fatal("un censo de hace un minuto debe verse")
+	}
+	if got := freshWorkloads(w, now-int64(30*time.Minute/time.Millisecond), now); got != nil {
+		t.Fatal("un censo de hace 30 min no debe verse")
+	}
+	if got := freshWorkloads(nil, now, now); got != nil {
+		t.Fatal("nil debe seguir nil")
+	}
+}
+
+// El detalle de la unidad esconde el censo cuando el último sondeo es viejo.
+func TestRouterDetailHidesStaleWorkloads(t *testing.T) {
+	cfg := RouterConfig{ID: "rke2", Name: "rke2", Host: "192.0.2.9", AgentOnly: true}
+	d, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	defer d.Close()
+	l, _ := newOverviewTestLive(t, d, []RouterConfig{cfg})
+	now := time.Now()
+	l.mu.Lock()
+	l.lastPolled["rke2"] = &routerPolled{
+		cfg:       cfg,
+		polledAt:  now.Add(-30 * time.Minute).UnixMilli(),
+		workloads: &probe.Workloads{Items: []probe.WorkloadItem{{ID: "a", Name: "coredns"}}},
+	}
+	l.mu.Unlock()
+
+	det, err := l.GetRouterDetail(context.Background(), "rke2")
+	if err != nil || det == nil {
+		t.Fatalf("detalle: %+v err=%v", det, err)
+	}
+	if det.Workloads != nil {
+		t.Fatalf("un censo de hace 30 min no debe verse: %+v", det.Workloads)
+	}
+
+	l.mu.Lock()
+	l.lastPolled["rke2"].polledAt = now.UnixMilli()
+	l.mu.Unlock()
+	det, err = l.GetRouterDetail(context.Background(), "rke2")
+	if err != nil || det == nil || det.Workloads == nil {
+		t.Fatalf("un censo fresco debe verse: %+v err=%v", det, err)
+	}
+}

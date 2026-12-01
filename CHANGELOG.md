@@ -23,6 +23,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Fixed
 
+- The `workloads` census has a ceiling and an expiry. The server keeps at most 256 items and 128 runes per text field, drops the excess and logs it once per unit, and hides the cached census when the unit has not pushed for 15 minutes. A dead pusher no longer leaves yesterday's pod list on the detail page (#2236).
 - Frame counters of a beacon-fed switch no longer lose the interval where the 32-bit counter wraps. The ingest unwraps it to 64 bits and uses the datagram uptime to tell a wrap from a reboot, so a reboot still contributes no rate instead of a spike of 2^32 frames (#2221).
 - The supervisor no longer restarts an agent or rotates its token when the server is rejecting its pushes as `stale_payload`. That reason means the unit clock is outside the freshness window, and neither a restart nor a rotation can move a clock: the loop just restarted the panel once per cooldown and dropped its buffered pushes. It now leaves an alert naming the clock and stays hands off (#2238).
 - A token rotation that succeeds but does not get the agent pushing is logged. Before it fell through both branches and the journal showed the attempt and then nothing (#2238).
