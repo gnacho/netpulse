@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import { useNetPulse } from '@/data/DataProvider'
@@ -13,7 +14,8 @@ interface AgentUpgradeButtonProps {
 
 type UpgradeState = 'idle' | 'busy' | 'sent' | 'queued' | 'not_connected' | 'fail'
 
-type StepT = (key: string, opts?: Record<string, unknown>) => string
+// TFunction de i18next 27: la firma manual no era asignable a t.
+type StepT = TFunction
 
 /** Ventana que considera "vivo" un reporte de progreso (segundos, #284). */
 export const UPGRADE_LIVE_WINDOW_S = 120

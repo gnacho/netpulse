@@ -1373,7 +1373,7 @@ function RackCanvas() {
               onDrop={onPickerDrop}
               minZoom={0.25}
               maxZoom={2.5}
-              colorMode={lightTheme ? 'light' : 'dark'}
+              forceColorMode={lightTheme ? 'light' : 'dark'}
               proOptions={{ hideAttribution: true }}
             >
               <Background variant={BackgroundVariant.Dots} gap={24} size={1} />
