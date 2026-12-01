@@ -52,7 +52,7 @@
     "react-day-picker": "^10.0.2",
     "react-dom": "^19.3.0",
     "react-hook-form": "^7.92.0",
-    "react-i18next": "^17.0.16",
+    "react-i18next": "^18.0.3",
     "react-is": "^19.3.0",
     "react-resizable-panels": "^4.27.0",
     "react-router": "^8.5.3",
