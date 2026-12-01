@@ -46,11 +46,15 @@ func TestSanitizeKnownHostsDropsMalformedLines(t *testing.T) {
 	dir := t.TempDir()
 	good1 := lineFor(t, "host-a", genPubKey(t, "ed25519"))
 	good2 := lineFor(t, "host-b", genPubKey(t, "ecdsa"))
-	path := writeKH(t, dir, "# comentario\n"+good1+"\n"+corruptLine+"\n"+good2+"\n")
-
-	if _, err := knownhosts.New(path); err == nil {
-		t.Fatal("premisa rota: el fichero de partida debería ser inválido para knownhosts.New")
+	// Premisa: la línea corrupta sigue siendo inválida. Desde x/crypto 0.59
+	// knownhosts.New salta las líneas malas de un fichero mixto y solo falla
+	// si no queda ninguna válida, así que se comprueba con un fichero que
+	// solo tiene la corrupta.
+	onlyBad := writeKH(t, dir, corruptLine+"\n")
+	if _, err := knownhosts.New(onlyBad); err == nil {
+		t.Fatal("premisa rota: un known_hosts solo con la línea corrupta debería fallar")
 	}
+	path := writeKH(t, dir, "# comentario\n"+good1+"\n"+corruptLine+"\n"+good2+"\n")
 
 	dropped, err := SanitizeKnownHosts(path)
 	if err != nil {
