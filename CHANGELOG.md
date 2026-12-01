@@ -23,6 +23,10 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Fixed
 
+- Neighbours that the client discovery rules leave out are no longer listed as offline devices when an older version stored them. They stay hidden while they are in the unit's ARP table and are never deleted, because an explicit Off must not erase a network's history (#2242).
+- A MAC that arrives from SNMP in more than six bytes is rejected instead of truncated into a plausible but wrong MAC, and the FDB index octets are parsed strictly (#2243).
+- The usteer kick and the device link and impostor routes accept any MAC form, like the rest of the API, and answer 400 with `invalid_mac` when the value is not one (#2244).
+- Wi-Fi scans, presence people and DNS activity normalise MACs on read and on write, drop invalid values with one warning per value, and presence removes duplicates (#2245).
 - The `workloads` census has a ceiling and an expiry. The server keeps at most 256 items and 128 runes per text field, drops the excess and logs it once per unit, and hides the cached census when the unit has not pushed for 15 minutes. A dead pusher no longer leaves yesterday's pod list on the detail page (#2236).
 - Frame counters of a beacon-fed switch no longer lose the interval where the 32-bit counter wraps. The ingest unwraps it to 64 bits and uses the datagram uptime to tell a wrap from a reboot, so a reboot still contributes no rate instead of a spike of 2^32 frames (#2221).
 - The supervisor no longer restarts an agent or rotates its token when the server is rejecting its pushes as `stale_payload`. That reason means the unit clock is outside the freshness window, and neither a restart nor a rotation can move a clock: the loop just restarted the panel once per cooldown and dropped its buffered pushes. It now leaves an alert naming the clock and stays hands off (#2238).
