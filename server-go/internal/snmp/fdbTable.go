@@ -2,6 +2,7 @@ package snmp
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/gosnmp/gosnmp"
@@ -140,8 +141,8 @@ func extractMacFromOid(name, prefix string) string {
 func macFromParts(parts []string) string {
 	out := make([]string, 6)
 	for i, p := range parts {
-		var n int
-		if _, err := fmt.Sscanf(p, "%d", &n); err != nil || n < 0 || n > 255 {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 || n > 255 {
 			return ""
 		}
 		out[i] = fmt.Sprintf("%02X", n)

@@ -250,3 +250,65 @@ func TestApplyLocPortIdentityOmada(t *testing.T) {
 		t.Fatal("la identidad propia no debe marcarse como venida de locPortDesc")
 	}
 }
+
+// TestLldpRemEntriesMacPDULength verifica que lldpRemChassisId (subtype 4) y
+// lldpRemPortId (subtype 3) rechazan PDUs MAC de longitud distinta de 6 bytes
+// en lugar de truncarlas, mientras las de 6 bytes se siguen parseando.
+func TestLldpRemEntriesMacPDULength(t *testing.T) {
+	sixBytes := []byte{0x02, 0x00, 0x00, 0x00, 0x00, 0x01}
+	sevenBytes := []byte{0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x99}
+
+	t.Run("lldpRemChassisId subtype 4 de 7 bytes devuelve vacío", func(t *testing.T) {
+		pdus := []gosnmp.SnmpPDU{
+			{Name: OidLldpRemTable + ".4.0.1.1", Type: gosnmp.Integer, Value: 4},
+			{Name: OidLldpRemTable + ".5.0.1.1", Type: gosnmp.OctetString, Value: sevenBytes},
+			{Name: OidLldpRemTable + ".9.0.1.1", Type: gosnmp.OctetString, Value: []byte("sw1")},
+		}
+		got := lldpRemEntries(pdus, map[int]int{1: 1}, nil)
+		if len(got) != 1 {
+			t.Fatalf("esperaba 1 vecino, obtuve %d", len(got))
+		}
+		if got[0].ChassisMac != "" {
+			t.Fatalf("ChassisMac de 7 bytes se truncó a %q, esperaba vacío", got[0].ChassisMac)
+		}
+	})
+
+	t.Run("lldpRemChassisId subtype 4 de 6 bytes sigue parseando", func(t *testing.T) {
+		pdus := []gosnmp.SnmpPDU{
+			{Name: OidLldpRemTable + ".4.0.1.1", Type: gosnmp.Integer, Value: 4},
+			{Name: OidLldpRemTable + ".5.0.1.1", Type: gosnmp.OctetString, Value: sixBytes},
+			{Name: OidLldpRemTable + ".9.0.1.1", Type: gosnmp.OctetString, Value: []byte("sw1")},
+		}
+		got := lldpRemEntries(pdus, map[int]int{1: 1}, nil)
+		if len(got) != 1 || got[0].ChassisMac != "02:00:00:00:00:01" {
+			t.Fatalf("esperaba ChassisMac 02:00:00:00:00:01, obtuve %+v", got)
+		}
+	})
+
+	t.Run("lldpRemPortId subtype 3 de 7 bytes devuelve vacío", func(t *testing.T) {
+		pdus := []gosnmp.SnmpPDU{
+			{Name: OidLldpRemTable + ".6.0.1.1", Type: gosnmp.Integer, Value: 3},
+			{Name: OidLldpRemTable + ".7.0.1.1", Type: gosnmp.OctetString, Value: sevenBytes},
+			{Name: OidLldpRemTable + ".9.0.1.1", Type: gosnmp.OctetString, Value: []byte("sw1")},
+		}
+		got := lldpRemEntries(pdus, map[int]int{1: 1}, nil)
+		if len(got) != 1 {
+			t.Fatalf("esperaba 1 vecino, obtuve %d", len(got))
+		}
+		if got[0].PortDesc != "" {
+			t.Fatalf("PortId MAC de 7 bytes se truncó a %q, esperaba vacío", got[0].PortDesc)
+		}
+	})
+
+	t.Run("lldpRemPortId subtype 3 de 6 bytes sigue parseando", func(t *testing.T) {
+		pdus := []gosnmp.SnmpPDU{
+			{Name: OidLldpRemTable + ".6.0.1.1", Type: gosnmp.Integer, Value: 3},
+			{Name: OidLldpRemTable + ".7.0.1.1", Type: gosnmp.OctetString, Value: sixBytes},
+			{Name: OidLldpRemTable + ".9.0.1.1", Type: gosnmp.OctetString, Value: []byte("sw1")},
+		}
+		got := lldpRemEntries(pdus, map[int]int{1: 1}, nil)
+		if len(got) != 1 || got[0].PortDesc != "02:00:00:00:00:01" {
+			t.Fatalf("esperaba PortDesc 02:00:00:00:00:01, obtuve %+v", got)
+		}
+	})
+}
