@@ -10,7 +10,7 @@ require (
 	github.com/gonzalop/mq v0.10.1-0.20261027034719-713e3da2a1f3
 	github.com/gosnmp/gosnmp v1.47.0
 	github.com/m-lab/ndt7-client-go v0.10.1
-	github.com/mark3labs/mcp-go v1.4.0
+	github.com/mark3labs/mcp-go v1.7.0
 	github.com/showwin/speedtest-go v1.8.3
 	golang.org/x/crypto v0.58.0
 	golang.org/x/net v0.62.0
