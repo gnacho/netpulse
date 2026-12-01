@@ -3,6 +3,7 @@ package adapters
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -23,9 +24,15 @@ func TestHostKeyCallbackRecoversFromCorruptKnownHosts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Premisa: el fichero de partida es inválido para la librería.
-	if _, err := knownhosts.New(pool.khPath); err == nil {
-		t.Fatal("premisa rota: el fichero de partida debería ser inválido")
+	// Premisa: la línea corrupta sigue siendo inválida. Desde x/crypto 0.59
+	// knownhosts.New salta las líneas malas de un fichero mixto y solo falla
+	// cuando no queda ninguna válida, así que se comprueba aparte.
+	onlyBad := filepath.Join(t.TempDir(), "known_hosts")
+	if err := os.WriteFile(onlyBad, []byte("host-corrupt ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAbc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := knownhosts.New(onlyBad); err == nil {
+		t.Fatal("premisa rota: un known_hosts solo con la línea corrupta debería fallar")
 	}
 
 	cb, err := pool.hostKeyCallback()
