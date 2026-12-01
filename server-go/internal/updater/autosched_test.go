@@ -4,6 +4,7 @@ package updater
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -150,9 +151,37 @@ func TestSchedulerShotUpToDate(t *testing.T) {
 	}
 }
 
+// fakeRunStore anota el orden de las llamadas al store del disparo.
+type fakeRunStore struct {
+	mu     sync.Mutex
+	marked bool
+	order  []string
+}
+
+func (f *fakeRunStore) MarkRun(int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.marked = true
+	f.order = append(f.order, "mark")
+}
+
+func (f *fakeRunStore) SaveResult(string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.order = append(f.order, "result")
+}
+
+func (f *fakeRunStore) snapshot() (bool, []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.marked, append([]string(nil), f.order...)
+}
+
 func TestSchedulerTickMarksBeforeApply(t *testing.T) {
 	// El last_run se persiste ANTES del apply: si el proceso muere en el
-	// restart, el arranque posterior no re-dispara el mismo slot.
+	// restart, el arranque posterior no re-dispara el mismo slot. Se afirma
+	// sobre el store inyectado, no sobre una lectura de la base: esa lectura
+	// devolvía el valor viejo bajo carga y hacía el test intermitente (#2222).
 	db := openDB(t)
 	latest := "v9.9.9"
 	ua := &fakeUA{
@@ -165,11 +194,12 @@ func TestSchedulerTickMarksBeforeApply(t *testing.T) {
 	now := time.Date(2026, 9, 13, 10, 0, 0, 0, time.Local)
 	s := NewScheduler(db, ua)
 	s.now = func() time.Time { return now }
-	// El apply "mata" el proceso: last_run ya debe estar persistido.
+	store := &fakeRunStore{}
+	s.runStore = store
+	// El apply "mata" el proceso: el slot ya debe estar marcado.
 	ua.applyHook = func() {
-		lr, _ := AutoRunState(db)
-		if lr == 0 {
-			t.Errorf("last_run debe persistir ANTES del apply")
+		if marked, _ := store.snapshot(); !marked {
+			t.Errorf("el slot debe marcarse ANTES del apply")
 		}
 	}
 	s.tick()
@@ -179,5 +209,8 @@ func TestSchedulerTickMarksBeforeApply(t *testing.T) {
 	}
 	if ua.applied.Load() != 1 {
 		t.Fatalf("tick con settings vencidos debe aplicar: %d", ua.applied.Load())
+	}
+	if marked, order := store.snapshot(); !marked || len(order) == 0 || order[0] != "mark" {
+		t.Fatalf("orden del store: marked=%v order=%v", marked, order)
 	}
 }
