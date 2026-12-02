@@ -7,6 +7,10 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+### Added
+
+- A client can use the name of a chosen source instead of the precedence the server picks, from the edit sheet: the options are only the sources that client actually has (DHCP reservation, DHCP, mDNS, reverse DNS and the rest), so picking one is always meaningful. The choice is stored per MAC next to the icon, the name and the type, `automatic` clears it, and a manually written name still wins over any source. The detail keeps showing the source in use and the full candidate list (#2163).
+
 ## [2.56.1] - 2026-12-02
 
 ### Fixed

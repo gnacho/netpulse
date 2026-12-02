@@ -525,6 +525,10 @@
       "action": "Edit",
       "name": "Name",
       "nameHint": "Empty = automatic name (DHCP hostname)",
+      "nameSource": "Name source",
+      "nameSourceAuto": "Automatic",
+      "nameSourceHint": "Use the name this source proposes for this client, while it has one. A manual name above still wins.",
+      "nameSourceNone": "This client has a single source, so there is nothing to choose.",
       "type": "Type",
       "icon": "Icon",
       "iconNames": {

@@ -346,12 +346,16 @@ type Device struct {
 	// viaja cuando hay mas de una: con una sola repetiria nameSource. La
 	// seleccion no cambia (esa es la fase de la preferencia).
 	NameCandidates []NameCandidate `json:"nameCandidates,omitempty"`
-	Type           string          `json:"type"`
-	Manufacturer   string          `json:"manufacturer"`
-	IP             string          `json:"ip"`
-	MAC            string          `json:"mac"`
-	RouterID       string          `json:"routerId"`
-	Band           string          `json:"band"` // "5 GHz"|"2.4 GHz"|"cable"|"—"
+	// NameSourceOverride (#2163): fuente que el usuario eligió a mano para
+	// este cliente. Vacío = automática. Viaja para que el formulario muestre
+	// lo elegido sin adivinarlo a partir del nombre resuelto.
+	NameSourceOverride string `json:"nameSourceOverride,omitempty"`
+	Type               string `json:"type"`
+	Manufacturer       string `json:"manufacturer"`
+	IP                 string `json:"ip"`
+	MAC                string `json:"mac"`
+	RouterID           string `json:"routerId"`
+	Band               string `json:"band"` // "5 GHz"|"2.4 GHz"|"cable"|"—"
 	// WifiIface/SSID (#1757): interfaz AP y red a la que esta asociado un
 	// cliente inalambrico. El agente los declara desde iw; vacios cuando la
 	// fuente no los expone. La topologia cruza WifiIface con el bridge VLAN

@@ -525,6 +525,10 @@
       "action": "Editar",
       "name": "Nombre",
       "nameHint": "Vacío = nombre automático (hostname DHCP)",
+      "nameSource": "Fuente del nombre",
+      "nameSourceAuto": "Automática",
+      "nameSourceHint": "Usa el nombre que esta fuente propone para el cliente, mientras lo tenga. Un nombre manual arriba sigue mandando.",
+      "nameSourceNone": "Este cliente tiene una sola fuente, así que no hay nada que elegir.",
       "type": "Tipo",
       "icon": "Icono",
       "iconNames": {

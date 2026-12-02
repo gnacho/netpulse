@@ -308,6 +308,8 @@ export interface Device {
    * con una sola repetiría `nameSource`. La selección no cambia.
    */
   nameCandidates?: { source: NonNullable<Device['nameSource']>; value: string }[]
+  /** #2163: fuente elegida a mano para este cliente. Ausente = automática. */
+  nameSourceOverride?: NonNullable<Device['nameSource']>
   type: DeviceType
   manufacturer: string
   ip: string

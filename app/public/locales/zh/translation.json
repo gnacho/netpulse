@@ -432,6 +432,10 @@
       "action": "编辑",
       "name": "名称",
       "nameHint": "留空＝自动命名（DHCP 主机名）",
+      "nameSource": "名称来源",
+      "nameSourceAuto": "自动",
+      "nameSourceHint": "使用该来源为此客户端提供的名称（只要它存在）。上方手动填写的名称仍然优先。",
+      "nameSourceNone": "此客户端只有一个来源，没有可选内容。",
       "type": "类型",
       "icon": "图标",
       "iconNames": {

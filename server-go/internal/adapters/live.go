@@ -1871,6 +1871,9 @@ type overrideInfo struct {
 	DeviceType    string
 	BannedBands   string
 	NotifyOffline bool
+	// NameSource (#2163): fuente de nombre que el usuario eligió para este
+	// cliente. Vacío = automática (la precedencia del servidor).
+	NameSource string
 }
 
 // loadDeviceOverrides lee los overrides manuales, con clave por la MAC tal
@@ -1885,17 +1888,17 @@ func (l *Live) loadDeviceOverrides() map[string]overrideInfo {
 	if l.db == nil {
 		return out
 	}
-	rows, err := l.db.Query("SELECT mac, icon, name, device_type, banned_bands, notify_offline FROM device_overrides")
+	rows, err := l.db.Query("SELECT mac, icon, name, device_type, banned_bands, notify_offline, name_source FROM device_overrides")
 	if err != nil {
 		return out
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var mac, name, deviceType, bannedBands string
+		var mac, name, deviceType, bannedBands, nameSource string
 		var icon sql.NullString
 		var notifyOffline bool
-		if err := rows.Scan(&mac, &icon, &name, &deviceType, &bannedBands, &notifyOffline); err == nil {
-			out[mac] = overrideInfo{Icon: icon.String, Name: name, DeviceType: deviceType, BannedBands: bannedBands, NotifyOffline: notifyOffline}
+		if err := rows.Scan(&mac, &icon, &name, &deviceType, &bannedBands, &notifyOffline, &nameSource); err == nil {
+			out[mac] = overrideInfo{Icon: icon.String, Name: name, DeviceType: deviceType, BannedBands: bannedBands, NotifyOffline: notifyOffline, NameSource: nameSource}
 		}
 	}
 	return out
@@ -4585,6 +4588,19 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		// #2163 fase 2: la lista de candidatos sale con el cliente. Solo se
 		// emite cuando hay mas de uno (ver nameCandidates).
 		d.NameCandidates = nameCandidates(evidence)
+		// #2163: si el usuario eligió una fuente para este cliente, manda
+		// sobre la precedencia mientras esa fuente tenga algo que proponer.
+		// Un nombre manual completo (ov.Name) sigue por encima: eso es un
+		// nombre escrito, no una fuente, y ya se aplicó y fijó arriba.
+		if o, ok := deviceOverrides[mac]; ok && o.NameSource != "" {
+			d.NameSourceOverride = o.NameSource
+			if o.Name == "" {
+				if v := candidateValue(evidence, o.NameSource); v != "" {
+					d.Name = v
+					d.NameSource = o.NameSource
+				}
+			}
+		}
 		devices = append(devices, d)
 	}
 	// #1757: la VLAN de un cliente sale de la evidencia exacta del bridge (la
