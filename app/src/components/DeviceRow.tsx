@@ -6,6 +6,7 @@ import {
   BellRing,
   Blinds,
   Bot,
+  Box,
   Cable,
   Camera,
   Car,
@@ -26,6 +27,7 @@ import {
   HardDrive,
   Headphones,
   Heater,
+  Hexagon,
   Home,
   Lamp,
   LampCeiling,
@@ -213,6 +215,24 @@ export const ICON_CATEGORIES: { id: string; icons: string[] }[] = [
 export function deviceIcon(device: Device): LucideIcon {
   const override = device.iconOverride ? ICON_OVERRIDES[device.iconOverride] : undefined
   return override ?? DEVICE_ICONS[device.type] ?? CircuitBoard
+}
+
+/** Glifo de workload del censo (facet) por WorkloadItem.kind: el huésped
+ * empujado NO es un cliente de red, y el fallback CircuitBoard de
+ * `desconocido` mentiría ("cliente sin identificar"). Especie → glifo:
+ * pod→hexágono (polígón k8s), container/ct/lxc→cubo, vm/qemu→CPU,
+ * cualquier otra cosa→cubo (genérico honesto). Chairman ruling 2026-12-02:
+ * pila=colección (encabezado del panel), cubo=contenedor único, hexágono=pod. */
+export function workloadIcon(kind: string | undefined | null): LucideIcon {
+  switch ((kind ?? '').toLowerCase()) {
+    case 'pod':
+      return Hexagon
+    case 'vm':
+    case 'qemu':
+      return Cpu
+    default:
+      return Box
+  }
 }
 
 const SIGNAL_ICONS = {
