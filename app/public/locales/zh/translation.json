@@ -2199,6 +2199,17 @@
       "detecting": "检测中…",
       "detectFound": "在 {{host}} 检测到 AdGuard Home：确认密码后保存",
       "detectNotFound": "在网关或设备集群中未找到 AdGuard Home"
+    },
+    "nameOrder": {
+      "title": "设备名称",
+      "caption": "当一个客户端有多个名称时，哪个来源优先。",
+      "hint": "手动名称和已知 MAC 别名始终优先。自带来源的客户端是在其编辑面板中选择的。",
+      "save": "保存顺序",
+      "reset": "自动",
+      "up": "上移",
+      "down": "下移",
+      "loadError": "无法加载顺序。",
+      "saveError": "无法保存顺序。"
     }
   },
   "command": {

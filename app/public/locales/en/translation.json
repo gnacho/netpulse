@@ -2525,6 +2525,17 @@
         "netgrip_managed": "embedded in NetGrip (update NetGrip instead)",
         "router_unknown": "no router row (skipped)"
       }
+    },
+    "nameOrder": {
+      "title": "Device names",
+      "caption": "Which source wins when a client has more than one name.",
+      "hint": "A manual name and a known-MAC alias always win. A client with its own source chose it in its edit sheet.",
+      "save": "Save order",
+      "reset": "Automatic",
+      "up": "Move up",
+      "down": "Move down",
+      "loadError": "Could not load the order.",
+      "saveError": "Could not save the order."
     }
   },
   "statcard": {
