@@ -6,7 +6,9 @@
 export interface Integration {
   slug: string
   vendor: string
-  mode: 'local' | 'ssh'
+  /** local: managed child on the server host. ssh: installed in the router.
+   *  node: installed by the operator on the monitored host (#2272). */
+  mode: 'local' | 'ssh' | 'node'
   host: string
   username: string
   version: string
@@ -42,7 +44,9 @@ export interface IntegrationListResponse {
 
 export interface Vendor {
   id: string
-  mode: 'local' | 'ssh'
+  /** local: the server runs it. ssh: installed in the router. node: the
+   *  operator installs it on the monitored host (#2272). */
+  mode: 'local' | 'ssh' | 'node'
   arches: string[]
   tagPrefix: string
   description: string
@@ -58,7 +62,10 @@ export interface VendorsResponse {
 export interface CreateIntegrationInput {
   slug: string
   vendor: string
+  /** Row label. Mode "node" pushers use it only as a display name (optional). */
   host: string
+  /** Credentials of the device. Empty for mode "node", which runs on the
+   *  monitored host and is configured there. */
   username: string
   password: string
   intervalS: number
@@ -123,8 +130,11 @@ export function fetchIntegrations(): Promise<IntegrationListResponse> {
 
 export function createIntegration(
   input: CreateIntegrationInput,
-): Promise<{ integration: Integration; token: string }> {
-  return req<{ integration: Integration; token: string }>('/api/integrations', json('POST', input))
+): Promise<{ integration: Integration; token: string; env?: Record<string, string> }> {
+  return req<{ integration: Integration; token: string; env?: Record<string, string> }>(
+    '/api/integrations',
+    json('POST', input),
+  )
 }
 
 export function startIntegration(slug: string): Promise<{ integration: Integration }> {

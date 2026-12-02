@@ -917,6 +917,9 @@
       "fieldArch": "Arquitectura",
       "modeLocalHint": "Este pusher corre en el host de NetPulse.",
       "modeSshHint": "En modo SSH el pusher se instala dentro del router.",
+      "modeNodeHint": "Este pusher corre en el host monitorizado: lo instalas y lo reinicias tú allí. El servidor solo lo registra, emite el token y muestra el entorno que hay que poner.",
+      "fieldNodeLabel": "Etiqueta del nodo",
+      "fieldNodeLabelHint": "Se muestra en la fila. Opcional, por defecto el slug.",
       "submit": "Crear",
       "creating": "Creando..."
     },
@@ -930,7 +933,10 @@
       "tokenDesc": "Copia el token ahora. Solo se muestra una vez y no se volverá a mostrar.",
       "copyToken": "Copiar token",
       "copied": "Copiado",
-      "copyHint": "Guarda el token en un lugar seguro."
+      "copyHint": "Guarda el token en un lugar seguro.",
+      "nodeEnvTitle": "Entorno para el nodo",
+      "nodeEnvDesc": "Pon estas variables en la unidad del pusher en el host monitorizado. El token solo se muestra una vez.",
+      "copyEnv": "Copiar entorno"
     },
     "meta": {
       "version": "Versión",
@@ -963,7 +969,8 @@
       "fieldPasswordSshHint": "También actualiza la contraseña SSH que el servidor usa para conectar al router. En blanco conserva ambas.",
       "save": "Guardar y reiniciar",
       "saving": "Guardando",
-      "restartHint": "Al guardar se reescribe el entorno del pusher y se reinicia, así que los valores nuevos entran en vigor al momento."
+      "restartHint": "Al guardar se reescribe el entorno del pusher y se reinicia, así que los valores nuevos entran en vigor al momento.",
+      "restartHintNode": "El servidor solo guarda la etiqueta y el intervalo. Reinicia el pusher en el nodo para que el intervalo nuevo surta efecto."
     }
   },
   "roaming": {

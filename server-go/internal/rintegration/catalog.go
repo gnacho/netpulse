@@ -115,7 +115,7 @@ func vendorFromEntry(e catalogEntry, seen map[string]bool) (Vendor, bool) {
 	if !catalogIDRe.MatchString(e.ID) || seen[e.ID] {
 		return Vendor{}, false
 	}
-	if e.Mode != "local" && e.Mode != "ssh" {
+	if e.Mode != ModeLocal && e.Mode != ModeSSH && e.Mode != ModeNode {
 		return Vendor{}, false
 	}
 	if e.TagPrefix == "" || e.Binary == "" || len(e.Arches) == 0 {

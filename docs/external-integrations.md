@@ -40,6 +40,18 @@ The split of responsibility is deliberate:
 
 A vendor integration is not a reason to make the NetPulse server larger for every user. It is also not a reason to build a second monitoring server. The external agent should translate into the existing ingestion contract.
 
+## Where the pusher runs
+
+The catalog entry declares one of three modes, and the mode decides who installs and supervises the process (#2272):
+
+| Mode | Who installs it | Who supervises it |
+| --- | --- | --- |
+| `local` | NetPulse downloads the release and extracts the binary on the server host | NetPulse, as a managed child process |
+| `ssh` | NetPulse installs it inside the router over SSH | The router's init system |
+| `node` | The operator, on the monitored host | The operator, on the monitored host |
+
+`node` exists for pushers that must read the machine they describe and cannot live on the NetPulse server: a Kubernetes node that reads its own kubelet and `/proc`, a Docker host, a storage box. The Integrations page still registers the row, issues the ingest token and shows the environment to set (`NETPULSE_SERVER`, `NETPULSE_TOKEN`, `NETPULSE_SLUG`, `NETPULSE_INTERVAL` and the TLS pin keys when the URL needs one), but the server never downloads, installs, starts or stops anything there. Start and stop answer `not_managed`, update only refreshes the published version so the page can point at the download, and the row stays `pending` until the pusher's first push makes it live.
+
 ## Start with an issue
 
 Open an issue before implementing a core change or proposing a new integration for the documentation. Include:
