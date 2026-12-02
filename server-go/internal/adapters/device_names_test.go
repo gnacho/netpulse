@@ -46,3 +46,26 @@ func TestNameCandidatesUnaSolaFuenteNoEmite(t *testing.T) {
 		t.Fatalf("sin evidencia no debe emitir lista: %+v", got)
 	}
 }
+
+// #2163: la fuente elegida a mano para un cliente devuelve lo que esa fuente
+// propone, y nada cuando no tiene evidencia.
+func TestCandidateValuePorFuente(t *testing.T) {
+	e := nameEvidence{DHCP: "diskstation", MDNS: "nas.local", RDNS: "nas.example.net"}
+	if got := candidateValue(e, "mdns"); got != "nas.local" {
+		t.Fatalf("mdns = %q", got)
+	}
+	if got := candidateValue(e, "reservation"); got != "" {
+		t.Fatalf("una fuente sin evidencia debe devolver vacío, got %q", got)
+	}
+	if got := candidateValue(e, "inventada"); got != "" {
+		t.Fatalf("fuente desconocida = %q, want vacío", got)
+	}
+	for _, s := range NameSources {
+		if !ValidNameSource(s) {
+			t.Fatalf("%s debería ser válida", s)
+		}
+	}
+	if ValidNameSource("nope") {
+		t.Fatal("una fuente fuera del contrato no puede ser válida")
+	}
+}

@@ -287,6 +287,7 @@ CREATE TABLE IF NOT EXISTS device_overrides (
   device_type    TEXT NOT NULL DEFAULT '',
   banned_bands   TEXT NOT NULL DEFAULT '', -- lista separada por comas: '2.4,5,6'
   notify_offline INTEGER NOT NULL DEFAULT 0, -- issue #1354: alert opt-in cuando se desconecta
+  name_source    TEXT NOT NULL DEFAULT '',   -- #2163: fuente de nombre elegida por cliente ('' = automática)
   created_at     INTEGER NOT NULL,
   updated_at     INTEGER NOT NULL
 );
@@ -767,6 +768,8 @@ func Open(dir string, opts ...OpenOption) (*DB, error) {
 	migrate(sqldb, "device_overrides", "device_type", "ALTER TABLE device_overrides ADD COLUMN device_type TEXT NOT NULL DEFAULT ''")
 	// issue #1354: opt-in alert when a marked device goes offline (0 = off).
 	migrate(sqldb, "device_overrides", "notify_offline", "ALTER TABLE device_overrides ADD COLUMN notify_offline INTEGER NOT NULL DEFAULT 0")
+	// #2163: fuente de nombre elegida a mano para un cliente ('' = automática).
+	migrate(sqldb, "device_overrides", "name_source", "ALTER TABLE device_overrides ADD COLUMN name_source TEXT NOT NULL DEFAULT ''")
 
 	// #1354: las filas de alert_log tipadas "device-offline" son eventos de
 	// ROUTER offline (ese slug lo emitía trackRouterOffline antes de partirlo

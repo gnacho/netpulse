@@ -351,3 +351,41 @@ func TestDeviceDeleteLegacyNonMACNoGarbageTombstone(t *testing.T) {
 		t.Fatalf("no debía guardarse lápida para clave no-MAC, obtuve %d filas en deleted_clients", tombs)
 	}
 }
+
+// #2163: la fuente de nombre elegida por cliente se guarda, se devuelve y se
+// valida contra el contrato. "auto" la limpia sin borrar el resto.
+func TestDeviceOverrideNameSource(t *testing.T) {
+	s := newOverrideTestServer(t)
+	mac := "aa:bb:cc:dd:ee:01"
+
+	rec := doOverridePut(t, s, mac, `{"nameSource":"mdns"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put nameSource: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := doOverrideGet(t, s, mac); got["nameSource"] != "mdns" {
+		t.Fatalf("nameSource no persistió: %+v", got)
+	}
+
+	// Un nombre manual y la fuente conviven: el nombre sigue mandando.
+	if rec := doOverridePut(t, s, mac, `{"name":"NAS"}`); rec.Code != http.StatusOK {
+		t.Fatalf("put name: %d", rec.Code)
+	}
+	got := doOverrideGet(t, s, mac)
+	if got["name"] != "NAS" || got["nameSource"] != "mdns" {
+		t.Fatalf("la fuente se perdió al guardar el nombre: %+v", got)
+	}
+
+	// Fuera del contrato: 400.
+	if rec := doOverridePut(t, s, mac, `{"nameSource":"telepatia"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("fuente inválida: %d, want 400", rec.Code)
+	}
+
+	// "auto" limpia la elección y conserva el nombre manual.
+	if rec := doOverridePut(t, s, mac, `{"nameSource":"auto"}`); rec.Code != http.StatusOK {
+		t.Fatalf("put auto: %d", rec.Code)
+	}
+	got = doOverrideGet(t, s, mac)
+	if got["nameSource"] != "" || got["name"] != "NAS" {
+		t.Fatalf("auto debe limpiar solo la fuente: %+v", got)
+	}
+}

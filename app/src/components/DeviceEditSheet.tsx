@@ -37,7 +37,10 @@ export interface DeviceEditSheetProps {
   saving?: boolean
   onClose: () => void
   /** Patch absoluto: '' en un campo = volver al valor automático (#797). */
-  onSave: (device: ClientDevice, patch: { icon: string; name: string; type: string; notifyOffline: boolean }) => void
+  onSave: (
+    device: ClientDevice,
+    patch: { icon: string; name: string; type: string; notifyOffline: boolean; nameSource: string },
+  ) => void
   /** #1145: tras borrar el cliente del registro (el padre cierra y refresca). */
   onDeleted?: () => void
   /** #1151: resto de clientes (para el selector de enlace). */
@@ -109,6 +112,8 @@ export function DeviceEditSheet({
     }
   }
   const [name, setName] = useState(device?.nameOverride ?? '')
+  // #2163: fuente de nombre elegida para este cliente ('' = automática).
+  const [nameSource, setNameSource] = useState(device?.nameSourceOverride ?? '')
   const [devType, setDevType] = useState(device?.typeOverride ?? '')
   const [reservation, setReservation] = useState<{ reserved: boolean; ip: string; loading: boolean }>({ reserved: false, ip: '', loading: false })
   const [reserveDraft, setReserveDraft] = useState(device?.ip ?? '')
@@ -143,8 +148,17 @@ export function DeviceEditSheet({
     setName(device?.nameOverride ?? '')
     setDevType(device?.typeOverride ?? '')
     setNotifyOffline(device?.notifyOffline ?? false)
+    setNameSource(device?.nameSourceOverride ?? '')
     setReserveDraft(device?.ip ?? '')
-  }, [device?.id, device?.iconOverride, device?.nameOverride, device?.typeOverride, device?.notifyOffline, device?.ip])
+  }, [
+    device?.id,
+    device?.iconOverride,
+    device?.nameOverride,
+    device?.typeOverride,
+    device?.notifyOffline,
+    device?.nameSourceOverride,
+    device?.ip,
+  ])
 
   useEffect(() => {
     if (!device || isDemo) return
@@ -175,7 +189,7 @@ export function DeviceEditSheet({
 
   const handleSave = () => {
     if (!device) return
-    onSave(device, { icon, name: name.trim(), type: devType, notifyOffline })
+    onSave(device, { icon, name: name.trim(), type: devType, notifyOffline, nameSource })
   }
 
   // #800: hostname DNS derivado del nombre visible (input del sheet o nombre
@@ -222,6 +236,33 @@ export function DeviceEditSheet({
                 className="h-9 rounded-lg border-border bg-elevated text-sm text-text-primary placeholder:text-text-muted focus-visible:border-accent/50"
               />
               <p className="text-caption text-text-muted">{t('devices.edit.nameHint')}</p>
+            </div>
+
+            {/* #2163: fuente de nombre elegida para este cliente. Solo se
+                ofrece lo que este cliente tiene de verdad: elegir mDNS en un
+                equipo que no anuncia nada no cambiaría el nombre. */}
+            <div className="space-y-2">
+              <label className="text-label uppercase text-text-muted">{t('devices.edit.nameSource')}</label>
+              <Select
+                value={nameSource || 'auto'}
+                onValueChange={(v) => setNameSource(v === 'auto' ? '' : v)}
+                disabled={saving || (device.nameCandidates ?? []).length < 2}
+              >
+                <SelectTrigger className="h-9 rounded-lg border-border bg-elevated text-sm text-text-primary">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">{t('devices.edit.nameSourceAuto')}</SelectItem>
+                  {(device.nameCandidates ?? []).map((c) => (
+                    <SelectItem key={c.source} value={c.source}>
+                      {t(`devices.detail.source.${c.source}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-caption text-text-muted">
+                {(device.nameCandidates ?? []).length < 2 ? t('devices.edit.nameSourceNone') : t('devices.edit.nameSourceHint')}
+              </p>
             </div>
 
             {/* Tipo (#797) */}

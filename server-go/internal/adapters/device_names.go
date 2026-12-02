@@ -62,3 +62,29 @@ func nameCandidates(e nameEvidence) []NameCandidate {
 	}
 	return out
 }
+
+// NameSources es la lista cerrada de fuentes que un cliente puede elegir a
+// mano. El orden es el de precedencia por defecto.
+var NameSources = []string{"manual", "known_mac", "reservation", "dhcp", "glinet", "mdns", "rdns"}
+
+// ValidNameSource dice si la fuente forma parte del contrato.
+func ValidNameSource(source string) bool {
+	for _, s := range NameSources {
+		if s == source {
+			return true
+		}
+	}
+	return false
+}
+
+// candidateValue devuelve lo que propone una fuente concreta, o vacío si esa
+// fuente no tiene nada para este cliente. Es la pieza que usa la elección por
+// cliente (#2163): el nombre elegido sale de la evidencia, no se inventa.
+func candidateValue(e nameEvidence, source string) string {
+	for _, f := range nameCandidateOrder {
+		if f.source == source {
+			return f.value(e)
+		}
+	}
+	return ""
+}

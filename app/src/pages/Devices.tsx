@@ -1595,11 +1595,11 @@ export default function Devices() {
       // fallo silencioso: la sugerencia sigue para reintentar
     }
   }
-  const [deviceOverrides, setDeviceOverrides] = useState<Record<string, { iconOverride?: string; nameOverride?: string; typeOverride?: string; notifyOffline?: boolean }>>(() => {
+  const [deviceOverrides, setDeviceOverrides] = useState<Record<string, { iconOverride?: string; nameOverride?: string; typeOverride?: string; notifyOffline?: boolean; nameSourceOverride?: string }>>(() => {
     if (!isDemo) return {}
     try {
       const raw = localStorage.getItem('netpulse-device-overrides')
-      return raw ? (JSON.parse(raw) as Record<string, { iconOverride?: string; nameOverride?: string; typeOverride?: string; notifyOffline?: boolean }>) : {}
+      return raw ? (JSON.parse(raw) as Record<string, { iconOverride?: string; nameOverride?: string; typeOverride?: string; notifyOffline?: boolean; nameSourceOverride?: string }>) : {}
     } catch {
       return {}
     }
@@ -1968,18 +1968,19 @@ export default function Devices() {
   const [savingOverride, setSavingOverride] = useState(false)
 
   const persistOverride = useCallback(
-    (id: string, patch: { iconOverride: string; nameOverride: string; typeOverride: string; notifyOffline: boolean } | null) => {
+    (id: string, patch: { iconOverride: string; nameOverride: string; typeOverride: string; notifyOffline: boolean; nameSourceOverride: string } | null) => {
       // #1631 F-29: en live el override lo persiste el servidor y no se toca
       // localStorage.
       if (!isDemo) return
       setDeviceOverrides((prev) => {
         const next = { ...prev }
-        if (patch && (patch.iconOverride || patch.nameOverride || patch.typeOverride || patch.notifyOffline)) {
+        if (patch && (patch.iconOverride || patch.nameOverride || patch.typeOverride || patch.notifyOffline || patch.nameSourceOverride)) {
           next[id] = {
             iconOverride: patch.iconOverride,
             nameOverride: patch.nameOverride,
             typeOverride: patch.typeOverride,
             notifyOffline: patch.notifyOffline,
+            nameSourceOverride: patch.nameSourceOverride,
           }
         } else {
           delete next[id]
@@ -1999,12 +2000,16 @@ export default function Devices() {
   // return de "sin cambios" impedía limpiar un override (p. ej. volver al
   // icono Auto).
   const handleEditSave = useCallback(
-    async (device: ClientDevice, patch: { icon: string; name: string; type: string; notifyOffline: boolean }) => {
+    async (
+      device: ClientDevice,
+      patch: { icon: string; name: string; type: string; notifyOffline: boolean; nameSource: string },
+    ) => {
       persistOverride(device.id, {
         iconOverride: patch.icon,
         nameOverride: patch.name,
         typeOverride: patch.type,
         notifyOffline: patch.notifyOffline,
+        nameSourceOverride: patch.nameSource,
       })
 
       if (!isDemo) {
@@ -2012,7 +2017,13 @@ export default function Devices() {
         const res = await fetchJson(`/api/devices/${encodeURIComponent(device.mac)}/override`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ icon: patch.icon, name: patch.name, type: patch.type, notifyOffline: patch.notifyOffline }),
+          body: JSON.stringify({
+            icon: patch.icon,
+            name: patch.name,
+            type: patch.type,
+            notifyOffline: patch.notifyOffline,
+            nameSource: patch.nameSource === 'auto' ? 'auto' : patch.nameSource,
+          }),
         })
         setSavingOverride(false)
         if (!res.ok) {
