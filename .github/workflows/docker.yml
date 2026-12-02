@@ -53,6 +53,11 @@ jobs:
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
           echo "agent=$(tr -d '[:space:]' < agent/VERSION)" >> "$GITHUB_OUTPUT"
           echo "commit=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          # The Go toolchain comes from the module, never from a copy in the
+          # Dockerfile: when go.mod moved to 1.27 the image kept building with
+          # 1.26 and failed here on every tag.
+          GO_VER=$(sed -n 's/^go //p' server-go/go.mod | head -1)
+          echo "go=$GO_VER" >> "$GITHUB_OUTPUT"
           if [ "${{ github.ref_type }}" = 'tag' ]; then
             VERSION="${GITHUB_REF_NAME#v}"
             echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -90,6 +95,7 @@ jobs:
           push: ${{ steps.meta.outputs.push }}
           tags: ${{ steps.meta.outputs.tags }}
           build-args: |
+            GO_VERSION=${{ steps.meta.outputs.go }}
             VERSION=${{ steps.meta.outputs.version }}
             BUILD_COMMIT=${{ steps.meta.outputs.commit }}
             AGENT_VERSION=${{ steps.meta.outputs.agent }}

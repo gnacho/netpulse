@@ -15,10 +15,12 @@
 #     --build-arg AGENT_VERSION=3.0.45 \
 #     -t netpulse:2.51.0 .
 #
-# CI passes the real values on tag builds (.github/workflows/docker.yml).
+# .github/workflows/docker.yml derives NODE_VERSION and GO_VERSION from the
+# repository (agent/VERSION, server-go/go.mod) and passes them as build args,
+# so these defaults only matter for a manual `docker build`.
 
 ARG NODE_VERSION=24
-ARG GO_VERSION=1.26
+ARG GO_VERSION=1.27
 
 # ---- Frontend: app/ -> app/dist --------------------------------------------
 # --platform=$BUILDPLATFORM on every builder stage: under multi-arch buildx
