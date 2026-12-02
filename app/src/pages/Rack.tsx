@@ -1373,7 +1373,9 @@ function RackCanvas() {
               onDrop={onPickerDrop}
               minZoom={0.25}
               maxZoom={2.5}
-              forceColorMode={lightTheme ? 'light' : 'dark'}
+              // @xyflow v13: forceColorMode prop removed; forcing mode via
+              // the .react-flow.light/.dark class is the documented successor.
+              className={lightTheme ? 'light' : 'dark'}
               proOptions={{ hideAttribution: true }}
             >
               <Background variant={BackgroundVariant.Dots} gap={24} size={1} />
