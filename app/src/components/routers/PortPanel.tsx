@@ -39,7 +39,7 @@ function Jack({ port, index, wan }: { port: EthPort; index: number; wan?: WanInf
     ? t('routerDetail.ports.ariaUsed', { label: port.label, connectedTo: portPeerLabel(port) || t('routerDetail.ports.unknownDevice'), speed: port.speed ? `, ${port.speed}` : '' })
     : t('routerDetail.ports.ariaFree', { label: port.label })
 
-  const hasWanInfo = isWan && wan && (wan.proto || wan.publicIp || wan.gateway || (wan.dns?.length ?? 0) > 0)
+  const hasWanInfo = isWan && wan && (wan.proto || wan.publicIp || wan.ipv6 || wan.gateway || (wan.dns?.length ?? 0) > 0)
 
   return (
     <Tooltip>
@@ -200,6 +200,7 @@ function Jack({ port, index, wan }: { port: EthPort; index: number; wan?: WanInf
             {isWan && hasWanInfo && wan ? (
               <div className="mt-2 grid grid-cols-2 gap-1.5">
                 {wan.publicIp && <MiniStat label={t('routerDetail.ports.wanPublicIp')} value={wan.publicIp} />}
+                {wan.ipv6 && <MiniStat label={t('routerDetail.ports.wanIpv6')} value={wan.ipv6} />}
                 {wan.gateway && <MiniStat label={t('routerDetail.ports.wanGateway')} value={wan.gateway} />}
                 {wan.dns && wan.dns.length > 0 && (
                   <div className="col-span-2">

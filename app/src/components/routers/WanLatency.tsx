@@ -61,6 +61,9 @@ export function WanLatency({ extras }: { extras?: RouterExtras }) {
 
   const WAN_METRICS = [
     { label: t('routerDetail.wan.publicIp'), value: wan.publicIp },
+    // #2226: solo cuando el origen la reporta. Un pusher que no la manda
+    // deja el panel exactamente como estaba.
+    ...(wan.ipv6 ? [{ label: t('routerDetail.wan.ipv6'), value: wan.ipv6 }] : []),
     { label: 'ISP', value: `${wan.isp} · ${t('routerDetail.wan.fiber', { plan: wan.plan.replace(' Mbps', '') })}` },
     { label: t('routerDetail.wan.totalToday'), value: fmtBytes(wan.total24h) },
   ] as const

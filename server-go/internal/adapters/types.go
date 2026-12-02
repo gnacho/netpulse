@@ -84,6 +84,10 @@ type WAN struct {
 	Proto   string   `json:"proto,omitempty"`
 	Gateway string   `json:"gateway,omitempty"`
 	DNS     []string `json:"dns,omitempty"`
+	// IPv6 (#2226): la dirección global (sin ULA) del uplink, opcional. La
+	// manda el origen que la conoce (hoy, un pusher externo), no el agente
+	// nativo. Ausente = el origen no la reporta, que es lo que ya pasaba.
+	IPv6 string `json:"ipv6,omitempty"`
 	// ContractDownMbps/ContractUpMbps: velocidad contratada declarada por el
 	// admin en Ajustes (issue #151). Punteros: ausentes (null) si no está
 	// configurado. Los inyecta el server en handleOverview desde el kv — el

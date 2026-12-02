@@ -346,6 +346,11 @@ type WanInfo struct {
 	IP      string   `json:"ip,omitempty"`      // dirección IPv4 pública
 	Gateway string   `json:"gateway,omitempty"` // puerta de enlace (nexthop/ptpaddress)
 	DNS     []string `json:"dns,omitempty"`     // servidores DNS
+	// IPv6 es la dirección global (sin ULA) de la interfaz WAN cuando el
+	// origen la conoce: el agente nativo no la sondea todavía, un pusher
+	// externo sí puede mandarla (#2226). Vacía o ausente con agentes y
+	// pushers antiguos, que es lo que ya hacían.
+	IPv6 string `json:"ipv6,omitempty"`
 	// Port es la interfaz por debajo del protocolo: la boca por la que sale
 	// internet ("lan1" para un PPPoE sobre esa boca, "eth1.20" con VLAN).
 	// Vacía cuando el uplink no pasa por ninguna (módem celular).

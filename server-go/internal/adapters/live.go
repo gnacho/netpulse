@@ -1419,7 +1419,7 @@ func (l *Live) pollRouter(ctx context.Context, cfg RouterConfig) (*routerPolled,
 		gw := l.gatewayCfg
 		client := l.clients[cfg.ID]
 		l.mu.Unlock()
-		hasWan := p.wanInfo.Proto != "" || p.wanInfo.IP != "" || p.wanInfo.Gateway != ""
+		hasWan := p.wanInfo.Proto != "" || p.wanInfo.IP != "" || p.wanInfo.Gateway != "" || p.wanInfo.IPv6 != ""
 		if gw != nil && cfg.ID == gw.ID && client != nil && !hasWan {
 			p.wanInfo = l.probeWanInfo(cfg.ID, client).Wan
 		}
@@ -1832,7 +1832,7 @@ func displayRole(p *routerPolled, cfg RouterConfig, isGw bool) (string, string) 
 	}
 	wireless := len(p.wireless) > 0 || len(p.wirelessSide) > 0 || len(p.radios) > 0
 	wan := p.wanInfo.Proto != "" || p.wanInfo.IP != "" || p.wanInfo.Gateway != "" ||
-		p.wanInfo.Port != "" || p.multiWan != nil
+		p.wanInfo.Port != "" || p.wanInfo.IPv6 != "" || p.multiWan != nil
 	if wireless && !wan {
 		return "Punto de acceso", "AP"
 	}
@@ -4788,13 +4788,16 @@ func (l *Live) defaultWan(gw *RouterConfig) WAN {
 			wan.LossPct = *p.lossPct
 		}
 		// Conexión WAN real (issue #276): proto/IP/gateway/DNS desde ubus.
-		if wi := p.wanInfo; wi.IP != "" || wi.Proto != "" {
+		// #2226: una unidad que solo publica IPv6 (pusher K8s, gateway con
+		// v6 y sin v4) también entra, o su dirección se quedaría fuera.
+		if wi := p.wanInfo; wi.IP != "" || wi.Proto != "" || wi.IPv6 != "" {
 			wan.Proto = wi.Proto
 			if wi.IP != "" {
 				wan.PublicIP = wi.IP
 			}
 			wan.Gateway = wi.Gateway
 			wan.DNS = wi.DNS
+			wan.IPv6 = wi.IPv6
 		}
 	}
 	// Resumen del día desde la BD (issue #169): pico de hoy, media y total
