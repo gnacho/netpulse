@@ -141,6 +141,8 @@ export interface WanInfo {
   proto?: string
   gateway?: string
   dns?: string[]
+  /** IPv6 global del uplink (#2226). Ausente si el origen no la reporta. */
+  ipv6?: string
   /** Velocidad contratada declarada por el admin (Mbps, issue #151). Ausente si no configurada. */
   contractDownMbps?: number
   contractUpMbps?: number

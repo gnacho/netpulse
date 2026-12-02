@@ -70,7 +70,7 @@ Follow the hardware evidence rules in [CONTRIBUTING.md](../CONTRIBUTING.md). A n
 Start read-only. A useful first slice normally contains only data that already fits the contract:
 
 - System and board information through `data.system`.
-- WAN state through `data.wan`.
+- WAN state through `data.wan`, with its optional `ipv6` for the uplink's global IPv6 address (#2226).
 - Associated clients and radios through `data.wireless`.
 - DHCP leases through `data.dhcp`.
 - FDB and Ethernet ports through `data.fdb`.

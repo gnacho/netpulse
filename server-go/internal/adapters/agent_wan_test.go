@@ -118,3 +118,51 @@ func TestPolledFromAgentTakesReservationsFromPayload(t *testing.T) {
 		t.Fatalf("reservations from the payload: %+v", p.reservations)
 	}
 }
+
+// TestPolledFromAgentTomaElIPv6DelPayload (#2226): el campo opcional viaja del
+// JSON al wanInfo sin tocar la sonda SSH, y una unidad que solo publica IPv6
+// también lo conserva (el overview no puede tragárselo por falta de IPv4).
+func TestPolledFromAgentTomaElIPv6DelPayload(t *testing.T) {
+	l := NewLive(nil, nil, []RouterConfig{
+		{ID: "gateway", Host: "192.0.2.1", Name: "gateway", IsGateway: true, AgentOnly: true},
+	}, nil)
+	payload := &probe.Payload{
+		Router: "gateway", Ts: 1, Version: "3.0.52",
+		Data: probe.PayloadData{Wan: &probe.WanInfo{
+			Proto: "dhcp", IP: "203.0.113.45", IPv6: "2001:db8::45",
+		}},
+	}
+	p := l.polledFromAgent(l.routers[0], payload)
+	if p.wanInfo.IPv6 != "2001:db8::45" {
+		t.Fatalf("IPv6 del payload: %+v", p.wanInfo)
+	}
+
+	v6only := &probe.Payload{
+		Router: "gateway", Ts: 2, Version: "3.0.52",
+		Data: probe.PayloadData{Wan: &probe.WanInfo{IPv6: "2001:db8::46"}},
+	}
+	p = l.polledFromAgent(l.routers[0], v6only)
+	if p.wanInfo.IPv6 != "2001:db8::46" || p.wanInfo.IP != "" {
+		t.Fatalf("una unidad solo IPv6 debe conservar la dirección: %+v", p.wanInfo)
+	}
+}
+
+// TestDefaultWanPublicaIPv6 (#2226): la vista WAN del overview pasa el campo
+// tal cual y no lo inventa cuando el origen no lo manda.
+func TestDefaultWanPublicaIPv6(t *testing.T) {
+	gw := &RouterConfig{ID: "gateway", Host: "192.0.2.1", IsGateway: true, AgentOnly: true}
+	l := NewLive(nil, nil, []RouterConfig{*gw}, nil)
+	l.mu.Lock()
+	l.lastPolled["gateway"] = &routerPolled{wanInfo: probe.WanInfo{IPv6: "2001:db8::45"}}
+	l.mu.Unlock()
+	if got := l.defaultWan(gw).IPv6; got != "2001:db8::45" {
+		t.Fatalf("wan.IPv6 = %q, want the pushed address", got)
+	}
+
+	l.mu.Lock()
+	l.lastPolled["gateway"] = &routerPolled{wanInfo: probe.WanInfo{IP: "203.0.113.45"}}
+	l.mu.Unlock()
+	if got := l.defaultWan(gw).IPv6; got != "" {
+		t.Fatalf("wan.IPv6 = %q, want empty when the source sends no v6", got)
+	}
+}
