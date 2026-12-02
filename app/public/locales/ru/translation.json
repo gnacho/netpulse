@@ -486,6 +486,7 @@
     "detail": {
       "linkedMacs": "Связанные MAC",
       "nameSource": "Источник имени",
+      "nameCandidates": "Варианты имени",
       "source": {
         "dhcp": "DHCP",
         "mdns": "mDNS",

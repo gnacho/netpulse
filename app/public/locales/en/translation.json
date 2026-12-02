@@ -472,6 +472,7 @@
     "detail": {
       "linkedMacs": "Linked MACs",
       "nameSource": "Name source",
+      "nameCandidates": "Name candidates",
       "source": {
         "dhcp": "DHCP",
         "mdns": "mDNS",

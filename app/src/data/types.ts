@@ -302,6 +302,12 @@ export interface Device {
   name: string
   /** Evidencia que produjo el nombre visible: dhcp, mdns, rdns, reserva, alias, GL.iNet o manual. */
   nameSource?: 'dhcp' | 'mdns' | 'rdns' | 'reservation' | 'known_mac' | 'glinet' | 'manual'
+  /**
+   * #2163 fase 2: todo lo que cada fuente propone para este cliente, en orden
+   * de precedencia y sin valores repetidos. Solo llega cuando hay más de una:
+   * con una sola repetiría `nameSource`. La selección no cambia.
+   */
+  nameCandidates?: { source: NonNullable<Device['nameSource']>; value: string }[]
   type: DeviceType
   manufacturer: string
   ip: string

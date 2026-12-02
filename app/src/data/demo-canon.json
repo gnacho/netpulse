@@ -473,6 +473,21 @@
     {
       "id": "nas-synology",
       "name": "NAS Synology",
+      "nameSource": "reservation",
+      "nameCandidates": [
+        {
+          "source": "reservation",
+          "value": "NAS Synology"
+        },
+        {
+          "source": "dhcp",
+          "value": "diskstation"
+        },
+        {
+          "source": "mdns",
+          "value": "diskstation.local"
+        }
+      ],
       "type": "servidor",
       "manufacturer": "Synology",
       "ip": "192.168.8.10",

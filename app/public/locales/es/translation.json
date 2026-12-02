@@ -472,6 +472,7 @@
     "detail": {
       "linkedMacs": "MACs enlazadas",
       "nameSource": "Fuente del nombre",
+      "nameCandidates": "Candidatos de nombre",
       "source": {
         "dhcp": "DHCP",
         "mdns": "mDNS",
