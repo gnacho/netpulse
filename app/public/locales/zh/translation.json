@@ -379,6 +379,7 @@
     "detail": {
       "linkedMacs": "已关联 MAC",
       "nameSource": "名称来源",
+      "nameCandidates": "名称候选",
       "source": {
         "dhcp": "DHCP",
         "mdns": "mDNS",

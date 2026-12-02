@@ -935,6 +935,24 @@ function DeviceDetail({
       <DetailItem label={t('devices.detail.nameSource')}>
         {device.nameSource ? t(`devices.detail.source.${device.nameSource}`) : <span className="text-text-muted">—</span>}
       </DetailItem>
+      {/* #2163 fase 2: las fuentes que proponen nombre, no solo la elegida. La
+          que está en uso se marca con el color; el resto queda como evidencia
+          disponible para la preferencia que viene después. */}
+      {device.nameCandidates && device.nameCandidates.length > 1 && (
+        <DetailItem label={t('devices.detail.nameCandidates')}>
+          <ul className="space-y-0.5">
+            {device.nameCandidates.map((c) => (
+              <li
+                key={c.source}
+                className={cn('font-mono text-caption', c.source === device.nameSource ? 'text-text-primary' : 'text-text-muted')}
+              >
+                {c.value}
+                <span className="ml-1.5 font-sans">{t(`devices.detail.source.${c.source}`)}</span>
+              </li>
+            ))}
+          </ul>
+        </DetailItem>
+      )}
       {hasAdGuard && (
         <div className="min-w-0">
           <div className="text-label uppercase text-text-muted">AdGuard</div>

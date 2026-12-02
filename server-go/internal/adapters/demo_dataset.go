@@ -367,6 +367,14 @@ func canonDevices() []Device {
 			Hostname:  "diskstation", DHCPLease: "IP fija (reserva)", FirstSeenMs: seenDaysAgo(320), LastSeenMs: demoSeenBaseMs,
 			// #2178: VLAN resuelta por el FDB del bridge (demo: servidores en la 1).
 			Vlan: 1, VlanKnown: true,
+			// #2163 fase 2: nombre elegido por reserva y las otras fuentes que
+			// también proponen uno (DHCP y mDNS del propio NAS).
+			NameSource: "reservation",
+			NameCandidates: []NameCandidate{
+				{Source: "reservation", Value: "NAS Synology"},
+				{Source: "dhcp", Value: "diskstation"},
+				{Source: "mdns", Value: "diskstation.local"},
+			},
 			Traffic24hRx: "96 GB", Traffic24hTx: "1,1 TB", Adguard: boolp(true), Group: "red"},
 		{ID: "galaxy-tab-s9", Name: "Galaxy Tab S9", Type: "tablet", Manufacturer: "Samsung",
 			IP: "192.168.8.48", MAC: "D6:91:2F:07:B3:55", RouterID: "living", Band: "5 GHz",

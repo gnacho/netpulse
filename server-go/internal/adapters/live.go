@@ -4406,6 +4406,15 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			Online: isSeen, WanSide: wanSide[mac],
 		}
 		res, hasRes := resByMac[mac]
+		// #2163 fase 2: lo que cada fuente propone para este cliente. No
+		// cambia la seleccion, solo se publica para que el panel lo liste.
+		evidence := nameEvidence{}
+		if hasRes {
+			evidence.Reservation = res.Name
+		}
+		if hasLease {
+			evidence.DHCP = lease.Hostname
+		}
 		if hasLease {
 			switch {
 			case lease.Hostname != "":
@@ -4444,6 +4453,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 				if gl.Hostname != "" {
 					d.Name = gl.Hostname
 					d.NameSource = "glinet"
+					evidence.GLinet = gl.Hostname
 				}
 			}
 		}
@@ -4462,6 +4472,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		if alias, ok := knownMacs[mac]; ok && alias != "" {
 			d.Name = alias
 			d.NameSource = "known_mac"
+			evidence.KnownMAC = alias
 			d.namePinned = true
 		}
 		// issue #437/#797: overrides manuales (icono, nombre) se aplican sobre
@@ -4475,6 +4486,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 				d.Name = ov.Name
 				d.NameOverride = ov.Name
 				d.NameSource = "manual"
+				evidence.Manual = ov.Name
 				d.namePinned = true
 			}
 		}
@@ -4493,6 +4505,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			if host, ok := mdnsHostByIP[d.IP]; ok {
 				mdnsModel = mdnsModelByHost[host]
 				mdnsManufacturer = mdnsManufacturerByHost[host]
+				evidence.MDNS = host
 				if svcs, ok := mdnsSvcByHost[host]; ok {
 					d.MdnsServices = svcs
 				}
@@ -4515,6 +4528,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			if host := l.rdns.Name(d.IP); host != "" {
 				d.Name = host
 				d.NameSource = "rdns"
+				evidence.RDNS = host
 				// The type above was guessed from the MAC, which says
 				// nothing. Guess it again now that there is a hostname.
 				d.Type = GuessDeviceType(d.Name, d.Manufacturer, vendorClass, clientID, lldpCapsByMac[mac])
@@ -4568,6 +4582,9 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 				d.TrafficMbps = (rxBps + txBps) / 1e6
 			}
 		}
+		// #2163 fase 2: la lista de candidatos sale con el cliente. Solo se
+		// emite cuando hay mas de uno (ver nameCandidates).
+		d.NameCandidates = nameCandidates(evidence)
 		devices = append(devices, d)
 	}
 	// #1757: la VLAN de un cliente sale de la evidencia exacta del bridge (la
