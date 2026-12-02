@@ -143,6 +143,11 @@ function Jack({ port, index, wan }: { port: EthPort; index: number; wan?: WanInf
                       t('routerDetail.ports.inUse')
                     )
                   })()}
+                  {port.lldpPeers && port.lldpPeers.length > 1 && (
+                    <span className="ml-1 shrink-0 font-mono text-[9px] text-text-muted">
+                      +{port.lldpPeers.length - 1}
+                    </span>
+                  )}
                 </div>
                 {port.speed && <div className="font-mono text-[10px] text-text-muted">{port.speed}</div>}
                 {(port.rxBps !== undefined || port.txBps !== undefined) && (
@@ -186,8 +191,35 @@ function Jack({ port, index, wan }: { port: EthPort; index: number; wan?: WanInf
                 {wan!.proto && <div className="mt-0.5 font-mono text-caption text-accent">{wan!.proto.toUpperCase()}</div>}
               </div>
             ) : (
-              /* Boca LAN: dispositivo conectado */
+              /* Boca LAN: dispositivo conectado. #2182: si LLDP anuncia a
+                 varios vecinos (uplink hacia un switch), se listan todos en
+                 vez de nombrar solo al primero. */
               (() => {
+                const peers = port.lldpPeers ?? []
+                if (peers.length > 1) {
+                  return (
+                    <div className="mt-1">
+                      <div className="text-[10px] uppercase tracking-[0.06em] text-text-muted">
+                        {t('routerDetail.ports.lldpPeers')}
+                      </div>
+                      <ul className="mt-0.5 space-y-0.5">
+                        {peers.map((peer, i) => {
+                          const name = peer.chassis || peer.portDesc || peer.mgmt
+                          if (!name) return null
+                          return (
+                            <li key={`${peer.chassis ?? ''}-${peer.portDesc ?? ''}-${i}`} className="text-caption text-text-primary">
+                              {name}
+                              {peer.mgmt && <span className="font-mono text-text-muted"> · {peer.mgmt}</span>}
+                              {peer.portDesc && peer.chassis && (
+                                <span className="text-text-muted"> · {peer.portDesc}</span>
+                              )}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  )
+                }
                 const peer = portPeerLabel(port)
                 return peer ? (
                   <div className="mt-1 text-caption font-medium text-text-primary">

@@ -763,6 +763,11 @@ type EthPort struct {
 	// Health: per-port health score (issue #299). Ausente si no se ha
 	// calculado (demo sin datos, puertos sin muestras).
 	Health *PortHealth `json:"health,omitempty"`
+	// LldpPeers (#2182): todos los vecinos que anuncian por LLDP en esta
+	// boca, cuando son mas de uno. La etiqueta principal sigue siendo
+	// ConnectedTo; esto es lo que la tarjeta lista para no esconder al
+	// resto. Ausente en el caso normal (cero o un vecino).
+	LldpPeers []LldpInfo `json:"lldpPeers,omitempty"`
 }
 
 // Radio agrega una banda wifi ({name, channel, widthMhz, powerDbm, clients}).

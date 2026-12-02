@@ -1253,6 +1253,7 @@
       "wanPublicIp": "Публичный IP",
       "wanIpv6": "IPv6",
       "wanGateway": "Шлюз",
+      "lldpPeers": "Соседи LLDP",
       "wanDns": "DNS",
       "deviceDetail": "Подробнее",
       "traffic": "Трафик",

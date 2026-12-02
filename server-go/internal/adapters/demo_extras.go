@@ -110,7 +110,13 @@ func canonRouterExtras() map[string]*demoExtras {
 				{ID: "wan", Label: "WAN", Up: true, Speed: "1 Gbps", ConnectedTo: "Uplink → Gateway", Detail: "Gateway · LAN 1 (192.168.8.1)"},
 				{ID: "lan1", Label: "LAN 1", Up: true, Speed: "1 Gbps", ConnectedTo: "PS5", Detail: "192.168.8.31 · cable"},
 				{ID: "lan2", Label: "LAN 2", Up: false},
-				{ID: "lan3", Label: "LAN 3", Up: true, Speed: "1 Gbps", ConnectedTo: "GS308E", Detail: "Switch gestionado · 192.168.8.13 · LLDP"},
+				{ID: "lan3", Label: "LAN 3", Up: true, Speed: "1 Gbps", ConnectedTo: "GS308E", Detail: "Switch gestionado · 192.168.8.13 · LLDP",
+					// #2182: boca hacia un switch que anuncia por dos de sus
+					// puertos. La tarjeta nombra el principal y lista el resto.
+					LldpPeers: []LldpInfo{
+						{Chassis: "GS308E", Mgmt: "192.168.8.13", Caps: "Bridge", PortDesc: "ge5"},
+						{Chassis: "GS308E", Mgmt: "192.168.8.13", Caps: "Bridge", PortDesc: "ge6"},
+					}},
 			},
 		},
 		"estudio": {

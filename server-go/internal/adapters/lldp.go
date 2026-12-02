@@ -140,6 +140,42 @@ func lldpNeighborOnPort(neighbors []LldpNeighbor, port string) *LldpNeighbor {
 	return nil
 }
 
+// lldpNeighborsOnPort (#2182): TODOS los vecinos anunciados en un puerto
+// local, sin repetir el mismo chasis anunciado dos veces. Una boca hacia un
+// switch recibe un anuncio por cada puerto del switch que hable LLDP, y
+// quedarse con el primero esconde al resto.
+func lldpNeighborsOnPort(neighbors []LldpNeighbor, port string) []LldpNeighbor {
+	var out []LldpNeighbor
+	seen := map[string]bool{}
+	for _, n := range neighbors {
+		if n.Port != port {
+			continue
+		}
+		key := strings.ToUpper(n.ChassisMac) + "|" + n.Chassis + "|" + n.PortDesc
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, n)
+	}
+	return out
+}
+
+// withLldpPeers (#2182): adjunta a la boca la lista completa de vecinos LLDP
+// cuando hay mas de uno. Con cero o uno el puerto sale igual que antes, asi
+// que el caso normal no cambia de forma en la respuesta.
+func withLldpPeers(p EthPort, neighbors []LldpNeighbor) EthPort {
+	nbs := lldpNeighborsOnPort(neighbors, portNetdev(p))
+	if len(nbs) < 2 {
+		return p
+	}
+	p.LldpPeers = make([]LldpInfo, 0, len(nbs))
+	for _, nb := range nbs {
+		p.LldpPeers = append(p.LldpPeers, *nb.info())
+	}
+	return p
+}
+
 // portNetdev: la interfaz de una boca. El id no siempre lo es -- una boca
 // WAN se llama "wan" aunque su interfaz sea "eth1" o "lan1" -- y tanto el
 // FDB como los vecinos LLDP vienen indexados por interfaz. Sin iface (boca
