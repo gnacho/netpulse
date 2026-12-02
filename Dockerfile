@@ -18,7 +18,7 @@
 # CI passes the real values on tag builds (.github/workflows/docker.yml).
 
 ARG NODE_VERSION=24
-ARG GO_VERSION=1.26
+ARG GO_VERSION=1.27
 
 # ---- Frontend: app/ -> app/dist --------------------------------------------
 # --platform=$BUILDPLATFORM on every builder stage: under multi-arch buildx
