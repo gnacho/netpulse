@@ -1820,3 +1820,85 @@ func TestParseArpDevs(t *testing.T) {
 		t.Fatalf("devs %v, want 2 (la incompleta se descarta)", devs)
 	}
 }
+
+// #2275: la direccion global del uplink viaja en el WanInfo. netifd lista en
+// `ipv6-address` la link-local, la ULA del router y la global del ISP a la
+// vez, asi que quedarse con la primera seria publicar la interfaz equivocada.
+func TestParseWanStatusIPv6(t *testing.T) {
+	raw := `{"up":true,"proto":"dhcp","l3_device":"wan","device":"eth0.2",` +
+		`"ipv4-address":[{"address":"84.122.5.9","mask":24}],` +
+		`"ipv6-address":[` +
+		`{"address":"fe80::1","mask":64,"preferred":true,"valid":true},` +
+		`{"address":"fd00::1","mask":64,"preferred":9000,"valid":9000},` +
+		`{"address":"2a0c:5a80:1234::9","mask":64,"preferred":7200,"valid":7200}],` +
+		`"route":[{"target":"0.0.0.0","mask":0,"nexthop":"84.122.5.1"}]}`
+	info := ParseWanStatus([]byte(raw))
+	if info.IPv6 != "2a0c:5a80:1234::9" {
+		t.Fatalf("ipv6=%q, esperaba la global del SP", info.IPv6)
+	}
+	// Un `preferred` booleano en el dump no puede tirar el resto del parseo.
+	if info.IP != "84.122.5.9" || info.Gateway != "84.122.5.1" {
+		t.Fatalf("el dump con preferred booleano perdio el lado v4: %+v", info)
+	}
+}
+
+func TestParseWanStatusIPv6SoloNoGlobales(t *testing.T) {
+	raw := `{"interface":"wan","up":true,"proto":"dhcp","l3_device":"eth0.2",` +
+		`"ipv4-address":[{"address":"192.168.9.7","mask":24}],` +
+		`"ipv6-address":[{"address":"fe80::1","mask":64},` +
+		`{"address":"fc00::1","mask":64,"preferred":3600}]}`
+	info := ParseWanStatus([]byte(raw))
+	if info.IPv6 != "" {
+		t.Fatalf("ipv6=%q, sin global el campo debe quedar vacio", info.IPv6)
+	}
+	if info.IP != "192.168.9.7" {
+		t.Fatalf("ip=%q, el lado v4 no cambia", info.IP)
+	}
+}
+
+// Una unidad solo v6 (o un ISP con CGNAT y sin v4) conserva la direccion.
+func TestParseWanStatusSoloIPv6(t *testing.T) {
+	raw := `{"interface":"wan","up":true,"proto":"dhcpv6","l3_device":"eth0.2",` +
+		`"ipv6-address":[{"address":"2a0c:5a80:1234::9","mask":64,"preferred":7200}]}`
+	info := ParseWanStatusPreferring([]byte(raw), "wan")
+	if info.IPv6 != "2a0c:5a80:1234::9" {
+		t.Fatalf("ipv6=%q", info.IPv6)
+	}
+	if info.IP != "" {
+		t.Fatalf("ip=%q, no hay v4 que publicar", info.IP)
+	}
+}
+
+// Deprecada (preferred a cero) solo como ultimo recurso: primero se prefiere
+// una viva, y si no queda ninguna se publica la deprecada en vez de nada.
+func TestParseWanStatusIPv6Deprecada(t *testing.T) {
+	both := `{"interface":"wan","up":true,"proto":"dhcp","l3_device":"eth0.2",` +
+		`"ipv6-address":[{"address":"2a0c:5a80:1111::1","mask":64,"preferred":0},` +
+		`{"address":"2a0c:5a80:2222::1","mask":64,"preferred":1800}]}`
+	if got := ParseWanStatus([]byte(both)).IPv6; got != "2a0c:5a80:2222::1" {
+		t.Fatalf("ipv6=%q, esperaba la viva y no la deprecada", got)
+	}
+	only := `{"interface":"wan","up":true,"proto":"dhcp","l3_device":"eth0.2",` +
+		`"ipv6-address":[{"address":"2a0c:5a80:1111::1","mask":64,"preferred":0}]}`
+	if got := ParseWanStatus([]byte(only)).IPv6; got != "2a0c:5a80:1111::1" {
+		t.Fatalf("ipv6=%q, la deprecada se publica cuando no hay otra", got)
+	}
+	falsy := `{"interface":"wan","up":true,"proto":"dhcp","l3_device":"eth0.2",` +
+		`"ipv6-address":[{"address":"2a0c:5a80:1111::1","mask":64,"preferred":false},` +
+		`{"address":"2a0c:5a80:3333::1","mask":64,"preferred":true}]}`
+	if got := ParseWanStatus([]byte(falsy)).IPv6; got != "2a0c:5a80:3333::1" {
+		t.Fatalf("ipv6=%q, `preferred:false` no puede ganar a una viva", got)
+	}
+}
+
+// El hijo que netifd crea para un modem lleva las direcciones que el padre no
+// tiene: si no se copian, el uplink reporta v4 sin v6.
+func TestWithChildFactsCopiaIPv6(t *testing.T) {
+	parent := ifaceStatus{Interface: "wwan", Dynamic: true, L3Device: "wwan0"}
+	child := ifaceStatus{Interface: "wwan_6", Dynamic: true, L3Device: "wwan0",
+		IPV6: []ubusIPv6{{Address: "2a0c:5a80:1234::9", Preferred: []byte("7200")}}}
+	got := withChildFacts(child, []ifaceStatus{parent})
+	if len(got.IPV6) != 1 || got.IPV6[0].Address != "2a0c:5a80:1234::9" {
+		t.Fatalf("ipv6 no copiada del padre: %+v", got.IPV6)
+	}
+}

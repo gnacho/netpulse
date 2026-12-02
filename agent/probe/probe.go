@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"regexp"
 	"sort"
@@ -750,17 +751,33 @@ type ifaceStatus struct {
 	// a modem uplink, the DHCPv6 side of a PPPoE one. It holds the address
 	// and the route its parent has none of, and cannot be configured or
 	// named in a policy, so it is only ever read through its parent.
-	Dynamic bool `json:"dynamic"`
-	IPV4    []struct {
-		Address    string `json:"address"`
-		PtpAddress string `json:"ptpaddress"`
-	} `json:"ipv4-address"`
+	Dynamic bool       `json:"dynamic"`
+	IPV4    []ubusIPv4 `json:"ipv4-address"`
+	// IPV6 es `ipv6-address` del dump: netifd lista ahí todas las
+	// direcciones del lado v6 (la global del ISP, la ULA del router y la
+	// link-local), así que elegir una no es quedarse con la primera.
+	IPV6  []ubusIPv6 `json:"ipv6-address"`
 	Route []struct {
 		Target  string `json:"target"`
 		Mask    int    `json:"mask"`
 		Nexthop string `json:"nexthop"`
 	} `json:"route"`
 	DNS []string `json:"dns-server"`
+}
+
+// ubusIPv4 es una entrada de `ipv4-address`.
+type ubusIPv4 struct {
+	Address    string `json:"address"`
+	PtpAddress string `json:"ptpaddress"`
+}
+
+// ubusIPv6 es una entrada de `ipv6-address`. Preferred llega crudo porque
+// netifd lo escribe de varias formas: segundos de vida, `true` cuando no
+// caduca, o ausente. Decodificarlo a int64 abortaría el parseo entero del
+// dump con un solo `true`, y con él el estado WAN completo.
+type ubusIPv6 struct {
+	Address   string          `json:"address"`
+	Preferred json.RawMessage `json:"preferred"`
 }
 
 func (s ifaceStatus) defaultNexthop() string {
@@ -829,6 +846,9 @@ func withChildFacts(parent ifaceStatus, ifaces []ifaceStatus) ifaceStatus {
 		if len(parent.IPV4) == 0 {
 			parent.IPV4 = c.IPV4
 		}
+		if len(parent.IPV6) == 0 {
+			parent.IPV6 = c.IPV6
+		}
 		if len(parent.Route) == 0 {
 			parent.Route = c.Route
 		}
@@ -847,11 +867,58 @@ func wanInfoFrom(s ifaceStatus) WanInfo {
 			info.Gateway = s.IPV4[0].PtpAddress
 		}
 	}
+	// #2275: la dirección global del lado v6, si el uplink tiene una. El
+	// campo es opcional en el payload y vacío en un router sin v6.
+	info.IPv6 = globalIPv6(s.IPV6)
 	// El gateway real es el nexthop de la ruta por defecto (0.0.0.0/0).
 	if nh := s.defaultNexthop(); nh != "" {
 		info.Gateway = nh
 	}
 	return info
+}
+
+// globalIPv6 elige la dirección que se publica como IPv6 del uplink: la
+// primera global, saltando link-local (fe80::/10), ULA (fc00::/7) y loopback.
+// Una dirección deprecada (`preferred` a cero) solo se usa cuando no queda
+// ninguna otra, de modo que un router en medio de un cambio de prefijo sigue
+// reportando algo en vez de nada.
+func globalIPv6(addrs []ubusIPv6) string {
+	fallback := ""
+	for _, a := range addrs {
+		raw := strings.TrimSpace(a.Address)
+		if i := strings.IndexByte(raw, '/'); i >= 0 {
+			raw = raw[:i]
+		}
+		addr, err := netip.ParseAddr(raw)
+		if err != nil || !addr.Is6() || addr.IsLinkLocalUnicast() || addr.IsPrivate() || addr.IsLoopback() || addr.IsUnspecified() {
+			continue
+		}
+		if deprecatedIPv6(a.Preferred) {
+			if fallback == "" {
+				fallback = addr.String()
+			}
+			continue
+		}
+		return addr.String()
+	}
+	return fallback
+}
+
+// deprecatedIPv6 dice si la vida preferida del dump marca la dirección como
+// deprecada: cero segundos o `false`. Ausente, `null` o `true` significan
+// "sin caducidad conocida", que no es lo mismo que deprecada.
+func deprecatedIPv6(raw json.RawMessage) bool {
+	switch strings.TrimSpace(string(raw)) {
+	case "", "null":
+		return false
+	case "false":
+		return true
+	}
+	var seconds int64
+	if err := json.Unmarshal(raw, &seconds); err == nil {
+		return seconds == 0
+	}
+	return false
 }
 
 // ParseWanStatus parsea el estado de la WAN (issue #276). Acepta las dos
