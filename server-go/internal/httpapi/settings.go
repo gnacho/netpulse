@@ -9,8 +9,10 @@ import (
 	"database/sql"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
+	"github.com/gnacho/netpulse/server-go/internal/adapters"
 	"github.com/gnacho/netpulse/server-go/internal/auth"
 	"github.com/gnacho/netpulse/server-go/internal/db"
 	"github.com/gnacho/netpulse/server-go/internal/mqttpub"
@@ -97,6 +99,13 @@ func kvGetFloat(db *sql.DB, key string) (float64, bool) {
 }
 
 // kvSetFloat escribe un número en el kv (UPSERT).
+func kvSetString(db *sql.DB, key, val string) error {
+	_, err := db.Exec(
+		`INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		key, val)
+	return err
+}
+
 func kvSetFloat(db *sql.DB, key string, val float64) error {
 	_, err := db.Exec(
 		`INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
@@ -147,6 +156,11 @@ func (s *server) registerSettingsRoutes(mux *http.ServeMux) {
 	// GET /api/settings/integrations - toggles server-side de integraciones
 	// (#968): ntfy/telegram/proxmox (ausente = activo) y mqtt (lee la clave
 	// existente mqtt.enabled via el manager, que ya fusiona env + kv).
+	// GET/PUT /api/settings/nameorder - preferencia global de fuentes de
+	// nombre de cliente (#2163). Lista vacia = precedencia automatica.
+	mux.Handle("GET /api/settings/nameorder", auth.RequireAdmin(http.HandlerFunc(s.handleSettingsNameOrderGet)))
+	mux.Handle("PUT /api/settings/nameorder", auth.RequireAdmin(http.HandlerFunc(s.handleSettingsNameOrderPut)))
+
 	mux.Handle("GET /api/settings/integrations", auth.RequireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.integrationsView())
 	})))
@@ -393,4 +407,53 @@ func (s *server) registerKnownMacsRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})))
+}
+
+// handleSettingsNameOrderGet devuelve la preferencia global de fuentes de
+// nombre (#2163). Lista vacía = precedencia automática del servidor.
+func (s *server) handleSettingsNameOrderGet(w http.ResponseWriter, _ *http.Request) {
+	// Siempre un array: null obligaria al cliente a distinguir dos vacios.
+	sources := adapters.PreferredNameSources(kvGet(s.db.DB, adapters.NameOrderKey))
+	if sources == nil {
+		sources = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sources": sources})
+}
+
+// handleSettingsNameOrderPut guarda la preferencia global. Solo admite las
+// fuentes reordenables: el nombre manual y el alias de una MAC conocida son
+// nombres escritos por el usuario y mandan siempre.
+func (s *server) handleSettingsNameOrderPut(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Sources []string `json:"sources"`
+	}
+	if st := readJSONBody(w, r, &body); st != 0 {
+		writeBodyError(w, st, "invalid_body", "")
+		return
+	}
+	allowed := map[string]bool{}
+	for _, src := range adapters.ReorderableNameSources {
+		allowed[src] = true
+	}
+	seen := map[string]bool{}
+	for _, src := range body.Sources {
+		if !allowed[src] || seen[src] {
+			writeError(w, http.StatusBadRequest, "invalid_name_source")
+			return
+		}
+		seen[src] = true
+	}
+	if err := kvSetString(s.db.DB, adapters.NameOrderKey, strings.Join(body.Sources, ",")); err != nil {
+		writeError(w, http.StatusInternalServerError, "kv_error")
+		return
+	}
+	// Un sondeo inmediato para que el orden se vea en la siguiente vista.
+	if s.pollNow != nil {
+		s.pollNow()
+	}
+	sources := adapters.PreferredNameSources(strings.Join(body.Sources, ","))
+	if sources == nil {
+		sources = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sources": sources})
 }

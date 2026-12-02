@@ -69,3 +69,36 @@ func TestCandidateValuePorFuente(t *testing.T) {
 		t.Fatal("una fuente fuera del contrato no puede ser válida")
 	}
 }
+
+// #2163: la preferencia global reordena solo las fuentes que no son nombres
+// escritos a mano, ignora lo desconocido y no repite.
+func TestPreferredNameSources(t *testing.T) {
+	got := PreferredNameSources("mdns, dhcp,manual,known_mac,mdns,nope,rdns")
+	want := []string{"mdns", "dhcp", "rdns"}
+	if len(got) != len(want) {
+		t.Fatalf("orden = %v, esperaba %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("orden = %v, esperaba %v", got, want)
+		}
+	}
+	if PreferredNameSources("  ") != nil {
+		t.Fatal("vacío debe devolver nil (precedencia automática)")
+	}
+}
+
+// La primera fuente del orden con algo que proponer gana, aunque la
+// precedencia por defecto eligiera otra.
+func TestPreferredName(t *testing.T) {
+	e := nameEvidence{DHCP: "diskstation", MDNS: "nas.local"}
+	if v, src := preferredName(e, []string{"mdns", "dhcp"}); v != "nas.local" || src != "mdns" {
+		t.Fatalf("mdns primero = %q (%s)", v, src)
+	}
+	if v, src := preferredName(e, []string{"rdns", "dhcp", "mdns"}); v != "diskstation" || src != "dhcp" {
+		t.Fatalf("con rdns vacío debe caer a dhcp: %q (%s)", v, src)
+	}
+	if v, _ := preferredName(e, []string{"glinet"}); v != "" {
+		t.Fatalf("sin evidencia debe quedar vacío, got %q", v)
+	}
+}

@@ -1876,6 +1876,23 @@ type overrideInfo struct {
 	NameSource string
 }
 
+// preferredNameOrder lee la preferencia global de fuentes de nombre (#2163)
+// de la tabla kv. Sin BD o sin clave devuelve nil, que es la precedencia de
+// siempre. El valor es una lista separada por comas en orden de prioridad.
+func (l *Live) preferredNameOrder() []string {
+	if l.db == nil {
+		return nil
+	}
+	var raw string
+	if err := l.db.QueryRow("SELECT value FROM kv WHERE key = ?", NameOrderKey).Scan(&raw); err != nil {
+		return nil
+	}
+	return PreferredNameSources(raw)
+}
+
+// NameOrderKey es la clave kv de la preferencia global de fuentes (#2163).
+const NameOrderKey = "devices.name_order"
+
 // loadDeviceOverrides lee los overrides manuales, con clave por la MAC tal
 // como está guardada: ya canónica (AA:BB:CC:DD:EE:FF), porque el handler la
 // normaliza al escribir y la migración pasó las filas antiguas. Las MAC de
@@ -4376,6 +4393,10 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			}
 		}
 	}
+	// #2163: preferencia global de fuentes de nombre. Vacía = precedencia de
+	// siempre; con orden manda sobre ella, salvo en los nombres fijados
+	// (manual y alias) y salvo la elección por cliente.
+	nameOrder := l.preferredNameOrder()
 	devices := []Device{}
 	for mac := range allMacs {
 		upper := strings.ToUpper(mac)
@@ -4599,6 +4620,13 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 					d.Name = v
 					d.NameSource = o.NameSource
 				}
+			}
+		} else if len(nameOrder) > 0 && !d.namePinned {
+			// #2163: la preferencia global reordena las fuentes que no son
+			// nombres escritos por el usuario.
+			if v, src := preferredName(evidence, nameOrder); v != "" {
+				d.Name = v
+				d.NameSource = src
 			}
 		}
 		devices = append(devices, d)

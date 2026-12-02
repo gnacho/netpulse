@@ -1,5 +1,7 @@
 package adapters
 
+import "strings"
+
 // device_names.go — candidatos de nombre de un cliente (#2163 fase 2).
 //
 // La seleccion de nombre es implicita: el server resuelve un nombre y guarda
@@ -88,3 +90,40 @@ func candidateValue(e nameEvidence, source string) string {
 	}
 	return ""
 }
+
+// PreferredNameSources ordena las fuentes no fijadas según la preferencia
+// global (#2163). Vacío o desconocido no cambia nada: el cliente sigue con la
+// precedencia de siempre.
+func PreferredNameSources(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	out := make([]string, 0, len(NameSources))
+	seen := map[string]bool{}
+	for _, tok := range strings.Split(raw, ",") {
+		s := strings.TrimSpace(tok)
+		// "manual" y "known_mac" no entran: son nombres escritos por el
+		// usuario y mandan siempre, no son candidatos a reordenar.
+		if s == "" || s == "manual" || s == "known_mac" || seen[s] || !ValidNameSource(s) {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	return out
+}
+
+// preferredName devuelve el primer valor que proponen las fuentes en el orden
+// pedido, con su fuente. Vacío cuando ninguna tiene nada.
+func preferredName(e nameEvidence, order []string) (string, string) {
+	for _, source := range order {
+		if v := candidateValue(e, source); v != "" {
+			return v, source
+		}
+	}
+	return "", ""
+}
+
+// ReorderableNameSources son las fuentes que la preferencia global puede
+// mover. Las fijadas (nombre manual y alias de MAC conocida) quedan fuera.
+var ReorderableNameSources = []string{"reservation", "dhcp", "glinet", "mdns", "rdns"}

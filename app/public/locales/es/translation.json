@@ -2525,6 +2525,17 @@
         "netgrip_managed": "embebido en NetGrip (actualiza NetGrip)",
         "router_unknown": "sin fila de router (saltado)"
       }
+    },
+    "nameOrder": {
+      "title": "Nombres de dispositivos",
+      "caption": "Qué fuente gana cuando un cliente tiene más de un nombre.",
+      "hint": "Un nombre manual y el alias de una MAC conocida mandan siempre. Un cliente con fuente propia la eligió en su ficha.",
+      "save": "Guardar orden",
+      "reset": "Automático",
+      "up": "Subir",
+      "down": "Bajar",
+      "loadError": "No se pudo cargar el orden.",
+      "saveError": "No se pudo guardar el orden."
     }
   },
   "statcard": {

@@ -389,3 +389,51 @@ func TestDeviceOverrideNameSource(t *testing.T) {
 		t.Fatalf("auto debe limpiar solo la fuente: %+v", got)
 	}
 }
+
+
+// #2163: la preferencia global de fuentes se guarda en orden, se valida y se
+// devuelve tal cual. Lista vacía = automática.
+func TestSettingsNameOrderRoundtrip(t *testing.T) {
+	s := newOverrideTestServer(t)
+
+	put := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("PUT", "/api/settings/nameorder", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		s.handleSettingsNameOrderPut(rec, req)
+		return rec
+	}
+	get := func() map[string]any {
+		req := httptest.NewRequest("GET", "/api/settings/nameorder", nil)
+		rec := httptest.NewRecorder()
+		s.handleSettingsNameOrderGet(rec, req)
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("get decode: %v", err)
+		}
+		return out
+	}
+
+	if rec := put(`{"sources":["mdns","dhcp"]}`); rec.Code != http.StatusOK {
+		t.Fatalf("put: %d %s", rec.Code, rec.Body.String())
+	}
+	got := get()["sources"].([]any)
+	if len(got) != 2 || got[0] != "mdns" || got[1] != "dhcp" {
+		t.Fatalf("orden guardado = %v", got)
+	}
+
+	// Las fuentes fijadas no se pueden reordenar y lo repetido es un error.
+	for _, bad := range []string{`{"sources":["manual"]}`, `{"sources":["dhcp","dhcp"]}`, `{"sources":["telepatia"]}`} {
+		if rec := put(bad); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: %d, want 400", bad, rec.Code)
+		}
+	}
+
+	// Vaciar vuelve a la precedencia automática.
+	if rec := put(`{"sources":[]}`); rec.Code != http.StatusOK {
+		t.Fatalf("put vacío: %d", rec.Code)
+	}
+	if got := get()["sources"].([]any); len(got) != 0 {
+		t.Fatalf("tras vaciar, sources = %v", got)
+	}
+}

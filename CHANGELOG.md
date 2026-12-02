@@ -9,6 +9,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Added
 
+- The order in which name sources win can be set once for the whole fleet, in Settings: the five sources a name can come from (DHCP reservation, DHCP, GL.iNet, mDNS and reverse DNS) are reordered with two buttons and the server resolves clients with the first one that has something to propose. A manual name and a known-MAC alias always win, a client with its own source chosen in its sheet is not affected, and the automatic default is the precedence the server already had (#2163).
 - A client can use the name of a chosen source instead of the precedence the server picks, from the edit sheet: the options are only the sources that client actually has (DHCP reservation, DHCP, mDNS, reverse DNS and the rest), so picking one is always meaningful. The choice is stored per MAC next to the icon, the name and the type, `automatic` clears it, and a manually written name still wins over any source. The detail keeps showing the source in use and the full candidate list (#2163).
 
 ## [2.56.1] - 2026-12-02

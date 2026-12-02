@@ -6,6 +6,7 @@ import { BadgeCheck, CalendarClock, Check, ChevronDown, ChevronRight, ChevronUp,
 import type { LucideIcon } from 'lucide-react'
 import Integrations from './Integrations'
 import SnmpCommunityField from '@/components/routers/SnmpCommunityField'
+import { DeviceNameOrderCard } from '@/components/DeviceNameOrderCard'
 import { HealthRing } from '@/components/HealthRing'
 import { KnownMacsManager } from '@/components/KnownMacsManager'
 import { SegmentedControl } from '@/components/SegmentedControl'
@@ -6274,6 +6275,14 @@ export default function Settings() {
             </div>
           </Card>
         </div>
+
+        {/* #2163: orden global de fuentes de nombre. Solo admin y live: es
+            una preferencia del servidor, no del navegador. */}
+        {!isDemo && auth?.role === 'admin' && (
+          <div className="order-35">
+            <DeviceNameOrderCard />
+          </div>
+        )}
 
         {/* ② Apariencia: tema (40%) | paleta + acento + densidad (60%) */}
         <div className="order-20">
