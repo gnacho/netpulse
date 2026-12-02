@@ -5521,7 +5521,8 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 			enriched = append(enriched, port)
 			continue
 		}
-		enriched = append(enriched, enrichEthPort(port, portNetdev(port), deps))
+		e := withLldpPeers(enrichEthPort(port, portNetdev(port), deps), deps.lldp)
+		enriched = append(enriched, e)
 	}
 	// Per-port health score (issue #299): compute from recent series + flapping.
 	l.enrichPortHealth(id, enriched)

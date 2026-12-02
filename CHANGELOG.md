@@ -27,6 +27,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Fixed
 
+- A port that receives LLDP announcements from more than one neighbour now lists all of them instead of naming only the first, which is what an uplink towards a switch that speaks on several of its ports looks like. The tile names the main peer and marks the extra ones with a `+N`, and the hover lists the whole set with each management address and remote port. A port with zero or one neighbour answers exactly as before (#2182).
 - Neighbours that the client discovery rules leave out are no longer listed as offline devices when an older version stored them. They stay hidden while they are in the unit's ARP table and are never deleted, because an explicit Off must not erase a network's history (#2242).
 - A MAC that arrives from SNMP in more than six bytes is rejected instead of truncated into a plausible but wrong MAC, and the FDB index octets are parsed strictly (#2243).
 - The usteer kick and the device link and impostor routes accept any MAC form, like the rest of the API, and answer 400 with `invalid_mac` when the value is not one (#2244).

@@ -942,6 +942,7 @@
       "wanPublicIp": "公网 IP",
       "wanIpv6": "IPv6",
       "wanGateway": "网关",
+      "lldpPeers": "LLDP 邻居",
       "wanDns": "DNS",
       "deviceDetail": "详情",
       "traffic": "流量",

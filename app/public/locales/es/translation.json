@@ -1226,6 +1226,7 @@
       "wanPublicIp": "IP pública",
       "wanIpv6": "IPv6",
       "wanGateway": "Puerta de enlace",
+      "lldpPeers": "Vecinos LLDP",
       "wanDns": "Servidor DNS",
       "deviceDetail": "Detalle",
       "traffic": "Tráfico",

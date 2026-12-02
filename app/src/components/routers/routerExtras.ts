@@ -10,7 +10,7 @@ import i18n, { dayAbbr } from '@/i18n'
 import type { Router } from '@/data/mock'
 import { adguard, routers } from '@/data/mock'
 import { fmtTemp, type TempUnit } from '@/lib/temperature'
-import type { DiscoveryIface } from '@/data/types'
+import type { DiscoveryIface, LldpInfo } from '@/data/types'
 
 // ---------------------------------------------------------------------------
 // Extras por router
@@ -98,6 +98,10 @@ export interface EthPort {
   peerKind?: string
   detail?: string // "192.168.8.10 · full duplex"
   health?: PortHealth // health score del puerto (#299)
+  /** #2182: todos los vecinos LLDP de la boca cuando son más de uno (un
+   * uplink hacia un switch anuncia por cada una de sus bocas). Ausente en
+   * el caso normal. `connectedTo` sigue siendo el par principal. */
+  lldpPeers?: LldpInfo[]
 }
 
 /**
