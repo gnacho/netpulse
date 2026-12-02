@@ -7,6 +7,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+## [2.56.0] - 2026-12-02
+
 ### Added
 
 - A manual topology override of kind `switch` can now say where the switch hangs: pick `switch` and either the unit and port (`routerId:port`) or the device it sits behind. Before, the switch was placed only where its MAC had been learned, so a switch with no FDB entry yet, or one behind another switch, could not be put anywhere. `routerId:port` sets its place and the managed node appears on that port with the rest of the port nested under it; a device or a unit hangs the switch without inventing a node. The parent stays optional and `attach` and `facet` still require it (#2179).
