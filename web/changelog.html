@@ -72,6 +72,19 @@
       <p class="caption text-muted" data-i18n="changelogPage.note" style="margin-bottom:1.5rem;">Las notas de release están escritas en inglés. La página está traducida.</p>
       <div class="changelog">
         <details class="changelog-entry" open>
+  <summary><span class="changelog-tag">v2.56.1</span><span class="changelog-arrow" aria-hidden="true">▾</span></summary>
+  <div class="changelog-body">
+<h3>NetPulse 2.56.1</h3>
+<p>One fix, for the container image.</p>
+<h4>The image builds again</h4>
+<p>The 2.56.0 tag published every binary but no container image. The Dockerfile pins a Go version for the build stages and the image workflow never passed one, so the image kept compiling with Go 1.26 after <code>server-go/go.mod</code> moved to 1.27, and every tag failed at the first <code>go build</code> with <code>go.mod requires go &gt;= 1.27</code>.</p>
+<p>The workflow reads the toolchain from the module now and passes it as a build argument, so the copy in the Dockerfile can no longer drift. The default there goes to 1.27 for a manual build.</p>
+<p>Nothing else changes: same code, same binaries, same behaviour. If you install NetPulse from the release assets, 2.56.0 and 2.56.1 are the same program. If you run the container, this is the tag that has one.</p>
+<h4>Thanks</h4>
+<ul><li><strong>@brainnoms</strong>, whose pull request #2265 flagged the stale default as out of scope, which is exactly what it was, and which pointed here.</li></ul>
+  </div>
+</details>
+<details class="changelog-entry">
   <summary><span class="changelog-tag">v2.56.0</span><span class="changelog-arrow" aria-hidden="true">▾</span></summary>
   <div class="changelog-body">
 <h3>NetPulse 2.56.0</h3>

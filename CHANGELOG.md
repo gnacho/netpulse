@@ -7,6 +7,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+## [2.56.1] - 2026-12-02
+
+### Fixed
+
+- The container image is built with the Go version `server-go/go.mod` requires. The Dockerfile pinned 1.26 and the image workflow never passed a version, so after the module moved to 1.27 every tag failed at the first `go build` and 2.56.0 shipped without an image. The workflow reads the toolchain from the module now (#2282).
+
 ## [2.56.0] - 2026-12-02
 
 ### Added
