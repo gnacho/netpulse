@@ -2109,6 +2109,7 @@
       "kindFacet": "Facet",
       "parent": "Attach to",
       "parentPlaceholder": "Select target…",
+      "parentSwitchHint": "Optional: the unit and port, or the device, it hangs from. Without it, the switch goes where its MAC is learned.",
       "parentRouters": "Units",
       "parentPorts": "Ports",
       "parentDevices": "Clients",

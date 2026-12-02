@@ -87,3 +87,41 @@ func TestTopologyOverrideCreateNormalizesAndValidatesMAC(t *testing.T) {
 		t.Errorf("MAC vacía: esperaba 400, got %d", rec.Code)
 	}
 }
+
+// #2179: un switch puede decir de dónde cuelga. El parent es opcional ahí
+// (antes se descartaba) y sigue siendo obligatorio en attach y facet.
+func TestTopologyOverrideSwitchKeepsParent(t *testing.T) {
+	s := newOverrideTestServer(t)
+
+	post := func(body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/topology/overrides", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		s.handleTopologyOverrideCreate(rec, req)
+		return rec
+	}
+
+	rec := post(`{"mac":"aa:bb:cc:dd:ee:10","kind":"switch","parent":"rtr1:lan4"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("switch con parent: esperaba 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Override adapters.TopologyOverride `json:"override"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decodificar: %v", err)
+	}
+	if resp.Override.Parent != "rtr1:lan4" {
+		t.Fatalf("el parent del switch se perdió: %q", resp.Override.Parent)
+	}
+
+	// Opcional: un switch sin parent se acepta.
+	if rec := post(`{"mac":"aa:bb:cc:dd:ee:11","kind":"switch"}`); rec.Code != http.StatusCreated {
+		t.Fatalf("switch sin parent: esperaba 201, got %d", rec.Code)
+	}
+	// En attach el parent sigue siendo obligatorio.
+	if rec := post(`{"mac":"aa:bb:cc:dd:ee:12","kind":"attach"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("attach sin parent: esperaba 400, got %d", rec.Code)
+	}
+}

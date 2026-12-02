@@ -48,17 +48,19 @@ func (s *server) handleTopologyOverrideCreate(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, "invalid_kind")
 		return
 	}
-	// parent (solo kind=attach) acepta: MAC de device (formato original),
-	// id de router, o "routerId:puerto" (issue #690). La store lo normaliza
-	// (adapters.NormalizeParentRef) al guardarlo.
-	// kind=facet (NETPULSE-ONE-LEGION): parent es SIEMPRE la MAC del device
-	// anfitrión; el target (mac) es el id del agente (slug, ruta #1485).
-	if body.Kind == "attach" || body.Kind == "facet" {
+	// parent: obligatorio en attach y facet. En switch es opcional y dice de
+	// dónde cuelga el switch (#2179): "routerId:puerto" fija el puerto donde
+	// se aprende, y una MAC o un id de router lo cuelgan sin depender de la
+	// evidencia del FDB. En hypervisor se ignora: su sitio sale de su puerto.
+	switch body.Kind {
+	case "attach", "facet":
 		if strings.TrimSpace(body.Parent) == "" {
 			writeError(w, http.StatusBadRequest, "attach_requires_parent")
 			return
 		}
-	} else {
+	case "switch":
+		// parent opcional, tal cual venga
+	default:
 		body.Parent = ""
 	}
 	o, err := topooverride.Add(s.db.DB, topooverride.AddInput{

@@ -195,7 +195,9 @@ func applyTopologyOverrides(routers []Router, devices []Device, dists []Distribu
 	}
 
 	// 2) switch: el puerto del target → distnode managed; el resto del puerto
-	//    se anida bajo él.
+	//    se anida bajo él. #2179: si el override trae parent, manda sobre la
+	//    evidencia: "router:puerto" fija el sitio (y por tanto el distnode),
+	//    una MAC o un id de router lo cuelgan cuando no hay puerto aprendido.
 	for _, ov := range overrides {
 		if !ov.Enabled || ov.Kind != "switch" {
 			continue
@@ -206,7 +208,37 @@ func applyTopologyOverrides(routers []Router, devices []Device, dists []Distribu
 		}
 		sw := &devices[idx]
 		sw.Infra = "managed-switch"
+		attached := ""
+		if p := strings.TrimSpace(ov.Parent); p != "" {
+			pkind, pRouter, pPort, pMAC := parseParentRef(p)
+			switch pkind {
+			case parentRefPort:
+				if routerByID[pRouter] {
+					// Intención explícita del admin: el switch se dibuja en
+					// ese puerto de esa unidad aunque el FDB aún no lo haya
+					// aprendido ahí.
+					sw.RouterID = pRouter
+					sw.Port = pPort
+				}
+			case parentRefRouter:
+				if routerByID[pRouter] {
+					attached = pRouter
+					if sw.RouterID == "" {
+						sw.RouterID = pRouter
+					}
+				}
+			case parentRefMAC:
+				if pIdx, ok := byMAC[pMAC]; ok {
+					attached = devices[pIdx].ID
+				}
+			}
+		}
 		if sw.Port == "" {
+			// Sin puerto no hay distnode que dibujar; el parent, si lo hay, al
+			// menos deja el switch colgando de donde el admin dijo.
+			if attached != "" {
+				sw.AttachTo = attached
+			}
 			continue
 		}
 		id := fmt.Sprintf("dist-%s-%s", sw.RouterID, sw.Port)
