@@ -416,3 +416,69 @@ func TestParseParentRefMACOnlyWithColons(t *testing.T) {
 		t.Fatalf("esperaba VM anidada bajo host con parent en minúsculas, got %+v", out[1])
 	}
 }
+
+// #2179: un switch manual sin puerto aprendido se coloca diciendo de dónde
+// cuelga. "router:puerto" fija el sitio y el distnode managed sale en ese
+// puerto, con el resto de la boca anidada debajo.
+func TestApplySwitchOverrideConParentPuerto(t *testing.T) {
+	devices := []Device{
+		devOverride("switch-manual", "aa:bb:cc:00:00:01", "rtr1", ""),
+		devOverride("d1", "00:00:00:00:00:01", "rtr1", "lan4"),
+		devOverride("d2", "00:00:00:00:00:02", "rtr1", "lan4"),
+	}
+	routers := []Router{{ID: "rtr1"}}
+	overrides := []TopologyOverride{
+		{Kind: "switch", MAC: "aa:bb:cc:00:00:01", Name: "switch-garaje", Parent: "rtr1:lan4", Enabled: true},
+	}
+	out, dists := applyTopologyOverrides(routers, devices, nil, overrides)
+	byID := map[string]Device{}
+	for _, d := range out {
+		byID[d.ID] = d
+	}
+	if byID["switch-manual"].Infra != "managed-switch" || byID["switch-manual"].Port != "lan4" {
+		t.Fatalf("el parent no colocó el switch: %+v", byID["switch-manual"])
+	}
+	if len(dists) != 1 || dists[0].Kind != "managed" || dists[0].Port != "lan4" || dists[0].RouterID != "rtr1" {
+		t.Fatalf("distnode managed inesperado: %+v", dists)
+	}
+	if byID["d1"].AttachTo != dists[0].ID || byID["d2"].AttachTo != dists[0].ID {
+		t.Fatalf("los vecinos del puerto no cuelgan del switch: %+v %+v", byID["d1"], byID["d2"])
+	}
+}
+
+// #2179: sin puerto que aprender, una MAC padre deja el switch colgando de ese
+// equipo (nada de distnode inventado).
+func TestApplySwitchOverrideConParentMAC(t *testing.T) {
+	devices := []Device{
+		devOverride("host", "c8:ff:bf:08:6f:ba", "rtr1", "lan4"),
+		devOverride("switch-manual", "aa:bb:cc:00:00:01", "rtr1", ""),
+	}
+	overrides := []TopologyOverride{
+		{Kind: "switch", MAC: "aa:bb:cc:00:00:01", Parent: "C8:FF:BF:08:6F:BA", Enabled: true},
+	}
+	out, dists := applyTopologyOverrides(nil, devices, nil, overrides)
+	byID := map[string]Device{}
+	for _, d := range out {
+		byID[d.ID] = d
+	}
+	if byID["switch-manual"].AttachTo != "host" || byID["switch-manual"].Infra != "managed-switch" {
+		t.Fatalf("el switch no quedó colgado del host: %+v", byID["switch-manual"])
+	}
+	if len(dists) != 0 {
+		t.Fatalf("no debía inventarse distnode sin puerto: %+v", dists)
+	}
+}
+
+// #2179: el parent de un switch es opcional; sin él se comporta como antes.
+func TestApplySwitchOverrideSinParentNoCambia(t *testing.T) {
+	devices := []Device{
+		devOverride("switch-manual", "aa:bb:cc:00:00:01", "rtr1", "lan2"),
+	}
+	overrides := []TopologyOverride{
+		{Kind: "switch", MAC: "aa:bb:cc:00:00:01", Enabled: true},
+	}
+	out, dists := applyTopologyOverrides(nil, devices, nil, overrides)
+	if out[0].Port != "lan2" || len(dists) != 1 || dists[0].Port != "lan2" {
+		t.Fatalf("sin parent debe seguir el puerto del FDB: %+v %+v", out[0], dists)
+	}
+}

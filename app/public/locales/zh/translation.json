@@ -1765,6 +1765,7 @@
       "kindFacet": "切面",
       "parent": "附加到",
       "parentPlaceholder": "选择目标…",
+      "parentSwitchHint": "可选：所连接的设备与端口，或所连接的设备。留空时，交换机放在学到它 MAC 的位置。",
       "parentRouters": "设备",
       "parentPorts": "端口",
       "parentDevices": "客户端",

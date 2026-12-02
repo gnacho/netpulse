@@ -2133,6 +2133,7 @@
       "kindFacet": "Грань",
       "parent": "Привязать к",
       "parentPlaceholder": "Выберите цель…",
+      "parentSwitchHint": "Необязательно: устройство и порт, или сам хост, к которому он подключён. Без этого switch встаёт там, где видна его MAC.",
       "parentRouters": "Устройства",
       "parentPorts": "Порты",
       "parentDevices": "Клиенты",

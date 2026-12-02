@@ -2109,6 +2109,7 @@
       "kindFacet": "Faceta",
       "parent": "Dónde cuelga",
       "parentPlaceholder": "Selecciona destino…",
+      "parentSwitchHint": "Opcional: la unidad y el puerto, o el equipo, del que cuelga. Sin esto, el switch va donde se aprende su MAC.",
       "parentRouters": "Unidades",
       "parentPorts": "Puertos",
       "parentDevices": "Clientes",
