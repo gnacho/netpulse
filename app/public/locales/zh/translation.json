@@ -3298,6 +3298,9 @@
       "fieldArch": "架构",
       "modeLocalHint": "这个 pusher 运行在 NetPulse 主机上。",
       "modeSshHint": "SSH 模式下，pusher 会被安装到路由器内部。",
+      "modeNodeHint": "这个 pusher 运行在被监控的主机上：由你在那里安装并重启。服务器只负责登记、签发令牌并显示需要设置的环境变量。",
+      "fieldNodeLabel": "节点标签",
+      "fieldNodeLabelHint": "显示在列表中。可选，默认使用 slug。",
       "submit": "创建",
       "creating": "正在创建…",
       "fieldPasswordSshHint": "安装以及后续操作会用该密码通过 SSH 登录路由器。仍优先使用已授权的密钥：当路由器只接受密码时（例如原厂 Asuswrt）才填写此项。"
@@ -3307,7 +3310,10 @@
       "tokenDesc": "请立即复制令牌。它只显示这一次，之后不会再出现。",
       "copyToken": "复制令牌",
       "copied": "已复制",
-      "copyHint": "请把令牌保存到安全的地方。"
+      "copyHint": "请把令牌保存到安全的地方。",
+      "nodeEnvTitle": "节点环境变量",
+      "nodeEnvDesc": "在被监控主机上的 pusher 单元中设置这些变量。令牌只显示一次。",
+      "copyEnv": "复制环境变量"
     },
     "meta": {
       "version": "版本",
@@ -3340,6 +3346,7 @@
       "save": "保存并重启",
       "saving": "正在保存",
       "restartHint": "保存会重写 pusher 的运行环境并重启它，因此新值立即生效。",
+      "restartHintNode": "服务器只保存标签和间隔。请在节点上重启 pusher，让新的间隔生效。",
       "fieldPasswordSshHint": "同时更新服务器连接路由器所用的 SSH 密码。留空则两者都保留。"
     },
     "unmanagedTitle": "由 NetPulse 外部管理",

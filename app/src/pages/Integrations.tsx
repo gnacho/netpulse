@@ -124,6 +124,9 @@ export default function Integrations({
   // Token modal + confirmación de borrado + acciones en vuelo por fila.
   const [token, setToken] = useState<string | null>(null)
   const [tokenCopied, setTokenCopied] = useState(false)
+  // Env de un alta modo node (#2272): el operador lo copia en el nodo.
+  const [nodeEnv, setNodeEnv] = useState<Record<string, string> | null>(null)
+  const [envCopied, setEnvCopied] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<Integration | null>(null)
   // Edición en linea: se rellena con los valores actuales salvo la contraseña,
   // que en blanco significa "conservar la que ya tiene".
@@ -172,6 +175,10 @@ export default function Integrations({
   }, [load, isDemo])
 
   const selectedVendor = vendors.find((v) => v.id === vendorId)
+  // #2272: un vendor "node" lo instala y lo supervisa el operador en el host
+  // monitorizado. El formulario no pide credenciales y la fila no se arranca
+  // ni se para desde aquí.
+  const nodeVendor = selectedVendor?.mode === 'node'
 
   const onHostChange = (value: string) => {
     setHost(value)
@@ -191,7 +198,15 @@ export default function Integrations({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (submitting) return
-    if (!vendorId || !host.trim() || !SLUG_RE.test(slug.trim()) || intervalInvalid || password === '') return
+    const hostRequired = !nodeVendor
+    if (
+      !vendorId ||
+      (hostRequired && !host.trim()) ||
+      !SLUG_RE.test(slug.trim()) ||
+      intervalInvalid ||
+      (hostRequired && password === '')
+    )
+      return
     setSubmitting(true)
     setError('')
     try {
@@ -199,8 +214,8 @@ export default function Integrations({
         slug: slug.trim(),
         vendor: vendorId,
         host: host.trim(),
-        username: username.trim(),
-        password,
+        username: nodeVendor ? '' : username.trim(),
+        password: nodeVendor ? '' : password,
         intervalS: interval,
       }
       if (selectedVendor && selectedVendor.arches.length > 1 && arch) {
@@ -210,6 +225,7 @@ export default function Integrations({
       }
       const res = await createIntegration(input)
       setToken(res.token)
+      setNodeEnv(res.env ?? null)
       setShowForm(false)
       setSlug('')
       setHost('')
@@ -257,8 +273,14 @@ export default function Integrations({
     setError('')
   }
 
+  const editNode = editing?.mode === 'node'
+
   const editInvalid =
-    !editHost.trim() || !editUsername.trim() || !Number.isFinite(editInterval) || editInterval < 10 || editInterval > 86_400
+    !editHost.trim() ||
+    (!editNode && !editUsername.trim()) ||
+    !Number.isFinite(editInterval) ||
+    editInterval < 10 ||
+    editInterval > 86_400
 
   const submitEdit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -266,12 +288,14 @@ export default function Integrations({
     setSavingEdit(true)
     setError('')
     try {
-      const body: { host: string; username: string; intervalS: number; password?: string } = {
+      const body: { host: string; intervalS: number; username?: string; password?: string } = {
         host: editHost.trim(),
-        username: editUsername.trim(),
         intervalS: editInterval,
       }
-      if (editPassword) body.password = editPassword
+      if (!editNode) {
+        body.username = editUsername.trim()
+        if (editPassword) body.password = editPassword
+      }
       await editIntegration(editing.slug, body)
       setEditing(null)
       await load(true)
@@ -303,6 +327,19 @@ export default function Integrations({
     const ok = await copyToClipboard(token)
     setTokenCopied(ok)
     window.setTimeout(() => setTokenCopied(false), 1500)
+  }
+
+  const envText = nodeEnv
+    ? Object.entries(nodeEnv)
+        .map(([k, v]) => `${k}=${v}`)
+        .join('\n')
+    : ''
+
+  const copyEnv = async () => {
+    if (!envText) return
+    const ok = await copyToClipboard(envText)
+    setEnvCopied(ok)
+    window.setTimeout(() => setEnvCopied(false), 1500)
   }
 
   /** "hace X min" (unidades i18n) o fecha corta para eventos muy antiguos. */
@@ -439,41 +476,50 @@ export default function Integrations({
               )}
             </label>
             <label className="block">
-              <span className="text-label uppercase text-text-muted">{t('integrations.form.fieldHost')}</span>
+              <span className="text-label uppercase text-text-muted">
+                {nodeVendor ? t('integrations.form.fieldNodeLabel') : t('integrations.form.fieldHost')}
+              </span>
               <input
                 type="text"
                 value={host}
                 onChange={(e) => onHostChange(e.target.value)}
                 placeholder={t('integrations.form.fieldHostPlaceholder')}
-                aria-label={t('integrations.form.fieldHost')}
+                aria-label={nodeVendor ? t('integrations.form.fieldNodeLabel') : t('integrations.form.fieldHost')}
                 className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
               />
-            </label>
-            <label className="block">
-              <span className="text-label uppercase text-text-muted">{t('integrations.form.fieldUsername')}</span>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                aria-label={t('integrations.form.fieldUsername')}
-                autoComplete="off"
-                className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
-              />
-            </label>
-            <label className="block">
-              <span className="text-label uppercase text-text-muted">{t('integrations.form.fieldPassword')}</span>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                aria-label={t('integrations.form.fieldPassword')}
-                autoComplete="new-password"
-                className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
-              />
-              {selectedVendor && selectedVendor.mode === 'ssh' && (
-                <span className="mt-1 block text-xs text-text-muted">{t('integrations.form.fieldPasswordSshHint')}</span>
+              {nodeVendor && (
+                <span className="mt-1 block text-xs text-text-muted">{t('integrations.form.fieldNodeLabelHint')}</span>
               )}
             </label>
+            {!nodeVendor && (
+              <>
+                <label className="block">
+                  <span className="text-label uppercase text-text-muted">{t('integrations.form.fieldUsername')}</span>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    aria-label={t('integrations.form.fieldUsername')}
+                    autoComplete="off"
+                    className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-label uppercase text-text-muted">{t('integrations.form.fieldPassword')}</span>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    aria-label={t('integrations.form.fieldPassword')}
+                    autoComplete="new-password"
+                    className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
+                  />
+                  {selectedVendor && selectedVendor.mode === 'ssh' && (
+                    <span className="mt-1 block text-xs text-text-muted">{t('integrations.form.fieldPasswordSshHint')}</span>
+                  )}
+                </label>
+              </>
+            )}
             <label className="block">
               <span className="text-label uppercase text-text-muted">{t('integrations.form.fieldInterval')}</span>
               <input
@@ -514,14 +560,18 @@ export default function Integrations({
             <p className="mt-3 text-caption text-text-muted">
               {selectedVendor.mode === 'ssh'
                 ? t('integrations.form.modeSshHint')
-                : t('integrations.form.modeLocalHint')}
+                : selectedVendor.mode === 'node'
+                  ? t('integrations.form.modeNodeHint')
+                  : t('integrations.form.modeLocalHint')}
             </p>
           )}
 
           <div className="mt-3 flex items-center gap-2">
             <button
               type="submit"
-              disabled={submitting || !vendorId || !host.trim() || slugInvalid || intervalInvalid}
+              disabled={
+                submitting || !vendorId || (!nodeVendor && !host.trim()) || slugInvalid || intervalInvalid
+              }
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-40"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />}
@@ -580,34 +630,38 @@ export default function Integrations({
                     )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void runAction(it.slug, 'start', () => startIntegration(it.slug))}
-                      disabled={running || installing || isBusy}
-                      aria-label={t('integrations.actions.start')}
-                      title={t('integrations.actions.start')}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-border text-text-muted transition-colors duration-150 hover:border-accent/40 hover:text-accent disabled:opacity-50"
-                    >
-                      {busy[it.slug] === 'start' ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
-                      ) : (
-                        <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void runAction(it.slug, 'stop', () => stopIntegration(it.slug))}
-                      disabled={!running || installing || isBusy}
-                      aria-label={t('integrations.actions.stop')}
-                      title={t('integrations.actions.stop')}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-border text-text-muted transition-colors duration-150 hover:border-accent/40 hover:text-accent disabled:opacity-50"
-                    >
-                      {busy[it.slug] === 'stop' ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
-                      ) : (
-                        <Square className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      )}
-                    </button>
+                    {it.mode !== 'node' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void runAction(it.slug, 'start', () => startIntegration(it.slug))}
+                          disabled={running || installing || isBusy}
+                          aria-label={t('integrations.actions.start')}
+                          title={t('integrations.actions.start')}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-border text-text-muted transition-colors duration-150 hover:border-accent/40 hover:text-accent disabled:opacity-50"
+                        >
+                          {busy[it.slug] === 'start' ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                          ) : (
+                            <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void runAction(it.slug, 'stop', () => stopIntegration(it.slug))}
+                          disabled={!running || installing || isBusy}
+                          aria-label={t('integrations.actions.stop')}
+                          title={t('integrations.actions.stop')}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-border text-text-muted transition-colors duration-150 hover:border-accent/40 hover:text-accent disabled:opacity-50"
+                        >
+                          {busy[it.slug] === 'stop' ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                          ) : (
+                            <Square className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          )}
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => void runAction(it.slug, 'update', () => updateIntegration(it.slug))}
@@ -696,42 +750,48 @@ export default function Integrations({
                     <div className="text-label uppercase text-text-muted">{t('integrations.edit.title')}</div>
                     <div className="mt-2 grid gap-3 sm:grid-cols-2">
                       <label className="block">
-                        <span className="text-label uppercase text-text-muted">{t('integrations.form.fieldHost')}</span>
+                        <span className="text-label uppercase text-text-muted">
+                          {editNode ? t('integrations.form.fieldNodeLabel') : t('integrations.form.fieldHost')}
+                        </span>
                         <input
                           type="text"
                           value={editHost}
                           onChange={(e) => setEditHost(e.target.value)}
-                          aria-label={t('integrations.form.fieldHost')}
+                          aria-label={editNode ? t('integrations.form.fieldNodeLabel') : t('integrations.form.fieldHost')}
                           spellCheck={false}
                           className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
                         />
                       </label>
-                      <label className="block">
-                        <span className="text-label uppercase text-text-muted">{t('integrations.form.fieldUsername')}</span>
-                        <input
-                          type="text"
-                          value={editUsername}
-                          onChange={(e) => setEditUsername(e.target.value)}
-                          aria-label={t('integrations.form.fieldUsername')}
-                          autoComplete="off"
-                          className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="text-label uppercase text-text-muted">{t('integrations.edit.fieldPassword')}</span>
-                        <input
-                          type="password"
-                          value={editPassword}
-                          onChange={(e) => setEditPassword(e.target.value)}
-                          aria-label={t('integrations.edit.fieldPassword')}
-                          autoComplete="new-password"
-                          placeholder={t('integrations.edit.fieldPasswordKeep')}
-                          className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-                        />
-                        {editing && editing.mode === 'ssh' && (
-                          <span className="mt-1 block text-xs text-text-muted">{t('integrations.edit.fieldPasswordSshHint')}</span>
-                        )}
-                      </label>
+                      {!editNode && (
+                        <>
+                          <label className="block">
+                            <span className="text-label uppercase text-text-muted">{t('integrations.form.fieldUsername')}</span>
+                            <input
+                              type="text"
+                              value={editUsername}
+                              onChange={(e) => setEditUsername(e.target.value)}
+                              aria-label={t('integrations.form.fieldUsername')}
+                              autoComplete="off"
+                              className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
+                            />
+                          </label>
+                          <label className="block">
+                            <span className="text-label uppercase text-text-muted">{t('integrations.edit.fieldPassword')}</span>
+                            <input
+                              type="password"
+                              value={editPassword}
+                              onChange={(e) => setEditPassword(e.target.value)}
+                              aria-label={t('integrations.edit.fieldPassword')}
+                              autoComplete="new-password"
+                              placeholder={t('integrations.edit.fieldPasswordKeep')}
+                              className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+                            />
+                            {editing && editing.mode === 'ssh' && (
+                              <span className="mt-1 block text-xs text-text-muted">{t('integrations.edit.fieldPasswordSshHint')}</span>
+                            )}
+                          </label>
+                        </>
+                      )}
                       <label className="block">
                         <span className="text-label uppercase text-text-muted">{t('integrations.form.fieldInterval')}</span>
                         <input
@@ -747,7 +807,11 @@ export default function Integrations({
                         />
                       </label>
                     </div>
-                    <p className="mt-2 text-caption text-text-muted">{t('integrations.edit.restartHint')}</p>
+                    <p className="mt-2 text-caption text-text-muted">
+                      {editNode
+                        ? t('integrations.edit.restartHintNode')
+                        : t('integrations.edit.restartHint')}
+                    </p>
                     <div className="mt-3 flex items-center gap-2">
                       <button
                         type="submit"
@@ -808,7 +872,15 @@ export default function Integrations({
         </>
       )}
 
-      <Dialog open={token !== null} onOpenChange={(open) => !open && setToken(null)}>
+      <Dialog
+        open={token !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setToken(null)
+            setNodeEnv(null)
+          }
+        }}
+      >
         {token !== null && (
           <DialogContent className="max-w-md">
             <DialogHeader>
@@ -833,6 +905,30 @@ export default function Integrations({
             <p className="text-caption text-text-muted">
               {tokenCopied ? t('integrations.token.copied') : t('integrations.token.copyHint')}
             </p>
+            {nodeEnv && (
+              <div className="mt-4">
+                <p className="text-label uppercase text-text-muted">{t('integrations.token.nodeEnvTitle')}</p>
+                <p className="mt-1 text-caption text-text-muted">{t('integrations.token.nodeEnvDesc')}</p>
+                <div className="mt-2 flex items-start gap-2 rounded-lg border border-border bg-canvas px-3 py-2">
+                  <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-mono-sm text-text-primary">
+                    {envText}
+                  </pre>
+                  <button
+                    type="button"
+                    onClick={() => void copyEnv()}
+                    aria-label={t('integrations.token.copyEnv')}
+                    title={t('integrations.token.copyEnv')}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border text-text-secondary transition-colors hover:border-accent/40 hover:text-accent"
+                  >
+                    {envCopied ? (
+                      <Check className="h-4 w-4 text-ok" strokeWidth={1.75} />
+                    ) : (
+                      <Copy className="h-4 w-4" strokeWidth={1.75} />
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
           </DialogContent>
         )}
       </Dialog>

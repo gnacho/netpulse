@@ -1,10 +1,24 @@
-// Package rintegration manages external router integrations (#1674): pushers
-// that run on the NetPulse server (mode "local") or on the router itself
-// (mode "ssh") and push data to the agent ingest endpoint with the external
-// agent contract.
+// Package rintegration manages external integrations (#1674): pushers that
+// run on the NetPulse server (mode "local"), on the router itself (mode
+// "ssh") or on the monitored host under the operator's own supervision (mode
+// "node"), and push data to the agent ingest endpoint with the external agent
+// contract.
 package rintegration
 
 import "strings"
+
+// Mode values for Vendor.Mode, as declared by the catalog.
+const (
+	// ModeLocal: NetPulse downloads the binary and runs it as a managed
+	// child on the server host.
+	ModeLocal = "local"
+	// ModeSSH: NetPulse installs the pusher inside the router over SSH.
+	ModeSSH = "ssh"
+	// ModeNode: the operator installs and supervises the pusher on the
+	// monitored host. NetPulse only registers the row, issues the token and
+	// shows what to set (#2272); it never installs, starts or stops it.
+	ModeNode = "node"
+)
 
 // Vendor is one supported external pusher as resolved from the vendor
 // catalog. The catalog entries (vendors.json in netpulse-integrations) decide
@@ -12,7 +26,7 @@ import "strings"
 // Init) are derived server-side by the Catalog when it builds this struct.
 type Vendor struct {
 	ID          string // catalog "id"
-	Mode        string // "local" (runs on this host) | "ssh" (installed on the router)
+	Mode        string // "local" (runs on this host) | "ssh" (installed on the router) | "node" (installed on the monitored host)
 	Repo        string // GitHub repo that publishes the releases (derived: CatalogRepo)
 	TagPrefix   string // release tags for this vendor (e.g. "routeros/v")
 	AssetTmpl   string // asset name template with {version} and {arch} (derived)
@@ -30,6 +44,26 @@ func (v Vendor) InitSystem() string {
 		return "merlin"
 	}
 	return "procd"
+}
+
+// ServerManaged reports whether NetPulse runs the pusher itself, as a child
+// process of the server. Only mode "local" works that way.
+func (v Vendor) ServerManaged() bool { return v.Mode == ModeLocal }
+
+// ServerInstalls reports whether NetPulse performs the installation of the
+// pusher: it downloads the binary for "local" and installs it over SSH for
+// "ssh". A "node" vendor is installed by the operator, never by the server.
+func (v Vendor) ServerInstalls() bool {
+	return v.Mode == ModeLocal || v.Mode == ModeSSH
+}
+
+// OperatorInstalled reports whether the pusher runs on the monitored host
+// under the operator's own supervision (mode "node").
+func (v Vendor) OperatorInstalled() bool { return v.Mode == ModeNode }
+
+// ValidMode reports whether the catalog may declare this mode.
+func ValidMode(mode string) bool {
+	return mode == ModeLocal || mode == ModeSSH || mode == ModeNode
 }
 
 // AssetName renders the asset name for a resolved version and architecture.

@@ -361,3 +361,39 @@ func TestCatalogRefreshForcesFetch(t *testing.T) {
 		t.Fatalf("failed refresh must keep the previous catalog: %+v", vs)
 	}
 }
+
+// TestVendorModesNode (#2272): "node" es un modo válido del catálogo y ninguno
+// de sus ayudantes lo confunde con un pusher que instala o gestiona el
+// servidor. Un modo desconocido sigue descartándose.
+func TestVendorModesNode(t *testing.T) {
+	entry := catalogEntry{
+		ID: "labnode", Mode: ModeNode, Arches: []string{"amd64"},
+		TagPrefix: "labnode/v", Binary: "labnode-pusher",
+		Target: "labnode/cmd/labnode-pusher", Description: "lab node vendor",
+	}
+	v, ok := vendorFromEntry(entry, map[string]bool{})
+	if !ok {
+		t.Fatal("mode node must be accepted by the catalog")
+	}
+	if !v.OperatorInstalled() || v.ServerManaged() || v.ServerInstalls() {
+		t.Fatalf("node vendor helpers: operator=%v managed=%v installs=%v",
+			v.OperatorInstalled(), v.ServerManaged(), v.ServerInstalls())
+	}
+
+	local := Vendor{Mode: ModeLocal}
+	if !local.ServerManaged() || !local.ServerInstalls() || local.OperatorInstalled() {
+		t.Fatal("local must stay server-managed and server-installed")
+	}
+	ssh := Vendor{Mode: ModeSSH}
+	if ssh.ServerManaged() || !ssh.ServerInstalls() || ssh.OperatorInstalled() {
+		t.Fatal("ssh must stay server-installed but not server-managed")
+	}
+
+	entry.Mode = "manager"
+	if _, ok := vendorFromEntry(entry, map[string]bool{}); ok {
+		t.Fatal("an unknown mode must be discarded")
+	}
+	if ValidMode("manager") {
+		t.Fatal("ValidMode must reject an unknown mode")
+	}
+}

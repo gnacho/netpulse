@@ -917,6 +917,9 @@
       "fieldArch": "Architecture",
       "modeLocalHint": "This pusher runs on the NetPulse host.",
       "modeSshHint": "In SSH mode the pusher is installed inside the router.",
+      "modeNodeHint": "This pusher runs on the monitored host: you install and restart it there. The server only registers it, issues the token and shows the environment to set.",
+      "fieldNodeLabel": "Node label",
+      "fieldNodeLabelHint": "Shown on the row. Optional, defaults to the slug.",
       "submit": "Create",
       "creating": "Creating..."
     },
@@ -930,7 +933,10 @@
       "tokenDesc": "Copy the token now. It is shown only once and will not be shown again.",
       "copyToken": "Copy token",
       "copied": "Copied",
-      "copyHint": "Copy the token to a safe place."
+      "copyHint": "Copy the token to a safe place.",
+      "nodeEnvTitle": "Environment for the node",
+      "nodeEnvDesc": "Set these variables in the pusher unit on the monitored host. The token is shown only once.",
+      "copyEnv": "Copy environment"
     },
     "meta": {
       "version": "Version",
@@ -963,7 +969,8 @@
       "fieldPasswordSshHint": "Also updates the SSH password the server uses to reach the router. Leave blank to keep both.",
       "save": "Save and restart",
       "saving": "Saving",
-      "restartHint": "Saving rewrites the pusher environment and restarts it, so the new values take effect at once."
+      "restartHint": "Saving rewrites the pusher environment and restarts it, so the new values take effect at once.",
+      "restartHintNode": "The server only stores the label and the interval. Restart the pusher on the node for the new interval to take effect."
     }
   },
   "roaming": {
