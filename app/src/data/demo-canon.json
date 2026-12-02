@@ -459,6 +459,8 @@
         0.4,
         0.4
       ],
+      "vlan": 20,
+      "vlanKnown": true,
       "hostname": "nest-mini-estudio",
       "dhcpLease": "renueva en 8 h 20 min",
       "firstSeenMs": 1767484800000,
@@ -495,6 +497,8 @@
         2.3
       ],
       "port": "lan4",
+      "vlan": 1,
+      "vlanKnown": true,
       "hostname": "diskstation",
       "dhcpLease": "IP fija (reserva)",
       "firstSeenMs": 1760572800000,

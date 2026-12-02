@@ -357,12 +357,16 @@ func canonDevices() []Device {
 			SignalDbm: iptr(-55), TrafficMbps: 0.4, Online: true,
 			Sparkline: []float64{0.3, 0.4, 0.4, 0.5, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4},
 			Hostname:  "nest-mini-estudio", DHCPLease: "renueva en 8 h 20 min", FirstSeenMs: seenDaysAgo(240), LastSeenMs: demoSeenBaseMs,
+			// #2178: el altavoz vive en la VLAN de IoT.
+			Vlan: 20, VlanKnown: true,
 			Traffic24hRx: "1,4 GB", Traffic24hTx: "88 MB", Adguard: boolp(true), Group: "iot"},
 		{ID: "nas-synology", Name: "NAS Synology", Type: "servidor", Manufacturer: "Synology",
 			IP: "192.168.8.10", MAC: "00:11:32:9C:51:B7", RouterID: "flint2", Band: "cable",
 			SignalDbm: nil, TrafficMbps: 2.3, Online: true, Port: "lan4",
 			Sparkline: []float64{1, 1.5, 2, 2.5, 3, 2.8, 2.4, 2.2, 2.3, 2.3, 2.3, 2.3},
 			Hostname:  "diskstation", DHCPLease: "IP fija (reserva)", FirstSeenMs: seenDaysAgo(320), LastSeenMs: demoSeenBaseMs,
+			// #2178: VLAN resuelta por el FDB del bridge (demo: servidores en la 1).
+			Vlan: 1, VlanKnown: true,
 			Traffic24hRx: "96 GB", Traffic24hTx: "1,1 TB", Adguard: boolp(true), Group: "red"},
 		{ID: "galaxy-tab-s9", Name: "Galaxy Tab S9", Type: "tablet", Manufacturer: "Samsung",
 			IP: "192.168.8.48", MAC: "D6:91:2F:07:B3:55", RouterID: "living", Band: "5 GHz",

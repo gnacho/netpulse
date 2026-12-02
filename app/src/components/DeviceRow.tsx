@@ -278,6 +278,12 @@ export function DeviceRow({ device, variant = 'compact', className, onClick }: D
               {t('devices.new')}
             </span>
           )}
+          {/* #2178: VLAN del cliente cuando una fuente la resuelve. */}
+          {device.vlan !== undefined && device.vlan > 0 && (
+            <span className="shrink-0 rounded border border-border px-1 font-mono text-[10px] text-text-muted">
+              {t('devices.detail.vlan')} {device.vlan}
+            </span>
+          )}
           {/* NETPULSE-ONE-LEGION: badge del agente facet caído (la caja
               plegada nunca vuelve; el device lleva la noticia). */}
           {device.facet && !device.facet.online && (

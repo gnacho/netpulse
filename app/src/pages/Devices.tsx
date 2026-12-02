@@ -948,6 +948,18 @@ function DeviceDetail({
         </div>
       )}
       <ConnectedToItem device={device} />
+      {/* #2178: la VLAN del cliente. Con `vlanKnown` y sin VLAN, la respuesta
+          es "no está en ninguna VLAN conocida", que no es lo mismo que no
+          saberlo (#1757): el hueco calla, el dato habla. */}
+      {(device.vlanKnown || (device.vlan ?? 0) > 0) && (
+        <DetailItem label={t('devices.detail.vlan')}>
+          {device.vlan && device.vlan > 0 ? (
+            <span className="font-mono">{device.vlan}</span>
+          ) : (
+            <span className="text-text-muted">{t('devices.detail.vlanNone')}</span>
+          )}
+        </DetailItem>
+      )}
       {infra && (
         <DetailItem label={t('devices.detail.infra')}>
           <InfraBadge info={infra} />
@@ -1305,6 +1317,18 @@ function ListRow({
               <span className="hidden min-w-0 truncate lg:block" title={manufacturerLabel(device.manufacturer)}>{manufacturerLabel(device.manufacturer)}</span>
               {infra && <InfraBadge info={infra} />}
               <TypeBadge type={device.type} className="lg:hidden" />
+              {/* #2178: la VLAN del cliente cuando una fuente la resuelve (FDB
+                  del bridge o tag= del hipervisor). Va con los badges y no en
+                  la línea del nombre: ahí robaba ancho al nombre. Sin dato no
+                  se pinta nada, que un 0 no es "VLAN 0". */}
+              {device.vlan !== undefined && device.vlan > 0 && (
+                <span
+                  className="shrink-0 rounded border border-border px-1 font-mono text-[10px] text-text-muted"
+                  title={t('devices.detail.vlanTip', { id: device.vlan })}
+                >
+                  {t('devices.detail.vlan')} {device.vlan}
+                </span>
+              )}
             </div>
           </div>
         </div>
