@@ -10,7 +10,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import { useNavigate } from 'react-router'
 import { animate, motion, useReducedMotion } from 'framer-motion'
-import { Cloud, Laptop, Router as RouterIcon, Server, Smartphone, Tag } from 'lucide-react'
+import { Cloud, Laptop, Router as RouterIcon, Server, ShipWheel, Smartphone, Tag } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { manufacturerLabel, relTime, roleLabel } from '@/i18n'
 import type { Device, DistributionNode, Router, WanInfo, WGPeer } from '@/data/mock'
@@ -18,7 +18,7 @@ import { fmtEs } from '@/data/mock'
 import { StatusPill } from '@/components/StatusPill'
 import { Switch } from '@/components/ui/switch'
 import { useNetPulse } from '@/data/DataProvider'
-import { DEVICE_ICONS, deviceIcon } from '@/components/DeviceRow'
+import { DEVICE_ICONS, deviceIcon, workloadIcon } from '@/components/DeviceRow'
 import { fmtTemp, useTempUnit } from '@/lib/temperature'
 import { cn } from '@/lib/utils'
 import type { ChipNode, DistNodeView, RouterNode, TopologyModel } from './model'
@@ -530,13 +530,18 @@ function ChipTooltip({
         </div>
       ) : null}
       {!chip.isCt && d.facet?.workloadsKnown && (
-        <div className="mt-2 text-caption font-semibold leading-snug text-text-secondary">
-          {d.facet.label} · {d.facet.workloadCount ?? 0} ·{' '}
-          {(d.facet.workloadItems ?? []).filter((w) => !workloadRunning(w.state)).length === 0
-            ? t('topology.host.workloadAllRunning')
-            : t('topology.host.workloadDown', {
-                count: (d.facet.workloadItems ?? []).filter((w) => !workloadRunning(w.state)).length,
-              })}
+        <div className="mt-2 flex items-start gap-1.5 text-caption font-semibold leading-snug text-text-secondary">
+          {/* El timón marca el facette: "un Kubernetes vive en esta caja".
+              Rueda genérica (no logo de Helm), identidad por texto. */}
+          <ShipWheel className="mt-0.5 h-3 w-3 shrink-0 text-text-muted" strokeWidth={2} aria-hidden />
+          <span>
+            {d.facet.label} · {d.facet.workloadCount ?? 0} ·{' '}
+            {(d.facet.workloadItems ?? []).filter((w) => !workloadRunning(w.state)).length === 0
+              ? t('topology.host.workloadAllRunning')
+              : t('topology.host.workloadDown', {
+                  count: (d.facet.workloadItems ?? []).filter((w) => !workloadRunning(w.state)).length,
+                })}
+          </span>
         </div>
       )}
       {!chip.isCt && !d.facet?.workloadsKnown && hostCtCount > 0 && (
@@ -2049,7 +2054,9 @@ const ChipGroup = memo(function ChipGroup({
   const S = chip.size
   const half = S / 2
   // #845: el icono elegido por el usuario manda sobre el tipo deducido.
-  const Icon = deviceIcon(d)
+  // El huésped del censo (facet) NO es un cliente: glifo por especie
+  // (pod→hexágono, cubo→contenedor, CPU→VM), nunca CircuitBoard.
+  const Icon = chip.isWorkload ? workloadIcon(d.manufacturer) : deviceIcon(d)
   // #1757: la VLAN manda sobre el color del borde para que dos clientes del
   // mismo puerto/VLAN se lean como el mismo segmento. LLDP sigue con su badge.
   // Facet CT caído (FACET-TOPOLOGY-CANVAS): el estado del censo manda - un
