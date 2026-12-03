@@ -308,6 +308,7 @@
       "proxmox": "Proxmox",
       "note": "宿主机：其虚拟网桥后有 {{count}} 个 CT/VM，不是交换机",
       "workloadAllRunning": "全部运行",
+      "workloadDown_one": "{{count}} 个已停止",
       "workloadDown_other": "{{count}} 个已停止"
     },
     "ct": {
@@ -561,6 +562,10 @@
       "dismiss": "忽略"
     },
     "new": "新",
+    "facet": {
+      "online": "{{label}} 探针在线",
+      "down": "{{label}} 探针离线"
+    },
     "onlyOnline": "仅在线",
     "onlineAll": "全部",
     "onlineOnly": "在线",
@@ -1053,6 +1058,21 @@
       "stickyNote": "每个客户端一次只停留在一条连接上，所以从单台电脑你只会看到一个地址，而不是混合。",
       "source": "在该路由器自己的面板中配置。NetPulse 只是展示它。"
     },
+    "workloads": {
+      "title": "工作负载",
+      "total_one": "{{count}} 个工作负载",
+      "total_other": "{{count}} 个工作负载",
+      "empty": "该主机未报告工作负载。",
+      "showAll": "显示全部 {{n}}",
+      "collapse": "收起",
+      "state": {
+        "running": "运行中",
+        "pending": "等待中",
+        "stopped": "已停止",
+        "unknown": "未知"
+      },
+      "source": "由主机自身上报。NetPulse 只是展示它。"
+    },
     "wireguard": {
       "lastIp": "最近 IP",
       "peersConnected": "已连接对端",
@@ -1094,6 +1114,7 @@
       "deviceLabel": "设备",
       "down": "已断开",
       "neighbours": "已确认邻居",
+      "neighboursShort_one": "{{count}} 个邻居",
       "neighboursShort_other": "{{count}} 个邻居",
       "mode": "客户端发现",
       "modeAria": "{{name}} 的客户端发现",
