@@ -9,5 +9,5 @@ func (s *server) handleBaselines(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{})
 		return
 	}
-	writeJSON(w, http.StatusOK, s.baselines.Snapshot())
+	writeJSON(w, http.StatusOK, s.baselines.Report())
 }
