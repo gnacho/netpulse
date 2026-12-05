@@ -436,6 +436,21 @@ CREATE TABLE IF NOT EXISTS alert_log (
   resolves      TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_alert_log_ts ON alert_log(ts DESC);
+-- Excepciones de alertas (#2292): descartan futuras alertas que casan por
+-- tipo, host y destino, con caducidad y contador de impactos. expires_at 0 =
+-- sin caducidad. Epochs en milisegundos, como el resto de la BD.
+CREATE TABLE IF NOT EXISTS alert_exceptions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind       TEXT NOT NULL DEFAULT '',
+  host       TEXT NOT NULL DEFAULT '',
+  target     TEXT NOT NULL DEFAULT '',
+  comment    TEXT NOT NULL DEFAULT '',
+  expires_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  hits       INTEGER NOT NULL DEFAULT 0,
+  last_hit   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_alert_exceptions_exp ON alert_exceptions(expires_at);
 
 -- Rack canvas (fase 1): racks, montajes, cables y perfil físico por MAC.
 -- La identidad de dispositivo en NetPulse es la MAC (no hay tabla devices):
