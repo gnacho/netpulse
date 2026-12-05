@@ -46,6 +46,7 @@ const urlFor = (lang, slug, esSlug) =>
 function fixAssets(html) {
   return html
     .replace(/src="(?!\/|https?:|data:)([^"]*)"/g, 'src="/$1"')
+    .replace(/poster="(?!\/|https?:|data:)([^"]*)"/g, 'poster="/$1"')
     .replace(/href="(?!\/|https?:|data:|#)([^"]*)"/g, 'href="/$1"')
 }
 

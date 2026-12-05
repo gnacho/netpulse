@@ -1378,12 +1378,6 @@ function renderShot(i?: number) {
   const lang = (document.documentElement.lang || 'en').slice(0, 2)
   img.src = shotUrl(view)
   img.alt = (SHOT_ALT[view] && SHOT_ALT[view][lang]) || view
-  // captura del hero: siempre la vista "overview", siguiendo idioma y tema
-  const hero = document.getElementById('heroShot') as HTMLImageElement
-  if (hero) {
-    hero.src = shotUrl('overview')
-    hero.alt = (SHOT_ALT.overview && SHOT_ALT.overview[lang]) || 'NetPulse overview'
-  }
   if (cap) cap.textContent = t(`shots.s${shotIndex + 1}`)
   document.querySelectorAll('#shotThumbs .thumb').forEach((th, idx) => {
     th.classList.toggle('active', idx === shotIndex)
@@ -1528,6 +1522,55 @@ function initNav() {
   })
 }
 
+/* ---------- hero: vídeo de 40 s ----------
+   En silencio y en bucle solo mientras se ve; "con sonido" lo reinicia con
+   audio y controles. Con movimiento reducido o ahorro de datos no arranca solo. */
+function initHeroVideo() {
+  const video = document.getElementById('heroVideo') as HTMLVideoElement | null
+  const sound = document.getElementById('heroSound') as HTMLButtonElement | null
+  if (!video || !sound) return
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+  const play = () => { const p = video.play(); if (p && typeof p.catch === 'function') p.catch(() => { /* el usuario puede pulsar play */ }) }
+  const pause = () => video.pause()
+  if (reduceMotion || saveData) {
+    video.loop = false
+    video.controls = true
+  } else {
+    let inView = false
+    // Histéresis: arranca al 50% visible y para al 20%, para no parpadear
+    // en el borde. Con sonido no se reanuda solo: manda el usuario.
+    const setState = (ratio: number) => {
+      if (ratio >= 0.5) {
+        inView = true
+        if (video.muted) play()
+      } else if (ratio <= 0.2) {
+        inView = false
+        pause()
+      }
+    }
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver((entries) => {
+        entries.forEach((e) => setState(e.isIntersecting ? e.intersectionRatio : 0))
+      }, { threshold: [0, 0.2, 0.5] }).observe(video)
+    } else {
+      inView = true
+      play()
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') pause()
+      else if (inView && video.muted) play()
+    })
+  }
+  sound.addEventListener('click', () => {
+    video.muted = false
+    video.loop = false
+    video.controls = true
+    try { video.currentTime = 0 } catch { /* noop */ }
+    play()
+    video.parentElement?.classList.add('has-sound')
+  })
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initAppearance()
   initNav()
@@ -1543,4 +1586,5 @@ document.addEventListener('DOMContentLoaded', () => {
   initDemoEvent()
   heroCountUps()
   initGhMeta()
+  initHeroVideo()
 })

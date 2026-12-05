@@ -85,7 +85,8 @@ const I18N = {
     hero: {
       eyebrow: 'Live monitoring for your OpenWrt home network',
       t1: 'Your network’s pulse.',
-      t2: 'Real time. No cloud.',
+      t2: 'Real time.',
+      t3: 'No cloud.',
       sub: 'NetPulse watches over OpenWrt routers, maps your topology, scores your network health and alerts you, all from a single self-hosted binary. Nothing leaves your LAN.',
       cta1: 'Install on your network', cta2: 'View on GitHub', cta3: 'Try the live demo',
     },
@@ -268,7 +269,8 @@ const I18N = {
     hero: {
       eyebrow: 'Monitorización en vivo para tu red doméstica OpenWrt',
       t1: 'El pulso de tu red.',
-      t2: 'En tiempo real. Sin nube.',
+      t2: 'En tiempo real.',
+      t3: 'Sin nube.',
       sub: 'NetPulse vigila tus routers OpenWrt, dibuja la topología, puntúa la salud de la red y te avisa, todo desde un único binario autoalojado. Nada sale de tu LAN.',
       cta1: 'Instalar en tu red', cta2: 'Ver en GitHub', cta3: 'Probar la demo en vivo',
     },
@@ -386,7 +388,8 @@ const I18N = {
     hero: {
       eyebrow: 'OpenWrt 家庭网络的实时监控',
       t1: '你网络的脉搏。',
-      t2: '实时呈现，无云端。',
+      t2: '实时呈现',
+      t3: '无云端。',
       sub: 'NetPulse 监视你的 OpenWrt 路由器，绘制拓扑，评估网络健康并提醒你——全部来自一个自托管的二进制文件。数据绝不离开你的局域网。',
       cta1: '安装到你的网络', cta2: '在 GitHub 查看', cta3: '试用在线演示',
     },
@@ -476,7 +479,8 @@ const I18N = {
     hero: {
       eyebrow: 'مراقبة مباشرة لشبكة منزلك على OpenWrt',
       t1: 'نبض شبكتك.',
-      t2: 'في الوقت الحقيقي. بلا سحابة.',
+      t2: 'في الوقت الحقيقي.',
+      t3: 'بلا سحابة.',
       sub: 'يراقب NetPulse راوترات OpenWrt، ويرسم خريطة الطوبولوجيا، ويقيّم صحة شبكتك وينبّهك - كل ذلك من ملف ثنائي واحد تستضيفه بنفسك. لا شيء يغادر شبكتك المحلية.',
       cta1: 'ثبّت على شبكتك', cta2: 'شاهده على GitHub', cta3: 'جرّب العرض الحي',
     },
@@ -566,7 +570,8 @@ const I18N = {
     hero: {
       eyebrow: 'आपके OpenWrt होम नेटवर्क के लिए लाइव मॉनिटरिंग',
       t1: 'आपके नेटवर्क की धड़कन।',
-      t2: 'रियल टाइम। बिना क्लाउड।',
+      t2: 'रियल टाइम।',
+      t3: 'बिना क्लाउड।',
       sub: 'NetPulse आपके OpenWrt राउटरों पर नज़र रखता है, टोपोलॉजी बनाता है, नेटवर्क स्वास्थ्य का स्कोर देता है और आपको सूचित करता है - सब कुछ एक सेल्फ-होस्टेड बाइनरी से। कुछ भी आपके LAN से बाहर नहीं जाता।',
       cta1: 'अपने नेटवर्क पर इंस्टॉल करें', cta2: 'GitHub पर देखें', cta3: 'लाइव डेमो आज़माएँ',
     },
@@ -656,7 +661,8 @@ const I18N = {
     hero: {
       eyebrow: 'Monitorização em direto da tua rede doméstica OpenWrt',
       t1: 'O pulso da sua rede.',
-      t2: 'Em tempo real. Sem nuvem.',
+      t2: 'Em tempo real.',
+      t3: 'Sem nuvem.',
       sub: 'O NetPulse vigia seus roteadores OpenWrt, desenha a topologia, avalia a saúde da rede e avisa você - tudo a partir de um único binário auto-hospedado. Nada sai da sua LAN.',
       cta1: 'Instalar na sua rede', cta2: 'Ver no GitHub', cta3: 'Testar a demo ao vivo',
     },
@@ -746,7 +752,8 @@ const I18N = {
     hero: {
       eyebrow: 'Supervision en direct de votre réseau domestique OpenWrt',
       t1: 'Le pouls de votre réseau.',
-      t2: 'En temps réel. Sans cloud.',
+      t2: 'En temps réel.',
+      t3: 'Sans cloud.',
       sub: 'NetPulse surveille vos routeurs OpenWrt, dessine la topologie, note la santé du réseau et vous alerte - le tout depuis un seul binaire auto-hébergé. Rien ne quitte votre LAN.',
       cta1: 'Installer sur votre réseau', cta2: 'Voir sur GitHub', cta3: 'Essayer la démo en direct',
     },
@@ -836,7 +843,8 @@ const I18N = {
     hero: {
       eyebrow: 'OpenWrtホームネットワークのライブ監視',
       t1: 'あなたのネットワークの鼓動。',
-      t2: 'リアルタイム。クラウドなし。',
+      t2: 'リアルタイム。',
+      t3: 'クラウドなし。',
       sub: 'NetPulse は OpenWrt ルーターを見守り、トポロジーを描き、ネットワークの健全性をスコア化して通知します - すべて単一のセルフホスト バイナリから。データはあなたの LAN から出ません。',
       cta1: '自分のネットワークに導入', cta2: 'GitHub で見る', cta3: 'ライブデモを試す',
     },
@@ -926,7 +934,8 @@ const I18N = {
     hero: {
       eyebrow: 'Мониторинг вашей домашней сети OpenWrt в реальном времени',
       t1: 'Пульс вашей сети.',
-      t2: 'В реальном времени. Без облака.',
+      t2: 'В реальном времени.',
+      t3: 'Без облака.',
       sub: 'NetPulse следит за роутерами OpenWrt, рисует топологию, оценивает здоровье сети и предупреждает вас - всё из одного self-hosted бинарника. Ничего не покидает вашу LAN.',
       cta1: 'Установить в своей сети', cta2: 'Смотреть на GitHub', cta3: 'Попробовать живое демо',
     },
@@ -1016,7 +1025,8 @@ const I18N = {
     hero: {
       eyebrow: 'Live-Monitoring für dein OpenWrt-Heimnetz',
       t1: 'Der Puls deines Netzwerks.',
-      t2: 'In Echtzeit. Ohne Cloud.',
+      t2: 'In Echtzeit.',
+      t3: 'Ohne Cloud.',
       sub: 'NetPulse überwacht deine OpenWrt-Router, zeichnet die Topologie, bewertet die Netzwerkgesundheit und warnt dich - alles aus einer einzigen selbst gehosteten Binärdatei. Nichts verlässt dein LAN.',
       cta1: 'In deinem Netz installieren', cta2: 'Auf GitHub ansehen', cta3: 'Live-Demo testen',
     },
@@ -1131,6 +1141,7 @@ let CURRENT = detectLang()
    ============================================================ */
 const I18N_EXTRA = {
   en: {
+    hero: { sound: 'Watch with sound', video: '40-second video: NetPulse in action' },
     nav: { how: 'How it works', free: 'Free', faq: 'FAQ' },
     how: {
       eyebrow: 'How it works',
@@ -1464,6 +1475,7 @@ const I18N_EXTRA = {
     },
   },
   es: {
+    hero: { sound: 'Verlo con sonido', video: 'Vídeo de 40 segundos: NetPulse en acción' },
     nav: { how: 'Cómo funciona', free: 'Gratis', faq: 'FAQ' },
     how: {
       eyebrow: 'Cómo funciona',
@@ -1797,6 +1809,7 @@ const I18N_EXTRA = {
     },
   },
   zh: {
+    hero: { sound: '有声观看', video: '40 秒视频：NetPulse 实际运行' },
     nav: { how: '工作原理', free: '免费', faq: '常见问题' },
     how: {
       eyebrow: '工作原理',
@@ -1851,6 +1864,7 @@ const I18N_EXTRA = {
     install: { auto: '更新自动完成：内置自动更新器每 24 小时检查一次，以原子交换方式应用新版本。你也可以重新运行安装脚本，或用 sh install.sh --uninstall 卸载。' },
   },
   ar: {
+    hero: { sound: 'شاهده مع الصوت', video: 'فيديو مدته 40 ثانية: NetPulse أثناء العمل' },
     nav: { how: 'كيف يعمل', free: 'مجاني', faq: 'الأسئلة الشائعة' },
     how: {
       eyebrow: 'كيف يعمل',
@@ -1905,6 +1919,7 @@ const I18N_EXTRA = {
     install: { auto: 'التحديثات تعتني بنفسها: المحدّث التلقائي المدمج يفحص كل 24 ساعة ويطبق الإصدارات الجديدة بتبديل ذري. ويمكنك أيضًا إعادة تشغيل المثبّت أو الإزالة عبر sh install.sh --uninstall.' },
   },
   hi: {
+    hero: { sound: 'आवाज़ के साथ देखें', video: '40 सेकंड का वीडियो: NetPulse काम करते हुए' },
     nav: { how: 'कैसे काम करता है', free: 'मुफ़्त', faq: 'सामान्य प्रश्न' },
     how: {
       eyebrow: 'कैसे काम करता है',
@@ -1959,6 +1974,7 @@ const I18N_EXTRA = {
     install: { auto: 'अपडेट अपने आप होते हैं: बिल्ट-इन ऑटो-अपडेटर हर 24 घंटे जांचता है और नए वर्शन एटॉमिक स्वैप से लागू करता है। आप इंस्टॉलर दोबारा चला सकते हैं या sh install.sh --uninstall से हटा सकते हैं।' },
   },
   pt: {
+    hero: { sound: 'Ver com som', video: 'Vídeo de 40 segundos: o NetPulse em ação' },
     nav: { how: 'Como funciona', free: 'Grátis', faq: 'FAQ' },
     how: {
       eyebrow: 'Como funciona',
@@ -2013,6 +2029,7 @@ const I18N_EXTRA = {
     install: { auto: 'As atualizações cuidam de si: o auto-updater integrado verifica a cada 24 h e aplica novas versões com troca atómica. Também pode reexecutar o instalador ou desinstalar com sh install.sh --uninstall.' },
   },
   fr: {
+    hero: { sound: 'Regarder avec le son', video: 'Vidéo de 40 secondes : NetPulse en action' },
     nav: { how: 'Fonctionnement', free: 'Gratuit', faq: 'FAQ' },
     how: {
       eyebrow: 'Fonctionnement',
@@ -2067,6 +2084,7 @@ const I18N_EXTRA = {
     install: { auto: 'Les mises à jour se gèrent seules : l’auto-updater intégré vérifie toutes les 24 h et applique les nouvelles versions par échange atomique. Vous pouvez aussi relancer l’installateur ou désinstaller avec sh install.sh --uninstall.' },
   },
   ja: {
+    hero: { sound: '音声付きで見る', video: '40秒の動画：動作中の NetPulse' },
     nav: { how: '仕組み', free: '無料', faq: 'よくある質問' },
     how: {
       eyebrow: '仕組み',
@@ -2121,6 +2139,7 @@ const I18N_EXTRA = {
     install: { auto: '更新は自動です:内蔵アップデーターが24時間ごとに確認し、新バージョンをアトミックスワップで適用します。インストーラーの再実行や sh install.sh --uninstall での削除も可能です。' },
   },
   ru: {
+    hero: { sound: 'Смотреть со звуком', video: '40-секундное видео: NetPulse в работе' },
     nav: { how: 'Как работает', free: 'Бесплатно', faq: 'FAQ' },
     how: {
       eyebrow: 'Как работает',
@@ -2175,6 +2194,7 @@ const I18N_EXTRA = {
     install: { auto: 'Обновления происходят сами: встроенный авто-апдейтер проверяет каждые 24 ч и применяет новые версии атомарной заменой. Можно также перезапустить установщик или удалить через sh install.sh --uninstall.' },
   },
   de: {
+    hero: { sound: 'Mit Ton ansehen', video: '40-Sekunden-Video: NetPulse in Aktion' },
     nav: { how: 'So funktioniert’s', free: 'Kostenlos', faq: 'FAQ' },
     how: {
       eyebrow: 'So funktioniert’s',
