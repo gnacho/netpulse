@@ -38,6 +38,7 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/alerts"
 	"github.com/gnacho/netpulse/server-go/internal/apitoken"
 	"github.com/gnacho/netpulse/server-go/internal/auth"
+	"github.com/gnacho/netpulse/server-go/internal/baselines"
 	"github.com/gnacho/netpulse/server-go/internal/channelplan"
 	"github.com/gnacho/netpulse/server-go/internal/collectorreader"
 	"github.com/gnacho/netpulse/server-go/internal/config"
@@ -282,6 +283,10 @@ func run() error {
 		return fmt.Errorf("path analysis schema: %w", err)
 	}
 	pathStore := pathanalysis.NewStore(dbHandle)
+	// Baselines por hora de la semana (#333/#2291): el poller las alimenta y
+	// GET /api/baselines las publica. Sin consumidor de alertas todavía.
+	baseStore := baselines.NewStore(dbHandle)
+	defer baseStore.Flush()
 	cfgBackup, err := configbackup.NewStore(dbHandle)
 	if err != nil {
 		return fmt.Errorf("config backup schema: %w", err)
@@ -480,6 +485,7 @@ func run() error {
 		return p.LastOverview()
 	})
 	p = poller.New(adapter, dbHandle, hub, time.Duration(cfg.PollIntervalSec)*time.Second)
+	p.SetBaselines(baseStore)
 
 	// Estáticos: STATIC_DIR explícito → disco; si no → dist embebido.
 	staticDir := ""
@@ -849,6 +855,7 @@ func run() error {
 		MQTT:             mqttMgr,
 		TokenStore:       tokenStore,
 		CollectorReader:  collReader,
+		Baselines:        baseStore,
 		WiFiSLE:          wifiSLE,
 		PathAnalysis:     pathStore,
 		ConfigBackup:     cfgBackup,
