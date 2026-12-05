@@ -286,6 +286,9 @@ func run() error {
 	// Baselines por hora de la semana (#333/#2291): el poller las alimenta y
 	// GET /api/baselines las publica. Sin consumidor de alertas todavía.
 	baseStore := baselines.NewStore(dbHandle)
+	// Cubre los returns tempranos de run(). El camino de SIGTERM lo hace
+	// explícito antes de cerrar la BD: un defer aquí correría después del
+	// Close y el INSERT fallaría en silencio (#2299).
 	defer baseStore.Flush()
 	cfgBackup, err := configbackup.NewStore(dbHandle)
 	if err != nil {
@@ -1020,7 +1023,7 @@ func run() error {
 		}
 		// Salvavidas de 3 s: salir igualmente aunque el server no cierre.
 		lifeline := time.AfterFunc(3*time.Second, func() {
-			_ = dbHandle.Close()
+			flushAndClose(baseStore, dbHandle)
 			os.Exit(0)
 		})
 		defer lifeline.Stop()
@@ -1030,7 +1033,7 @@ func run() error {
 		if tlsSrv != nil {
 			_ = tlsSrv.Shutdown(ctx)
 		}
-		_ = dbHandle.Close()
+		flushAndClose(baseStore, dbHandle)
 	}
 	return nil
 }
@@ -1160,4 +1163,11 @@ func ensureDataLayout(dataDir string) error {
 		}
 	}
 	return nil
+}
+
+// flushAndClose guarda el baseline y cierra la BD en ese orden. Al revés el
+// INSERT falla en silencio, porque saveLocked ignora el error (#2299).
+func flushAndClose(store *baselines.Store, d *db.DB) {
+	store.Flush()
+	_ = d.Close()
 }
