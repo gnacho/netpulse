@@ -76,6 +76,9 @@ func TestRutasAdminDevuelven403ParaRolUser(t *testing.T) {
 		{"POST", "/api/alert-rules"},
 		{"PUT", "/api/alert-rules/1"},
 		{"DELETE", "/api/alert-rules/1"},
+		{"POST", "/api/alerts/exceptions"},
+		{"PUT", "/api/alerts/exceptions/1"},
+		{"DELETE", "/api/alerts/exceptions/1"},
 		{"POST", "/api/usteer/aa:bb:cc:dd:ee:ff/kick"},
 	}
 	for _, rt := range adminOnly {
@@ -94,6 +97,7 @@ func TestRutasAdminDevuelven403ParaRolUser(t *testing.T) {
 		"/api/alerts/silenced",
 		"/api/alerts/impostor-approved",
 		"/api/alerts/impostor-rule",
+		"/api/alerts/exceptions",
 		"/api/alert-rules",
 	}
 	for _, p := range readable {

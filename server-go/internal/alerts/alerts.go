@@ -588,6 +588,14 @@ func (e *Engine) insertaLocked(ev AlertEvent, now time.Time, skipDedup bool) boo
 		}
 		e.dedup[key] = now.UnixMilli()
 	}
+	// #2292: una excepción activa (tipo, host, destino) descarta la alerta y
+	// cuenta el impacto. Va después del dedup para que una condición
+	// persistente no sume un impacto por tick.
+	if e.db != nil && !ev.seeded {
+		if _, ok := MatchException(e.db, ev, now); ok {
+			return false
+		}
+	}
 	// #833: si el ID estaba limpiado y la condición se re-dispara, la alerta
 	// vuelve al feed (dismissed solo oculta el histórico, no el presente).
 	if _, was := e.dismissed[ev.ID]; was {

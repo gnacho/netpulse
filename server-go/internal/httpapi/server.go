@@ -487,6 +487,11 @@ func NewHandler(d Deps) http.Handler {
 	mux.Handle("POST /api/alert-rules", auth.RequireAdmin(http.HandlerFunc(s.handleAlertRulesCreate)))
 	mux.Handle("PUT /api/alert-rules/{id}", auth.RequireAdmin(http.HandlerFunc(s.handleAlertRulesUpdate)))
 	mux.Handle("DELETE /api/alert-rules/{id}", auth.RequireAdmin(http.HandlerFunc(s.handleAlertRulesDelete)))
+	// #2292: excepciones por tipo/host/destino con caducidad e impactos.
+	mux.HandleFunc("GET /api/alerts/exceptions", s.handleAlertExceptionsList)
+	mux.Handle("POST /api/alerts/exceptions", auth.RequireAdmin(http.HandlerFunc(s.handleAlertExceptionsCreate)))
+	mux.Handle("PUT /api/alerts/exceptions/{id}", auth.RequireAdmin(http.HandlerFunc(s.handleAlertExceptionsUpdate)))
+	mux.Handle("DELETE /api/alerts/exceptions/{id}", auth.RequireAdmin(http.HandlerFunc(s.handleAlertExceptionsDelete)))
 	mux.HandleFunc("GET /api/baselines", s.handleBaselines)
 	mux.HandleFunc("GET /api/internet-health", s.handleInternetHealth)
 	mux.HandleFunc("GET /api/presence", s.handlePresenceStatus)
