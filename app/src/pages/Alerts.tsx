@@ -60,6 +60,7 @@ import type { FeedDay, FeedEvent, FeedSpark } from '@/data/alertFeed'
 import { useNetPulse } from '@/data/DataProvider'
 import { readUnreadOnly, writeUnreadOnly } from '@/lib/alertViewPrefs'
 import { RulesManager } from '@/components/RulesManager'
+import { AlertExceptions } from '@/components/AlertExceptions'
 import { cn } from '@/lib/utils'
 
 // ---------------------------------------------------------------------------
@@ -1101,6 +1102,9 @@ export default function Alerts() {
               )}
               <div className="mt-4 border-t border-border/60 pt-4">
                 <RulesManager />
+              </div>
+              <div className="mt-4 border-t border-border/60 pt-4">
+                <AlertExceptions />
               </div>
             </div>
           </motion.section>

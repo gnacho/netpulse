@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gnacho/netpulse/server-go/internal/adapters"
+	"github.com/gnacho/netpulse/server-go/internal/baselines"
 )
 
 // blockingAdapter embebe el adaptador demo (Snapshotter completo) y bloquea
@@ -86,5 +87,44 @@ func TestStopWaitsForFinishedTick(t *testing.T) {
 	p.Stop()
 	if elapsed := time.Since(start); elapsed > stopWait {
 		t.Fatalf("Stop tardó %v con un tick que ya terminó; se esperaba < %v", elapsed, stopWait)
+	}
+}
+
+func TestObserveBaselinesFeedsEveryScalarMetric(t *testing.T) {
+	b := baselines.NewStore(nil)
+	p := New(adapters.NewDemo(), nil, nil, 0)
+	p.SetBaselines(b)
+
+	cpu, ram, temp, lat, rx, tx := 60.0, 70.0, 55.0, 120.0, 2e6, 1e6
+	p.observeBaselines([]adapters.MetricsRow{{
+		RouterID: "gw", CPU: &cpu, RAM: &ram, Temp: &temp,
+		LatencyMs: &lat, RxBps: &rx, TxBps: &tx,
+	}}, time.Now().UnixMilli())
+
+	snap := b.Snapshot()
+	for _, metric := range []string{
+		baselines.MetricCPU, baselines.MetricRAM, baselines.MetricTemp,
+		baselines.MetricWANLatency, baselines.MetricWANRxBps, baselines.MetricWANTxBps,
+	} {
+		if snap["gw"][metric] == nil {
+			t.Fatalf("%s not fed: %+v", metric, snap)
+		}
+	}
+}
+
+func TestObserveBaselinesSkipsMissingValues(t *testing.T) {
+	b := baselines.NewStore(nil)
+	p := New(adapters.NewDemo(), nil, nil, 0)
+	p.SetBaselines(b)
+
+	cpu := 60.0
+	p.observeBaselines([]adapters.MetricsRow{{RouterID: "gw", CPU: &cpu}}, time.Now().UnixMilli())
+
+	snap := b.Snapshot()
+	if snap["gw"][baselines.MetricCPU] == nil {
+		t.Fatal("cpu should be fed")
+	}
+	if snap["gw"][baselines.MetricRAM] != nil {
+		t.Fatal("a nil metric must not be recorded as zero")
 	}
 }
