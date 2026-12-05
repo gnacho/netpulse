@@ -591,6 +591,26 @@ en informes accionables.
    ese módulo exista, pero el núcleo (histórico por cliente/VLAN) se puede
    abordar sin tocar los routers.
 
+   **Nota de diseño (5-Dic-2026): flujos ligeros con NetFlow/IPFIX antes que
+   DPI.** Para contestar "quién habla con quién" no hace falta inspección de
+   paquetes. Un exportador NetFlow v9/IPFIX en el borde (softflowd o
+   ipt-netflow en OpenWrt, pfSense y OPNsense lo traen de serie) entrega
+   5-tuplas con bytes y puertos y, cruzadas con el inventario IP→MAC→VLAN que
+   ya existe, dan conversaciones, destinos y puertos por cliente. Del monitor
+   de referencia ([snia-net-mon](https://github.com/tritondm/snia-net-mon)) se
+   copian estas decisiones: dirección `in`/`out`/`internal` por lista de redes
+   locales, servicio = puerto menor de los dos, descarte de redes excluidas al
+   recibir con contador visible, sesión por 5-tupla para alertar una vez por
+   conexión (los exportadores repiten la misma conexión cada cierto tiempo),
+   IP en 16 bytes para que CIDR sea un rango y retención por fichero horario
+   con `rename` en lugar de `DELETE`. Límites que hay que decir en el manual
+   si se implementa: el export pasivo cuesta CPU en el gateway (en algunas
+   instalaciones no tiene agente, así que es opt-in), no trae contenido ni
+   dominios, no soporta biflow ni sampling y el timestamp es el final del
+   flujo, lo que pinta los flujos largos como un pico. No se implementa hasta
+   que se pida, y entra como lector opcional con su propia retención, sin
+   tocar el núcleo.
+
 **Deploy**: sin cambios en routers (los datos ya se colectan).
 
 ---
