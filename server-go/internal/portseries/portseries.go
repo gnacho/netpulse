@@ -1,5 +1,5 @@
 // Package portseries: per-port time series with tiered retention (issue #302).
-// raw (7d) -> buckets 5m (90d, #1862) -> daily (forever).
+// raw (7d) -> buckets 5m (40d, #2297) -> daily (forever).
 package portseries
 
 import (
@@ -11,10 +11,11 @@ import (
 
 const (
 	RawRetentionMS = 7 * 24 * 60 * 60 * 1000
-	// BucketRetentionMS (#1862): un trimestre, igual que en clientbw. Los 5m
-	// de puerto crecían al mismo ritmo y con un año llenaban el disco del
-	// contenedor.
-	BucketRetentionMS = 90 * 24 * 60 * 60 * 1000
+	// BucketRetentionMS: 40 días, igual que en clientbw. Las vistas solo piden
+	// 5m hasta 30 días (Resolution pasa a daily por encima) y el rollup diario
+	// lee 35, así que 40 deja margen. Con 90 sobraban 60 días sin consultar
+	// (#2297).
+	BucketRetentionMS = 40 * 24 * 60 * 60 * 1000
 	BucketMS          = 5 * 60 * 1000
 )
 
@@ -22,6 +23,11 @@ const (
 // no una ventana fija de 48h. Si no, una caída mayor de dos días dejaba sin
 // agregar el tramo 48h..7d, que al purgarse producía un hueco permanente.
 const rollupRawWindow = time.Duration(RawRetentionMS) * time.Millisecond
+
+// dailyRollupWindow: ventana que lee el rollup 5m→daily. La retención de 5m
+// debe superarla o una caída larga purgaría buckets antes de agregarlos
+// (mismo fallo que #812 con el raw).
+const dailyRollupWindow = 35 * 24 * time.Hour
 
 // PortSample is a single data point for a port.
 type PortSample struct {
@@ -509,7 +515,7 @@ func (s *Store) NightlyJob() {
 	if err := s.RollupRawTo5m(rollupRawWindow); err != nil {
 		log.Printf("[netpulse:portseries] rollup raw->5m error: %v", err)
 	}
-	if err := s.Rollup5mToDaily(35 * 24 * time.Hour); err != nil {
+	if err := s.Rollup5mToDaily(dailyRollupWindow); err != nil {
 		log.Printf("[netpulse:portseries] rollup 5m->daily error: %v", err)
 	}
 	if n, err := s.PurgeRaw(); err != nil {

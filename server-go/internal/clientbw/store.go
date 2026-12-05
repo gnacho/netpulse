@@ -8,12 +8,12 @@ import (
 
 const (
 	RawRetentionMS = 7 * 24 * 60 * 60 * 1000
-	// BucketRetentionMS (#1862): un trimestre de buckets de 5m. Con un año la
-	// BD llegaba a ~1,3 GB en este despliegue (los 5m ya ocupaban 182 MB con
-	// 64 días), demasiado para el disco del contenedor junto con las copias
-	// del updater. Noventa días cubren las vistas de trimestre y dejan el
-	// histórico largo a los buckets de más granularidad.
-	BucketRetentionMS = 90 * 24 * 60 * 60 * 1000
+	// BucketRetentionMS: 40 días de buckets de 5m. Las vistas solo piden 5m
+	// hasta 30 días (clientbwResolution pasa a daily por encima) y el rollup
+	// diario lee una ventana de 35 días, así que 40 deja margen para una
+	// caída larga. Con 90 (#1862) sobraban 60 días que nadie consultaba,
+	// unos 225 MB en producción (#2297).
+	BucketRetentionMS = 40 * 24 * 60 * 60 * 1000
 	BucketMS          = 5 * 60 * 1000
 )
 
@@ -21,6 +21,11 @@ const (
 // no una ventana fija de 48h. Si no, una caída mayor de dos días dejaba sin
 // agregar el tramo 48h..7d, que al purgarse producía un hueco permanente.
 const rollupRawWindow = time.Duration(RawRetentionMS) * time.Millisecond
+
+// dailyRollupWindow: ventana que lee el rollup 5m→daily. La retención de 5m
+// debe superarla o una caída larga purgaría buckets antes de agregarlos
+// (mismo fallo que #812 con el raw).
+const dailyRollupWindow = 35 * 24 * time.Hour
 
 // client_bw_raw guarda una muestra por (mac, router_id, ts): los bytes del
 // INTERVALO (delta entre contadores absolutos de dos sondeos) y el rate medio
@@ -368,7 +373,7 @@ func (s *Store) NightlyJob() {
 	if err := s.RollupRawTo5m(rollupRawWindow); err != nil {
 		log.Printf("[netpulse:clientbw] rollup raw->5m error: %v", err)
 	}
-	if err := s.Rollup5mToDaily(35 * 24 * time.Hour); err != nil {
+	if err := s.Rollup5mToDaily(dailyRollupWindow); err != nil {
 		log.Printf("[netpulse:clientbw] rollup 5m->daily error: %v", err)
 	}
 	if err := s.Purge(); err != nil {

@@ -187,8 +187,8 @@ func TestPurgeRaw(t *testing.T) {
 
 func TestPurge5m(t *testing.T) {
 	s := openTestDB(t)
-	old := time.Now().Add(-400 * 24 * time.Hour)
-	recent := time.Now().Add(-1 * time.Hour)
+	old := time.Now().Add(-45 * 24 * time.Hour)
+	recent := time.Now().Add(-35 * 24 * time.Hour)
 	for _, ts := range []time.Time{old, recent} {
 		bucketMs := (ts.UnixMilli() / int64(BucketMS)) * int64(BucketMS)
 		_, err := s.db.Exec(`INSERT OR REPLACE INTO port_series_5m
@@ -390,5 +390,15 @@ func TestNightlyJobBackfillsGapBeyond48h(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("el tramo >48h no se agregó (bug #812): bucket %d, n=%d", bucket, n)
+	}
+}
+
+// La retención de 5m tiene que superar la ventana del rollup diario. Si baja,
+// una caída larga purgaría buckets antes de agregarlos y abriría un hueco
+// permanente en la serie diaria (mismo fallo que #812 con el raw).
+func TestBucketRetentionOutlivesDailyRollup(t *testing.T) {
+	if BucketRetentionMS <= dailyRollupWindow.Milliseconds() {
+		t.Fatalf("BucketRetentionMS (%d ms) debe superar el rollup diario (%d ms)",
+			BucketRetentionMS, dailyRollupWindow.Milliseconds())
 	}
 }
