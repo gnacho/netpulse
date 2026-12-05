@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gnacho/netpulse/server-go/internal/adapters"
+	"github.com/gnacho/netpulse/server-go/internal/baselines"
 	"github.com/gnacho/netpulse/server-go/internal/db"
 	"github.com/gnacho/netpulse/server-go/internal/sse"
 	"github.com/gnacho/netpulse/server-go/internal/wgseries"
@@ -64,6 +65,10 @@ type Poller struct {
 	// muestra de peers por router (#2019).
 	wgMu        sync.Mutex
 	wgLastWrite map[string]int64
+
+	// baselines alimenta el histórico por hora de la semana (#333/#2291).
+	// nil → sin baseline (tests y modo demo).
+	baselines *baselines.Store
 }
 
 // New crea el poller. interval fija la cadencia del ticker (segundos de la
@@ -130,6 +135,10 @@ func (p *Poller) tickOnce() {
 // SetEnrich fija el hook de enriquecimiento del overview (main lo cablea con
 // las inyecciones kv del httpapi).
 func (p *Poller) SetEnrich(fn func(*adapters.Overview)) { p.enrich = fn }
+
+// SetBaselines conecta el baseline por hora de la semana. main lo llama una
+// vez al arrancar; nil lo deja apagado.
+func (p *Poller) SetBaselines(b *baselines.Store) { p.baselines = b }
 
 // stopWait acota cuánto espera Stop al tick en curso. Issue #481: un sondeo
 // SNMP/SSH lento (o una primitiva de red sin deadline) no debe colgar el
@@ -207,7 +216,8 @@ func (p *Poller) tick() {
 // no esté configurado, porque overview.adguard siempre va presente (SPEC §6).
 func (p *Poller) persist(overview *adapters.Overview) {
 	ts := db.NowMS()
-	for _, row := range p.adapter.GetMetricsRows(context.Background()) {
+	rows := p.adapter.GetMetricsRows(context.Background())
+	for _, row := range rows {
 		if _, err := p.db.Exec(
 			"INSERT INTO metrics (router_id, ts, cpu, ram, temp, latency_ms, rx_bps, tx_bps) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 			row.RouterID, ts, row.CPU, row.RAM, row.Temp, row.LatencyMs, row.RxBps, row.TxBps,
@@ -215,6 +225,7 @@ func (p *Poller) persist(overview *adapters.Overview) {
 			log.Printf("[netpulse] poller tick error (metrics): %v", err)
 		}
 	}
+	p.observeBaselines(rows, ts)
 	p.mu.RLock()
 	ag := p.lastAdguard
 	p.mu.RUnlock()
@@ -227,6 +238,29 @@ func (p *Poller) persist(overview *adapters.Overview) {
 		}
 	}
 	p.persistWireGuard(overview, ts)
+}
+
+// observeBaselines incorpora al baseline las métricas escalares de cada
+// unidad. Se salta las que el adapter no reportó (puntero nil) para no
+// inventar un cero.
+func (p *Poller) observeBaselines(rows []adapters.MetricsRow, ts int64) {
+	if p.baselines == nil {
+		return
+	}
+	t := time.UnixMilli(ts)
+	for _, row := range rows {
+		observe := func(metric string, v *float64) {
+			if v != nil {
+				p.baselines.Observe(row.RouterID, metric, *v, t)
+			}
+		}
+		observe(baselines.MetricCPU, row.CPU)
+		observe(baselines.MetricRAM, row.RAM)
+		observe(baselines.MetricTemp, row.Temp)
+		observe(baselines.MetricWANLatency, row.LatencyMs)
+		observe(baselines.MetricWANRxBps, row.RxBps)
+		observe(baselines.MetricWANTxBps, row.TxBps)
+	}
 }
 
 // persistWireGuard guarda el acumulado de cada peer de WireGuard para poder
