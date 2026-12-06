@@ -1202,7 +1202,7 @@ func (d *DB) NightlyJob() {
 	// 5) VACUUM solo si el freelist creció (> ~4 MB con page_size 4096)
 	var freelist int
 	if err := d.QueryRow("PRAGMA freelist_count").Scan(&freelist); err == nil && freelist > 1024 {
-		if _, err := d.Exec("VACUUM"); err != nil {
+		if err := d.vacuum(); err != nil {
 			log.Printf("[netpulse] warning: VACUUM failed: %v", err)
 		} else {
 			log.Printf("[netpulse] rollup nocturno: VACUUM tras freelist=%d", freelist)
@@ -1242,6 +1242,40 @@ func (d *DB) NightlyJob() {
 	if d.WGSeries != nil {
 		d.WGSeries.NightlyJob()
 	}
+}
+
+// vacuum ejecuta VACUUM con temp_store=FILE y luego restaura el modo que
+// tenía la conexión. VACUUM reconstruye la BD entera en la base temporal y
+// después la copia encima de la original: con temp_store=MEMORY (el default
+// desde #1700) esa copia completa vive en RAM. Medido con una BD de 649 MB:
+// 686 MB de RSS pico en MEMORY frente a 8 MB en FILE; un contenedor con
+// límite de 512 MB moría por OOM en mitad del rollup nocturno. En FILE la
+// copia va a un temporal en disco, una vez por noche como mucho, así que no
+// reabre el volumen de escrituras que #1700 eliminó. VACUUM INTO (backups)
+// escribe directo en el fichero destino y no pasa por la base temporal.
+//
+// Todo corre en una *sql.Conn reservada: con MaxOpenConns(1) es la misma
+// conexión compartida, y ninguna otra query puede colarse mientras el
+// pragma está cambiado.
+func (d *DB) vacuum() error {
+	ctx := context.Background()
+	conn, err := d.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	var prev int
+	if err := conn.QueryRowContext(ctx, "PRAGMA temp_store").Scan(&prev); err != nil {
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, "PRAGMA temp_store = FILE"); err != nil {
+		return err
+	}
+	_, vacErr := conn.ExecContext(ctx, "VACUUM")
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA temp_store = %d", prev)); err != nil {
+		log.Printf("[netpulse] warning: could not restore temp_store=%d after VACUUM: %v", prev, err)
+	}
+	return vacErr
 }
 
 // BucketMS es el tamaño del bucket medio en ms (5 minutos).
