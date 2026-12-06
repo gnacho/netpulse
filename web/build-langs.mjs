@@ -48,6 +48,9 @@ function fixAssets(html) {
     .replace(/src="(?!\/|https?:|data:)([^"]*)"/g, 'src="/$1"')
     .replace(/poster="(?!\/|https?:|data:)([^"]*)"/g, 'poster="/$1"')
     .replace(/href="(?!\/|https?:|data:|#)([^"]*)"/g, 'href="/$1"')
+    // El prerender corre en un viewport ancho y el JS deja el video en
+    // preload="auto". Se guarda metadata y el runtime lo sube en escritorio.
+    .replace(/preload="auto"/g, 'preload="metadata"')
 }
 
 // Sustituye el bloque canonical/hreflang por el de la URL limpia del idioma.

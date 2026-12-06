@@ -1672,25 +1672,57 @@ function initNav() {
 function initHeroVideo() {
     const video = document.getElementById('heroVideo');
     const sound = document.getElementById('heroSound');
+    const playBtn = document.getElementById('heroPlay');
     if (!video || !sound)
         return;
     const saveData = navigator.connection?.saveData;
-    const play = () => { const p = video.play(); if (p && typeof p.catch === 'function')
-        p.catch(() => { }); };
+    const showPlay = () => { if (playBtn)
+        playBtn.hidden = false; };
+    const hidePlay = () => { if (playBtn)
+        playBtn.hidden = true; };
+    const play = () => {
+        const p = video.play();
+        if (p && typeof p.catch === 'function')
+            p.catch(() => { showPlay(); });
+    };
     const pause = () => video.pause();
+    video.addEventListener('playing', hidePlay);
     if (reduceMotion || saveData) {
         video.loop = false;
         video.controls = true;
+        hidePlay();
     }
     else {
+        // El vídeo vive debajo del hero: precarga al acercarse, no al cargar.
+        if ('IntersectionObserver' in window) {
+            const warm = new IntersectionObserver((entries) => {
+                entries.forEach((e) => {
+                    if (!e.isIntersecting)
+                        return;
+                    warm.disconnect();
+                    if (video.paused && video.preload !== 'auto') {
+                        video.preload = 'auto';
+                        try {
+                            video.load();
+                        }
+                        catch { /* noop */ }
+                    }
+                });
+            }, { rootMargin: '150px 0px' });
+            warm.observe(video);
+        }
         let inView = false;
         // Histéresis: arranca al 50% visible y para al 20%, para no parpadear
         // en el borde. Con sonido no se reanuda solo: manda el usuario.
         const setState = (ratio) => {
             if (ratio >= 0.5) {
                 inView = true;
-                if (video.muted)
+                if (video.muted) {
                     play();
+                    // Hay navegadores que ignoran play() en silencio sin rechazar.
+                    window.setTimeout(() => { if (video.muted && video.paused)
+                        showPlay(); }, 1200);
+                }
             }
             else if (ratio <= 0.2) {
                 inView = false;
@@ -1714,6 +1746,7 @@ function initHeroVideo() {
         });
     }
     sound.addEventListener('click', () => {
+        hidePlay();
         video.muted = false;
         video.loop = false;
         video.controls = true;
@@ -1724,6 +1757,13 @@ function initHeroVideo() {
         play();
         video.parentElement?.classList.add('has-sound');
     });
+    if (playBtn) {
+        playBtn.addEventListener('click', () => {
+            hidePlay();
+            video.muted = true;
+            play();
+        });
+    }
 }
 document.addEventListener('DOMContentLoaded', () => {
     initAppearance();

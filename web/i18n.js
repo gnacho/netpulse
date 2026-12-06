@@ -1131,7 +1131,7 @@ let CURRENT = detectLang();
    ============================================================ */
 const I18N_EXTRA = {
     en: {
-        hero: { sound: 'Watch with sound', video: '40-second video: NetPulse in action' },
+        hero: { sound: 'Watch with sound', video: '40-second video: NetPulse in action', play: 'Play' },
         nav: { how: 'How it works', free: 'Free', faq: 'FAQ' },
         how: {
             eyebrow: 'How it works',
@@ -1465,7 +1465,7 @@ const I18N_EXTRA = {
         },
     },
     es: {
-        hero: { sound: 'Verlo con sonido', video: 'Vídeo de 40 segundos: NetPulse en acción' },
+        hero: { sound: 'Verlo con sonido', video: 'Vídeo de 40 segundos: NetPulse en acción', play: 'Reproducir' },
         nav: { how: 'Cómo funciona', free: 'Gratis', faq: 'FAQ' },
         how: {
             eyebrow: 'Cómo funciona',
@@ -1799,7 +1799,7 @@ const I18N_EXTRA = {
         },
     },
     zh: {
-        hero: { sound: '有声观看', video: '40 秒视频：NetPulse 实际运行' },
+        hero: { sound: '有声观看', video: '40 秒视频：NetPulse 实际运行', play: '播放' },
         nav: { how: '工作原理', free: '免费', faq: '常见问题' },
         how: {
             eyebrow: '工作原理',
@@ -1854,7 +1854,7 @@ const I18N_EXTRA = {
         install: { auto: '更新自动完成：内置自动更新器每 24 小时检查一次，以原子交换方式应用新版本。你也可以重新运行安装脚本，或用 sh install.sh --uninstall 卸载。' },
     },
     ar: {
-        hero: { sound: 'شاهده مع الصوت', video: 'فيديو مدته 40 ثانية: NetPulse أثناء العمل' },
+        hero: { sound: 'شاهده مع الصوت', video: 'فيديو مدته 40 ثانية: NetPulse أثناء العمل', play: 'تشغيل' },
         nav: { how: 'كيف يعمل', free: 'مجاني', faq: 'الأسئلة الشائعة' },
         how: {
             eyebrow: 'كيف يعمل',
@@ -1909,7 +1909,7 @@ const I18N_EXTRA = {
         install: { auto: 'التحديثات تعتني بنفسها: المحدّث التلقائي المدمج يفحص كل 24 ساعة ويطبق الإصدارات الجديدة بتبديل ذري. ويمكنك أيضًا إعادة تشغيل المثبّت أو الإزالة عبر sh install.sh --uninstall.' },
     },
     hi: {
-        hero: { sound: 'आवाज़ के साथ देखें', video: '40 सेकंड का वीडियो: NetPulse काम करते हुए' },
+        hero: { sound: 'आवाज़ के साथ देखें', video: '40 सेकंड का वीडियो: NetPulse काम करते हुए', play: 'चलाएँ' },
         nav: { how: 'कैसे काम करता है', free: 'मुफ़्त', faq: 'सामान्य प्रश्न' },
         how: {
             eyebrow: 'कैसे काम करता है',
@@ -1964,7 +1964,7 @@ const I18N_EXTRA = {
         install: { auto: 'अपडेट अपने आप होते हैं: बिल्ट-इन ऑटो-अपडेटर हर 24 घंटे जांचता है और नए वर्शन एटॉमिक स्वैप से लागू करता है। आप इंस्टॉलर दोबारा चला सकते हैं या sh install.sh --uninstall से हटा सकते हैं।' },
     },
     pt: {
-        hero: { sound: 'Ver com som', video: 'Vídeo de 40 segundos: o NetPulse em ação' },
+        hero: { sound: 'Ver com som', video: 'Vídeo de 40 segundos: o NetPulse em ação', play: 'Reproduzir' },
         nav: { how: 'Como funciona', free: 'Grátis', faq: 'FAQ' },
         how: {
             eyebrow: 'Como funciona',
@@ -2019,7 +2019,7 @@ const I18N_EXTRA = {
         install: { auto: 'As atualizações cuidam de si: o auto-updater integrado verifica a cada 24 h e aplica novas versões com troca atómica. Também pode reexecutar o instalador ou desinstalar com sh install.sh --uninstall.' },
     },
     fr: {
-        hero: { sound: 'Regarder avec le son', video: 'Vidéo de 40 secondes : NetPulse en action' },
+        hero: { sound: 'Regarder avec le son', video: 'Vidéo de 40 secondes : NetPulse en action', play: 'Lire' },
         nav: { how: 'Fonctionnement', free: 'Gratuit', faq: 'FAQ' },
         how: {
             eyebrow: 'Fonctionnement',
@@ -2074,7 +2074,7 @@ const I18N_EXTRA = {
         install: { auto: 'Les mises à jour se gèrent seules : l’auto-updater intégré vérifie toutes les 24 h et applique les nouvelles versions par échange atomique. Vous pouvez aussi relancer l’installateur ou désinstaller avec sh install.sh --uninstall.' },
     },
     ja: {
-        hero: { sound: '音声付きで見る', video: '40秒の動画：動作中の NetPulse' },
+        hero: { sound: '音声付きで見る', video: '40秒の動画：動作中の NetPulse', play: '再生' },
         nav: { how: '仕組み', free: '無料', faq: 'よくある質問' },
         how: {
             eyebrow: '仕組み',
@@ -2129,7 +2129,7 @@ const I18N_EXTRA = {
         install: { auto: '更新は自動です:内蔵アップデーターが24時間ごとに確認し、新バージョンをアトミックスワップで適用します。インストーラーの再実行や sh install.sh --uninstall での削除も可能です。' },
     },
     ru: {
-        hero: { sound: 'Смотреть со звуком', video: '40-секундное видео: NetPulse в работе' },
+        hero: { sound: 'Смотреть со звуком', video: '40-секундное видео: NetPulse в работе', play: 'Воспроизвести' },
         nav: { how: 'Как работает', free: 'Бесплатно', faq: 'FAQ' },
         how: {
             eyebrow: 'Как работает',
@@ -2184,7 +2184,7 @@ const I18N_EXTRA = {
         install: { auto: 'Обновления происходят сами: встроенный авто-апдейтер проверяет каждые 24 ч и применяет новые версии атомарной заменой. Можно также перезапустить установщик или удалить через sh install.sh --uninstall.' },
     },
     de: {
-        hero: { sound: 'Mit Ton ansehen', video: '40-Sekunden-Video: NetPulse in Aktion' },
+        hero: { sound: 'Mit Ton ansehen', video: '40-Sekunden-Video: NetPulse in Aktion', play: 'Abspielen' },
         nav: { how: 'So funktioniert’s', free: 'Kostenlos', faq: 'FAQ' },
         how: {
             eyebrow: 'So funktioniert’s',
