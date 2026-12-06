@@ -387,14 +387,71 @@ chmod 0755 /tmp/netpulse-agent.new
 say "binary downloaded and verified"
 # #1853: el servicio se para AQUI, con el binario ya descargado y verificado.
 # Pararlo antes dejaba el router sin agente si la descarga fallaba. Hay que
-# pararlo igualmente: /tmp es tmpfs y /usr es overlay, asi que mv escribe el
-# destino y un binario en ejecucion da ETXTBSY. Si el reemplazo falla, se
-# vuelve a arrancar el anterior en vez de dejarlo caido.
+# pararlo igualmente: /tmp es tmpfs y /usr es overlay, asi que reemplazar un
+# binario en ejecucion da ETXTBSY. Si el reemplazo falla, se vuelve a arrancar
+# el anterior en vez de dejarlo caido.
+# #2310: antes de parar se guarda una copia del binario actual en /tmp (tmpfs,
+# no consume overlay): es el failback para volver atras si el binario nuevo no
+# arranca.
+cp -f "$BIN" /tmp/netpulse-agent.prev 2>/dev/null || true
+
+# #2310: elegir el camino segun quepa o no una copia junto al destino. Borrar
+# sin parar NO libera el inodo (el proceso sigue vivo con el ejecutable como
+# "deleted"), asi que el espacio del overlay solo vuelve al parar el servicio;
+# y Linux no deja cambiar el ejecutable de un proceso vivo, asi que el reinicio
+# es obligatorio. Lo que se minimiza es el tiempo entre stop y start.
+#   - Si cabe una copia junto al destino, se escribe "$BIN.new" en el MISMO
+#     filesystem y luego el rename es atomico e instantaneo: la ventana de
+#     interrupcion es solo el stop/start.
+#   - Si no cabe (overlay pequeno), se para, se borra el binario viejo y se
+#     copia el nuevo en su sitio: una sola copia, con la copia dentro de la
+#     ventana de interrupcion.
+if cp /tmp/netpulse-agent.new "$BIN.new" 2>/dev/null; then
+	chmod 0755 "$BIN.new"
+	RENAME_READY=1
+else
+	RENAME_READY=0
+fi
+
 [ -f "$INIT" ] && "$INIT" stop >/dev/null 2>&1 || true
-if ! mv -f /tmp/netpulse-agent.new "$BIN"; then
-	echo "netpulse-agent: could not replace $BIN, restarting the previous agent" >&2
+
+if [ "$RENAME_READY" = "1" ]; then
+	# Rename en el mismo filesystem: atomico e instantaneo.
+	if ! mv -f "$BIN.new" "$BIN"; then
+		rm -f "$BIN.new"
+		echo "netpulse-agent: could not replace $BIN, restarting the previous agent" >&2
+		[ -f "$INIT" ] && "$INIT" start >/dev/null 2>&1 || true
+		exit 23
+	fi
+else
+	# Sin espacio para una copia junto al destino: borrar el viejo (ya parado,
+	# el inodo se libera) y copiar el nuevo (una sola copia en overlay).
+	rm -f "$BIN"
+	if ! cp /tmp/netpulse-agent.new "$BIN" 2>/dev/null; then
+		echo "netpulse-agent: could not replace $BIN, restoring the previous agent" >&2
+		cp -f /tmp/netpulse-agent.prev "$BIN" 2>/dev/null || true
+		chmod 0755 "$BIN" 2>/dev/null || true
+		[ -f "$INIT" ] && "$INIT" start >/dev/null 2>&1 || true
+		exit 23
+	fi
+	chmod 0755 "$BIN"
+fi
+
+# #2310: comprobar que el binario nuevo responde antes de arrancar el servicio;
+# si no, restaurar el anterior desde /tmp y arrancar. El timeout corto evita
+# colgar la instalacion en un binario que no termina.
+VER_OK=1
+if command -v timeout >/dev/null 2>&1; then
+	timeout 5 "$BIN" -version >/dev/null 2>&1 || VER_OK=0
+else
+	"$BIN" -version >/dev/null 2>&1 || VER_OK=0
+fi
+if [ "$VER_OK" != "1" ]; then
+	echo "netpulse-agent: the new binary failed its -version check, restoring the previous agent" >&2
+	cp -f /tmp/netpulse-agent.prev "$BIN" 2>/dev/null || true
+	chmod 0755 "$BIN" 2>/dev/null || true
 	[ -f "$INIT" ] && "$INIT" start >/dev/null 2>&1 || true
-	exit 23
+	exit 25
 fi
 fi
 

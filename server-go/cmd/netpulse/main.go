@@ -838,7 +838,7 @@ func run() error {
 		pushDep = pushNotifier
 	}
 
-	handler := httpapi.NewHandler(httpapi.Deps{
+	handler, startAgentAutoUpgrade := httpapi.NewHandlerWithBoot(httpapi.Deps{
 		Config:           cfg,
 		Push:             pushDep,
 		DB:               dbHandle,
@@ -957,6 +957,10 @@ func run() error {
 		if dnsIng != nil {
 			go dnsIng.Run(ctxDNS)
 		}
+		// #2310: auto-upgrade de la flota al arrancar (una vez por versión
+		// embebida). Lanza una goroutine con su propio retardo (90 s) para que
+		// el listener esté arriba antes de que los agentes descarguen el binario.
+		startAgentAutoUpgrade()
 		if cfg.Onbox {
 			errCh <- srv.ListenAndServeTLS("", "")
 		} else {
