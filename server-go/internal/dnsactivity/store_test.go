@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/adapters"
 	"github.com/gnacho/netpulse/server-go/internal/logonce"
 )
@@ -17,14 +18,14 @@ func TestTopForMACAggregatesAndOrders(t *testing.T) {
 	st := NewStore(d)
 	ctx := context.Background()
 	hour := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
+	m1 := macaddr.MustParse("AA:BB:CC:DD:EE:01")
+	m2 := macaddr.MustParse("AA:BB:CC:DD:EE:02")
 
 	if err := st.Apply(ctx,
 		[]Bucket{
-			// La ingesta guarda la MAC de device_seen (mayúsculas); la API
-			// consulta con la de la ruta normalizada (minúsculas).
-			{MAC: "AA:BB:CC:DD:EE:01", Domain: "a.example", Hour: hour, Queries: 5, Blocked: 1, FirstSeen: hour, LastSeen: hour.Add(time.Minute)},
-			{MAC: "AA:BB:CC:DD:EE:01", Domain: "b.example", Hour: hour, Queries: 9, Blocked: 0, FirstSeen: hour, LastSeen: hour},
-			{MAC: "AA:BB:CC:DD:EE:02", Domain: "c.example", Hour: hour, Queries: 50, Blocked: 0, FirstSeen: hour, LastSeen: hour},
+			{MAC: m1, Domain: "a.example", Hour: hour, Queries: 5, Blocked: 1, FirstSeen: hour, LastSeen: hour.Add(time.Minute)},
+			{MAC: m1, Domain: "b.example", Hour: hour, Queries: 9, Blocked: 0, FirstSeen: hour, LastSeen: hour},
+			{MAC: m2, Domain: "c.example", Hour: hour, Queries: 50, Blocked: 0, FirstSeen: hour, LastSeen: hour},
 		},
 		nil); err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -32,7 +33,7 @@ func TestTopForMACAggregatesAndOrders(t *testing.T) {
 
 	from := hour.Add(-time.Hour)
 	to := hour.Add(2 * time.Hour)
-	top, err := st.TopForMAC(ctx, "aa:bb:cc:dd:ee:01", from, to, 10)
+	top, err := st.TopForMAC(ctx, macaddr.MustParse("aa:bb:cc:dd:ee:01"), from, to, 10)
 	if err != nil {
 		t.Fatalf("TopForMAC: %v", err)
 	}
@@ -46,7 +47,7 @@ func TestTopForMACAggregatesAndOrders(t *testing.T) {
 		t.Errorf("segundo = %+v", top[1])
 	}
 
-	q, b, err := st.TotalsForMAC(ctx, "aa:bb:cc:dd:ee:01", from, to)
+	q, b, err := st.TotalsForMAC(ctx, macaddr.MustParse("aa:bb:cc:dd:ee:01"), from, to)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,10 +61,11 @@ func TestTopUsesWindow(t *testing.T) {
 	st := NewStore(d)
 	ctx := context.Background()
 	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	m1 := macaddr.MustParse("AA:BB:CC:DD:EE:01")
 
 	if err := st.Apply(ctx, []Bucket{
-		{MAC: "m1", Domain: "old.example", Hour: now.Add(-30 * time.Hour), Queries: 99, FirstSeen: now, LastSeen: now},
-		{MAC: "m1", Domain: "new.example", Hour: now.Add(-time.Hour), Queries: 3, FirstSeen: now, LastSeen: now},
+		{MAC: m1, Domain: "old.example", Hour: now.Add(-30 * time.Hour), Queries: 99, FirstSeen: now, LastSeen: now},
+		{MAC: m1, Domain: "new.example", Hour: now.Add(-time.Hour), Queries: 3, FirstSeen: now, LastSeen: now},
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -82,16 +84,19 @@ func TestNewDomains(t *testing.T) {
 	st := NewStore(d)
 	ctx := context.Background()
 	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	m1 := macaddr.MustParse("AA:BB:CC:DD:EE:01")
+	m2 := macaddr.MustParse("AA:BB:CC:DD:EE:02")
+	m3 := macaddr.MustParse("AA:BB:CC:DD:EE:03")
 
 	if err := st.Apply(ctx, nil, []FirstSeen{
-		{Domain: "new.example", MAC: "m1", FirstSeenMS: now.Add(-time.Minute).UnixMilli()},
-		{Domain: "old.example", MAC: "m2", FirstSeenMS: now.Add(-72 * time.Hour).UnixMilli()},
+		{Domain: "new.example", MAC: m1, FirstSeenMS: now.Add(-time.Minute).UnixMilli()},
+		{Domain: "old.example", MAC: m2, FirstSeenMS: now.Add(-72 * time.Hour).UnixMilli()},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	// Repetir no debe duplicar ni mover la fecha.
 	if err := st.Apply(ctx, nil, []FirstSeen{
-		{Domain: "new.example", MAC: "m3", FirstSeenMS: now.UnixMilli()},
+		{Domain: "new.example", MAC: m3, FirstSeenMS: now.UnixMilli()},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +105,7 @@ func TestNewDomains(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Domain != "new.example" || got[0].MAC != "m1" {
+	if len(got) != 1 || got[0].Domain != "new.example" || got[0].MAC != m1 {
 		t.Errorf("new domains = %+v", got)
 	}
 }
@@ -110,7 +115,8 @@ func TestApplyIsAdditive(t *testing.T) {
 	st := NewStore(d)
 	ctx := context.Background()
 	hour := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
-	b := Bucket{MAC: "m1", Domain: "a.example", Hour: hour, Queries: 2, Blocked: 1,
+	m1 := macaddr.MustParse("AA:BB:CC:DD:EE:01")
+	b := Bucket{MAC: m1, Domain: "a.example", Hour: hour, Queries: 2, Blocked: 1,
 		FirstSeen: hour.Add(time.Minute), LastSeen: hour.Add(2 * time.Minute)}
 
 	if err := st.Apply(ctx, []Bucket{b}, nil); err != nil {
@@ -126,7 +132,7 @@ func TestApplyIsAdditive(t *testing.T) {
 
 	var queries, blocked, first, last int64
 	if err := d.QueryRow(`SELECT queries, blocked, first_seen, last_seen FROM dns_activity
-		WHERE mac='m1' AND domain='a.example'`).Scan(&queries, &blocked, &first, &last); err != nil {
+		WHERE mac='AA:BB:CC:DD:EE:01' AND domain='a.example'`).Scan(&queries, &blocked, &first, &last); err != nil {
 		t.Fatal(err)
 	}
 	if queries != 5 || blocked != 1 {
@@ -139,6 +145,7 @@ func TestApplyIsAdditive(t *testing.T) {
 
 func TestResolveMACsCanonicalizes(t *testing.T) {
 	d := testDB(t)
+	m1 := macaddr.MustParse("02:00:00:00:00:01")
 	if _, err := d.Exec(`INSERT INTO device_seen (mac, first_seen, last_seen, ip) VALUES
 		('02:00:00:00:00:01', 0, 0, ' 192.0.2.42 ')`); err != nil {
 		t.Fatal(err)
@@ -147,7 +154,7 @@ func TestResolveMACsCanonicalizes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if macs["192.0.2.42"] != "02:00:00:00:00:01" {
+	if macs["192.0.2.42"] != m1 {
 		t.Errorf("mapa = %+v", macs)
 	}
 }
@@ -160,6 +167,8 @@ func TestResolveMACsNormalizesAndSkipsInvalidRows(t *testing.T) {
 	d := testDB(t)
 	st := NewStore(d)
 	ctx := context.Background()
+	mAA := macaddr.MustParse("02:00:00:00:00:AA")
+	mBB := macaddr.MustParse("02:00:00:00:00:BB")
 
 	if _, err := d.Exec(`INSERT INTO device_seen (mac, first_seen, last_seen, ip) VALUES
 		('02:00:00:00:00:aa', 0, 0, '192.0.2.10'),
@@ -175,7 +184,7 @@ func TestResolveMACsNormalizesAndSkipsInvalidRows(t *testing.T) {
 	}
 
 	t.Run("fila en minúsculas se canonicaliza para que TotalsForMAC la encuentre", func(t *testing.T) {
-		if macs["192.0.2.10"] != "02:00:00:00:00:AA" {
+		if macs["192.0.2.10"] != mAA {
 			t.Errorf("resolveMACs[192.0.2.10] = %q, esperaba 02:00:00:00:00:AA", macs["192.0.2.10"])
 		}
 		now := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
@@ -185,7 +194,7 @@ func TestResolveMACsNormalizesAndSkipsInvalidRows(t *testing.T) {
 		if err := st.Apply(ctx, buckets, firsts); err != nil {
 			t.Fatalf("Apply: %v", err)
 		}
-		q, _, err := st.TotalsForMAC(ctx, "02:00:00:00:00:AA", now.Add(-time.Hour), now.Add(time.Hour))
+		q, _, err := st.TotalsForMAC(ctx, mAA, now.Add(-time.Hour), now.Add(time.Hour))
 		if err != nil {
 			t.Fatalf("TotalsForMAC: %v", err)
 		}
@@ -201,7 +210,7 @@ func TestResolveMACsNormalizesAndSkipsInvalidRows(t *testing.T) {
 	})
 
 	t.Run("fila con MAC vacía no pisa una MAC válida de la misma IP", func(t *testing.T) {
-		if got := macs["192.0.2.12"]; got != "02:00:00:00:00:BB" {
+		if got := macs["192.0.2.12"]; got != mBB {
 			t.Fatalf("resolveMACs[192.0.2.12] = %q, esperaba 02:00:00:00:00:BB", got)
 		}
 	})
@@ -227,7 +236,7 @@ func TestResolveMACsWarnsOncePerInvalidMAC(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	var macs map[string]string
+	var macs map[string]macaddr.MAC
 	for i := 0; i < 3; i++ {
 		var err error
 		macs, err = resolveMACs(ctx, d)
@@ -240,7 +249,7 @@ func TestResolveMACsWarnsOncePerInvalidMAC(t *testing.T) {
 		!strings.Contains(lines[0], `"no-es-mac"`) {
 		t.Fatalf("avisos = %q, esperaba uno solo con prefijo y valor crudo", lines)
 	}
-	if macs["192.0.2.22"] != "02:00:00:00:00:01" {
+	if macs["192.0.2.22"] != macaddr.MustParse("02:00:00:00:00:01") {
 		t.Fatalf("resolveMACs[192.0.2.22] = %q, esperaba 02:00:00:00:00:01", macs["192.0.2.22"])
 	}
 	if got, ok := macs["192.0.2.20"]; ok {
@@ -248,5 +257,29 @@ func TestResolveMACsWarnsOncePerInvalidMAC(t *testing.T) {
 	}
 	if got, ok := macs["192.0.2.21"]; ok {
 		t.Fatalf("fila con MAC vacía no debía atribuirse: %q", got)
+	}
+}
+
+// TestSkipsCorruptLegacyMACRows comprueba que filas heredadas con MAC corrupta
+// en dns_domain_first se descartan sin romper NewDomains.
+func TestSkipsCorruptLegacyMACRows(t *testing.T) {
+	d := testDB(t)
+	st := NewStore(d)
+	ctx := context.Background()
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	validMAC := macaddr.MustParse("02:00:00:00:00:01")
+
+	if _, err := d.Exec(`INSERT INTO dns_domain_first (domain, first_seen, mac) VALUES
+		('corrupt.example', ?, 'basura-no-mac'),
+		('ok.example', ?, '02:00:00:00:00:01')`,
+		now.Add(-time.Minute).UnixMilli(), now.Add(-2*time.Minute).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.NewDomains(ctx, now.Add(-time.Hour), now, 10)
+	if err != nil {
+		t.Fatalf("NewDomains falló por fila corrupta: %v", err)
+	}
+	if len(got) != 1 || got[0].Domain != "ok.example" || got[0].MAC != validMAC {
+		t.Fatalf("esperaba solo ok.example con %s, obtuve %+v", validMAC, got)
 	}
 }
