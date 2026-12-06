@@ -21,7 +21,11 @@ func TestScriptStopsOnlyOnceItCanInstall(t *testing.T) {
 	download := strings.Index(s, "/binary?arch=$GOARCH")
 	digest := strings.Index(s, "sha256 mismatch")
 	stop := strings.Index(s, `"$INIT" stop`)
-	replace := strings.Index(s, `mv -f /tmp/netpulse-agent.new "$BIN"`)
+	// #2310: el reemplazo del binario ahora pasa por dos ramas (rename atómico
+	// junto al destino o copia destructiva) y termina validando el binario con
+	// -version. Esa comprobación es el hito "binario nuevo en su sitio" y debe
+	// ir tras el stop (el servicio solo se para con el binario ya verificado).
+	replace := strings.Index(s, `"$BIN" -version`)
 	if download < 0 || digest < 0 || stop < 0 || replace < 0 {
 		t.Fatalf("falta un paso: download=%d digest=%d stop=%d replace=%d", download, digest, stop, replace)
 	}
