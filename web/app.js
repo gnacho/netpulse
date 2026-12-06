@@ -1505,12 +1505,6 @@ function renderShot(i) {
     const lang = (document.documentElement.lang || 'en').slice(0, 2);
     img.src = shotUrl(view);
     img.alt = (SHOT_ALT[view] && SHOT_ALT[view][lang]) || view;
-    // captura del hero: siempre la vista "overview", siguiendo idioma y tema
-    const hero = document.getElementById('heroShot');
-    if (hero) {
-        hero.src = shotUrl('overview');
-        hero.alt = (SHOT_ALT.overview && SHOT_ALT.overview[lang]) || 'NetPulse overview';
-    }
     if (cap)
         cap.textContent = t(`shots.s${shotIndex + 1}`);
     document.querySelectorAll('#shotThumbs .thumb').forEach((th, idx) => {
@@ -1672,6 +1666,105 @@ function initNav() {
             setOpen(false);
     });
 }
+/* ---------- hero: vídeo de 40 s ----------
+   En silencio y en bucle solo mientras se ve; "con sonido" lo reinicia con
+   audio y controles. Con movimiento reducido o ahorro de datos no arranca solo. */
+function initHeroVideo() {
+    const video = document.getElementById('heroVideo');
+    const sound = document.getElementById('heroSound');
+    const playBtn = document.getElementById('heroPlay');
+    if (!video || !sound)
+        return;
+    const saveData = navigator.connection?.saveData;
+    const showPlay = () => { if (playBtn)
+        playBtn.hidden = false; };
+    const hidePlay = () => { if (playBtn)
+        playBtn.hidden = true; };
+    const play = () => {
+        const p = video.play();
+        if (p && typeof p.catch === 'function')
+            p.catch(() => { showPlay(); });
+    };
+    const pause = () => video.pause();
+    video.addEventListener('playing', hidePlay);
+    if (reduceMotion || saveData) {
+        video.loop = false;
+        video.controls = true;
+        hidePlay();
+    }
+    else {
+        // El vídeo vive debajo del hero: precarga al acercarse, no al cargar.
+        if ('IntersectionObserver' in window) {
+            const warm = new IntersectionObserver((entries) => {
+                entries.forEach((e) => {
+                    if (!e.isIntersecting)
+                        return;
+                    warm.disconnect();
+                    if (video.paused && video.preload !== 'auto') {
+                        video.preload = 'auto';
+                        try {
+                            video.load();
+                        }
+                        catch { /* noop */ }
+                    }
+                });
+            }, { rootMargin: '150px 0px' });
+            warm.observe(video);
+        }
+        let inView = false;
+        // Histéresis: arranca al 50% visible y para al 20%, para no parpadear
+        // en el borde. Con sonido no se reanuda solo: manda el usuario.
+        const setState = (ratio) => {
+            if (ratio >= 0.5) {
+                inView = true;
+                if (video.muted) {
+                    play();
+                    // Hay navegadores que ignoran play() en silencio sin rechazar.
+                    window.setTimeout(() => { if (video.muted && video.paused)
+                        showPlay(); }, 1200);
+                }
+            }
+            else if (ratio <= 0.2) {
+                inView = false;
+                pause();
+            }
+        };
+        if ('IntersectionObserver' in window) {
+            new IntersectionObserver((entries) => {
+                entries.forEach((e) => setState(e.isIntersecting ? e.intersectionRatio : 0));
+            }, { threshold: [0, 0.2, 0.5] }).observe(video);
+        }
+        else {
+            inView = true;
+            play();
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden')
+                pause();
+            else if (inView && video.muted)
+                play();
+        });
+    }
+    sound.addEventListener('click', () => {
+        hidePlay();
+        video.muted = false;
+        video.loop = false;
+        video.controls = true;
+        try {
+            video.currentTime = 0;
+        }
+        catch { /* noop */ }
+        play();
+        video.parentElement?.classList.add('has-sound');
+    });
+    if (playBtn) {
+        playBtn.addEventListener('click', () => {
+            hidePlay();
+            video.muted = true;
+            play();
+        });
+    }
+}
 document.addEventListener('DOMContentLoaded', () => {
     initAppearance();
     initNav();
@@ -1687,4 +1780,5 @@ document.addEventListener('DOMContentLoaded', () => {
     initDemoEvent();
     heroCountUps();
     initGhMeta();
+    initHeroVideo();
 });
