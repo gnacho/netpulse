@@ -598,6 +598,42 @@ Es la pantalla más grande. Secciones principales:
 
 ---
 
+## Datos que guarda NetPulse
+
+NetPulse se ejecuta en tu servidor y guarda todo en `netpulse.db`, en el directorio de datos. No hay una nube de NetPulse. Esta tabla dice qué se guarda, dónde y cuánto tiempo. Las retenciones son las del código de esta versión y las purgas corren en el mantenimiento periódico del servidor.
+
+| Dato | Dónde | Qué contiene | Retención |
+|---|---|---|---|
+| Tráfico por cliente | `client_bw_raw`, `client_bw_5m`, `client_bw_daily` | MAC, router, bytes y bps por intervalo | 7 días (`clientbw.RawRetentionMS`), 40 días (`clientbw.BucketRetentionMS`) y diario sin purga |
+| Tráfico por puerto | `port_series_raw`, `port_series_5m`, `port_series_daily` | Router, puerto, bytes, tramas, errores, velocidad y bps | 7 días (`portseries.RawRetentionMS`), 40 días (`portseries.BucketRetentionMS`) y diario sin purga |
+| Clientes y atributos | `known_macs`, `device_overrides`, `device_attrib`, `device_seen`, `deleted_clients` | MAC, nombre, tipo, icono, VLAN, primera y última vez visto | 90 días los atributos de equipos no vistos (`db.AttribRetentionMS`), el resto hasta que lo borres |
+| Presencia e itinerancia | `device_events`, `roam_events`, `presence.*` | Transiciones online/offline, roaming entre APs y eventos de presencia | 30 días por defecto (`PresenceRetentionDays`, ajuste `presence.retention_days`), configurable, la poda se puede desactivar |
+| Personas y grupos | kv `presence.people.v1` | Nombre, grupo y dispositivos asociados | Hasta que los borres |
+| DNS y AdGuard | `dns_activity`, `dns_domain_first`, `adguard_stats` | MAC, dominio, consultas y bloqueos por hora. Dominios, no URLs ni contenido | 7 días el detalle (`db.DNSActivityRetentionMS`), 90 días el primer dominio visto (`db.DNSFirstsRetentionMS`), 7 días los contadores (`db.RetentionMS`) |
+| Alertas | `alert_log` | Tipo, título, descripción, router y variables (MAC, dominio, nombre), estado y cierre | 30 días por defecto (`alerts.DefaultRetentionDays`), hasta 365 (`maxRetentionDays`) |
+| Métricas de las unidades | `metrics`, `metrics_buckets`, `metrics_daily` | CPU, RAM, temperatura, latencia, tráfico y salud por unidad | 7 días el bruto (`db.RetentionMS`), 1 año los buckets (`db.BucketsRetentionMS`) y diario sin purga |
+| WireGuard | `wg_peer_series_raw`, `wg_peer_series_daily` | Clave pública del peer, bytes de subida y bajada | 7 días el bruto (`wgseries.RawRetentionMS`) y diario sin purga |
+| Test de velocidad | `speedtest_results` | Proveedor, servidor, bajada, subida, ping y fecha | 365 días (`speedtest.RawRetention`) |
+| Copias de configuración | `config_snapshots` | UCI de los routers. Puede incluir claves de WiFi, claves de WireGuard y credenciales de servicios | Las 30 últimas por router (`configbackup.maxPerRouter`) |
+| Accesos y usuarios | `users`, `sessions`, `api_tokens`, `login_attempts` | Usuario, hash de contraseña y rol, sesión y user agent, tokens hasheados, IP e intentos de login | Usuarios y tokens hasta que los borres o revoques, sesiones 30 días (`auth.SessionTTLMS`), intentos el contador del rate limit |
+| Notificaciones push | `push_subscriptions` | Endpoint del navegador y claves de suscripción | Hasta que las borres en Ajustes |
+| Topología y rack | `topology_overrides`, `racks`, `rack_mounts`, `rack_cables`, `device_rack_profile` | Posiciones, cables y perfiles que has dibujado | Hasta que los borres |
+| Auditoría y firmware | `orchestr_audit`, `firmware_upgrades`, `update_history` | Acciones aplicadas y su actor, versiones y resultados | Sin purga automática |
+| Red WiFi | `wifi_scans` | SSID, BSSID, canal, banda y señal de los APs vecinos | 48 horas (`pruneWifiScans`) |
+| Cortes de Internet | `internet_outages` | Objetivo, inicio, fin y resultado de cada caída | 30 días (`internethealth.retentionDays`) |
+| Rutas | `path_results` | Saltos, IPs y latencias de las trazas | Sin purga automática |
+| Ajustes y credenciales | `kv` | Ajustes, orden de nombres, baselines y credenciales de AdGuard, MQTT, Telegram, ntfy y webhook | Hasta que los cambies o los borres |
+
+**Lo que no se guarda.** NetPulse no captura paquetes ni guarda contenido ni URLs completas. Guarda los dominios del registro de consultas de AdGuard, por MAC y hora, durante 7 días, como dice la tabla, y AdGuard los reenvía a su DNS upstream como cualquier otro cliente. La interfaz no carga fuentes, scripts ni imágenes de terceros.
+
+**Copias, borrado y VACUUM.** Las copias de la base de datos que hagas tú y las que el actualizador guarda antes de una actualización contienen lo mismo y siguen la retención de esas copias. El journal de systemd guarda los logs del servicio con la retención que tenga el sistema. Borrar filas no reescribe de inmediato los bloques de SQLite. El VACUUM nocturno reorganiza la base y el cifrado de disco es la única garantía de que un bloque liberado no se pueda leer.
+
+**Salidas a Internet.** No hay una nube de NetPulse. El servidor sale a Internet solo para comprobar actualizaciones (GitHub), ejecutar un test de velocidad (M-Lab u otro proveedor), descargar firmware (downloads.openwrt.org), sondear los objetivos de Internet que configures, entregar notificaciones (tu SMTP, Telegram, ntfy o webhook) y publicar en tu broker MQTT. En todas, el proveedor ve la IP del servidor. Las notificaciones, MQTT y el push del navegador entregan el contenido que tú has configurado, que puede incluir el nombre del router, una MAC o un dominio. En el push, el payload va cifrado para el navegador. Nada de esto pasa por un servidor de NetPulse.
+
+**Quién responde.** Si despliegas NetPulse para otras personas, tú eres el responsable del tratamiento. La retención de presencia y del log de alertas se cambia en Ajustes, y el interruptor de historial permite desactivar la poda.
+
+---
+
 ## Home Assistant (MQTT)
 
 NetPulse puede publicar el estado de la flota en un broker MQTT para que **Home Assistant** lo descubra solo: Home Assistant entiende el protocolo de descubrimiento (MQTT Discovery) y crea los dispositivos y las entidades sin que los definas a mano. Es **opcional y viene desactivado**.
