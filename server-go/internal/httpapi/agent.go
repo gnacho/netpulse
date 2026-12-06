@@ -24,7 +24,9 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -713,11 +715,19 @@ func (s *server) agentBaseURL(r *http.Request) string {
 	if auth.IsSecureRequest(r) {
 		scheme = "https"
 	}
-	return scheme + "://" + r.Host
+	u := scheme + "://" + r.Host
+	// #2310: recordar la URL por la que un operador alcanza el panel. El
+	// auto-upgrade y el upgrade por SSH no tienen petición y, sin config,
+	// necesitan una URL a la que mandar al router a descargar el binario.
+	s.rememberAgentBaseURL(u)
+	return u
 }
 
-// agentConfigURL devuelve la URL base de los agentes desde la config, sin
-// petición (AGENT_URL > PUBLIC_URL). Vacío si ninguna está configurada.
+// agentBaseURLKey guarda en kv la última URL base buena vista (#2310).
+const agentBaseURLKey = "agents.baseurl"
+
+// agentConfigURL devuelve la URL base de los agentes sin petición:
+// AGENT_URL > PUBLIC_URL > última URL buena vista en kv.
 func (s *server) agentConfigURL() string {
 	if s.cfg != nil {
 		if s.cfg.AgentURL != "" {
@@ -727,7 +737,46 @@ func (s *server) agentConfigURL() string {
 			return s.cfg.PublicURL
 		}
 	}
+	if s.db != nil {
+		if u := kvGet(s.db.DB, agentBaseURLKey); u != "" {
+			return u
+		}
+	}
 	return ""
+}
+
+// usableAgentBaseURL filtra lo que no sirve para que un router descargue: solo
+// http/https, con IP no loopback o un nombre con dominio. Un host de una sola
+// etiqueta (el hostname del contenedor, "webs") lo resuelve el panel, no el
+// router, así que no se guarda.
+func usableAgentBaseURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	host := u.Hostname()
+	if host == "" || strings.EqualFold(host, "localhost") {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return !ip.IsLoopback() && !ip.IsUnspecified()
+	}
+	return strings.Contains(host, ".")
+}
+
+// rememberAgentBaseURL persiste la URL si sirve y cambió (best-effort: un
+// fallo de kv no rompe la petición que la descubrió).
+func (s *server) rememberAgentBaseURL(raw string) {
+	if s.db == nil || !usableAgentBaseURL(raw) {
+		return
+	}
+	if kvGet(s.db.DB, agentBaseURLKey) == raw {
+		return
+	}
+	_ = kvSetString(s.db.DB, agentBaseURLKey, raw)
 }
 
 // handleAgentInstallScript sirve el instalador desde el propio servidor
@@ -938,7 +987,10 @@ func (s *server) sshHostFor(slug string) string {
 }
 
 // handleAgentsList: slugs con token + last_seen + versión.
-func (s *server) handleAgentsList(w http.ResponseWriter, _ *http.Request) {
+func (s *server) handleAgentsList(w http.ResponseWriter, r *http.Request) {
+	// #2310: sembrar la última URL base buena vista (el panel pide esta lista
+	// al abrir la flota). Sin config, es la que usa el auto-upgrade.
+	_ = s.agentBaseURL(r)
 	out := []agentListItem{}
 	// Routers precargados en UNA consulta: con SetMaxOpenConns(1) un QueryRow
 	// dentro del bucle de rows de abajo esperaría la conexión que el rows
