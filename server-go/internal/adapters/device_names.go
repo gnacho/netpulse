@@ -127,3 +127,62 @@ func preferredName(e nameEvidence, order []string) (string, string) {
 // ReorderableNameSources son las fuentes que la preferencia global puede
 // mover. Las fijadas (nombre manual y alias de MAC conocida) quedan fuera.
 var ReorderableNameSources = []string{"reservation", "dhcp", "glinet", "mdns", "rdns"}
+
+// AvailableNameSources devuelve las fuentes reordenables que esta flota puede
+// producir, en el orden de fábrica (#2307). Solo GL.iNet depende de la flota:
+// su evidencia sale de un router de tipo glinet, mientras que reserva, DHCP,
+// mDNS y DNS inverso los puede dar cualquier unidad OpenWrt. Una fuente que no
+// puede aportar nada no se ofrece en Ajustes, porque el usuario la lee como un
+// fallo ("¿por qué me ofrece GL.iNet si mi router es un Xiaomi?").
+func AvailableNameSources(routers []Router) []string {
+	hasGlinet := false
+	for i := range routers {
+		if routers[i].Type == "glinet" {
+			hasGlinet = true
+			break
+		}
+	}
+	out := make([]string, 0, len(ReorderableNameSources))
+	for _, s := range ReorderableNameSources {
+		if s == "glinet" && !hasGlinet {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func isReorderableSource(source string) bool {
+	for _, s := range ReorderableNameSources {
+		if s == source {
+			return true
+		}
+	}
+	return false
+}
+
+// EffectiveNameOrder trata la preferencia guardada como un orden parcial
+// (#2307): las fuentes que la lista no menciona se añaden al final en el orden
+// de fábrica en vez de quedar apagadas. Sin esto, guardar un orden mientras no
+// hay un router GL.iNet dejaría esa fuente sin consultar nunca, incluso si el
+// router se añade después.
+func EffectiveNameOrder(stored []string) []string {
+	if len(stored) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(ReorderableNameSources))
+	seen := make(map[string]bool, len(ReorderableNameSources))
+	for _, s := range stored {
+		if seen[s] || !isReorderableSource(s) {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	for _, s := range ReorderableNameSources {
+		if !seen[s] {
+			out = append(out, s)
+		}
+	}
+	return out
+}

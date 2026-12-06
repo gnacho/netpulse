@@ -1887,7 +1887,7 @@ func (l *Live) preferredNameOrder() []string {
 	if err := l.db.QueryRow("SELECT value FROM kv WHERE key = ?", NameOrderKey).Scan(&raw); err != nil {
 		return nil
 	}
-	return PreferredNameSources(raw)
+	return EffectiveNameOrder(PreferredNameSources(raw))
 }
 
 // NameOrderKey es la clave kv de la preferencia global de fuentes (#2163).

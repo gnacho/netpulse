@@ -32,23 +32,41 @@ function normalize(list: unknown): Source[] {
   return out
 }
 
+/**
+ * Orden de las fuentes disponibles siguiendo el guardado (#2307). Una fuente
+ * que la preferencia no menciona va al final en el orden de fábrica: el
+ * servidor lo completa igual, así que la tarjeta enseña lo que va a aplicar.
+ * Nunca se pinta una fuente que la flota no pueda producir, como GL.iNet sin
+ * ningún router GL.iNet.
+ */
+function orderFor(available: Source[], saved: Source[]): Source[] {
+  const ordered = saved.filter((s) => available.includes(s))
+  const rest = available.filter((s) => !ordered.includes(s))
+  return [...ordered, ...rest]
+}
+
 export function DeviceNameOrderCard() {
   const { t } = useTranslation()
   const { isDemo } = useNetPulse()
   const [saved, setSaved] = useState<Source[]>([])
+  const [available, setAvailable] = useState<Source[]>([...DEFAULT_ORDER])
   const [order, setOrder] = useState<Source[]>([...DEFAULT_ORDER])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
-    const res = await fetchJson<{ sources: string[] }>('/api/settings/nameorder')
+    const res = await fetchJson<{ sources: string[]; available?: string[] }>('/api/settings/nameorder')
     if (res.ok && res.data) {
       const list = normalize(res.data.sources)
+      // Servidor anterior a #2307: sin `available`, se muestran todas.
+      const availList = normalize(res.data.available)
+      const avail = availList.length > 0 ? availList : [...DEFAULT_ORDER]
+      setAvailable(avail)
       setSaved(list)
       // Sin preferencia guardada, la tarjeta muestra el orden por defecto:
       // es lo que el servidor aplica y el punto del que se parte.
-      setOrder(list.length > 0 ? list : [...DEFAULT_ORDER])
+      setOrder(orderFor(avail, list))
       setError('')
     } else {
       setError(t('settings.nameOrder.loadError'))
@@ -93,7 +111,7 @@ export function DeviceNameOrderCard() {
       }
       const stored = normalize(res.data?.sources)
       setSaved(stored)
-      setOrder(stored.length > 0 ? stored : [...DEFAULT_ORDER])
+      setOrder(orderFor(available, stored))
     } catch {
       setError(t('settings.nameOrder.saveError'))
     } finally {
@@ -101,7 +119,7 @@ export function DeviceNameOrderCard() {
     }
   }
 
-  const dirty = order.join(',') !== (saved.length > 0 ? saved.join(',') : DEFAULT_ORDER.join(','))
+  const dirty = order.join(',') !== orderFor(available, saved).join(',')
 
   return (
     <section className="h-full rounded-2xl border border-border bg-surface p-5">
