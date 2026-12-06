@@ -598,6 +598,42 @@ This is the largest screen. Main sections:
 
 ---
 
+## What NetPulse stores
+
+NetPulse runs on your server and keeps everything in `netpulse.db`, in the data directory. There is no NetPulse cloud. This table lists what is stored, where and for how long. The retentions are the ones in this version's code and the purges run in the server's periodic maintenance.
+
+| Data | Where | Contents | Retention |
+|---|---|---|---|
+| Traffic per client | `client_bw_raw`, `client_bw_5m`, `client_bw_daily` | MAC, router, bytes and bps per interval | 7 days (`clientbw.RawRetentionMS`), 40 days (`clientbw.BucketRetentionMS`) and daily with no purge |
+| Traffic per port | `port_series_raw`, `port_series_5m`, `port_series_daily` | Router, port, bytes, frames, errors, speed and bps | 7 days (`portseries.RawRetentionMS`), 40 days (`portseries.BucketRetentionMS`) and daily with no purge |
+| Clients and attributes | `known_macs`, `device_overrides`, `device_attrib`, `device_seen`, `deleted_clients` | MAC, name, type, icon, VLAN, first and last seen | 90 days for attributes of units not seen (`db.AttribRetentionMS`), the rest until you delete it |
+| Presence and roaming | `device_events`, `roam_events`, `presence.*` | Online/offline transitions, roaming between APs and presence events | 30 days by default (`PresenceRetentionDays`, setting `presence.retention_days`), configurable, pruning can be disabled |
+| People and groups | kv `presence.people.v1` | Name, group and linked devices | Until you delete them |
+| DNS and AdGuard | `dns_activity`, `dns_domain_first`, `adguard_stats` | MAC, domain, queries and blocks per hour. Domains, not URLs or content | 7 days for the detail (`db.DNSActivityRetentionMS`), 90 days for the first time a domain is seen (`db.DNSFirstsRetentionMS`), 7 days for the counters (`db.RetentionMS`) |
+| Alerts | `alert_log` | Type, title, description, router and variables (MAC, domain, name), state and resolution | 30 days by default (`alerts.DefaultRetentionDays`), up to 365 (`maxRetentionDays`) |
+| Unit metrics | `metrics`, `metrics_buckets`, `metrics_daily` | CPU, RAM, temperature, latency, traffic and health per unit | 7 days for raw (`db.RetentionMS`), 1 year for buckets (`db.BucketsRetentionMS`) and daily with no purge |
+| WireGuard | `wg_peer_series_raw`, `wg_peer_series_daily` | Peer public key, upload and download bytes | 7 days for raw (`wgseries.RawRetentionMS`) and daily with no purge |
+| Speed test | `speedtest_results` | Provider, server, download, upload, ping and date | 365 days (`speedtest.RawRetention`) |
+| Configuration snapshots | `config_snapshots` | Router UCI. It may include WiFi keys, WireGuard keys and service credentials | The last 30 per router (`configbackup.maxPerRouter`) |
+| Access and users | `users`, `sessions`, `api_tokens`, `login_attempts` | User, password hash and role, session and user agent, hashed tokens, IP and login attempts | Users and tokens until you delete or revoke them, sessions 30 days (`auth.SessionTTLMS`), attempts the rate-limit counter |
+| Push notifications | `push_subscriptions` | Browser endpoint and subscription keys | Until you delete them in Settings |
+| Topology and rack | `topology_overrides`, `racks`, `rack_mounts`, `rack_cables`, `device_rack_profile` | Positions, cables and profiles you have drawn | Until you delete them |
+| Audit and firmware | `orchestr_audit`, `firmware_upgrades`, `update_history` | Applied actions and their actor, versions and results | No automatic purge |
+| WiFi network | `wifi_scans` | SSID, BSSID, channel, band and signal of neighbouring APs | 48 hours (`pruneWifiScans`) |
+| Internet outages | `internet_outages` | Target, start, end and result of each outage | 30 days (`internethealth.retentionDays`) |
+| Path traces | `path_results` | Hops, IPs and latencies of the traces | No automatic purge |
+| Settings and credentials | `kv` | Settings, name order, baselines and credentials for AdGuard, MQTT, Telegram, ntfy and webhook | Until you change or delete them |
+
+**What is not stored.** NetPulse does not capture packets and does not store content or full URLs. It stores the domains from the AdGuard query log, per MAC and hour, for 7 days, as the table says, and AdGuard forwards them to its upstream DNS like any other client. The interface loads no third-party fonts, scripts or images.
+
+**Copies, deletion and VACUUM.** The database copies you make and the ones the updater keeps before an update contain the same data and follow the retention of those copies. The systemd journal keeps the service logs with the retention the system has. Deleting rows does not rewrite SQLite blocks immediately. The nightly VACUUM reorganises the database and disk encryption is the only guarantee that a freed block cannot be read.
+
+**Internet egress.** There is no NetPulse cloud. The server goes to the Internet only to check for updates (GitHub), run a speed test (M-Lab or another provider), download firmware (downloads.openwrt.org), probe the Internet targets you configure, deliver notifications (your SMTP, Telegram, ntfy or webhook) and publish to your MQTT broker. In all of them, the provider sees the server's IP. Notifications, MQTT and browser push deliver the content you configured, which may include the router name, a MAC or a domain. In push, the payload is encrypted for the browser. None of this goes through a NetPulse server.
+
+**Who is responsible.** If you deploy NetPulse for other people, you are the data controller. Presence and alert-log retention are changed in Settings, and the history switch lets you disable pruning.
+
+---
+
 ## Home Assistant (MQTT)
 
 NetPulse can publish the fleet state to an MQTT broker so **Home Assistant** discovers it on its own: Home Assistant understands the discovery protocol (MQTT Discovery) and creates the devices and entities without you defining them by hand. It is **optional and off by default**.
