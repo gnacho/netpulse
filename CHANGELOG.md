@@ -7,10 +7,28 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+## [2.57.0] - 2026-12-06
+
 ### Added
 
 - The order in which name sources win can be set once for the whole fleet, in Settings: the five sources a name can come from (DHCP reservation, DHCP, GL.iNet, mDNS and reverse DNS) are reordered with two buttons and the server resolves clients with the first one that has something to propose. A manual name and a known-MAC alias always win, a client with its own source chosen in its sheet is not affected, and the automatic default is the precedence the server already had (#2163).
 - A client can use the name of a chosen source instead of the precedence the server picks, from the edit sheet: the options are only the sources that client actually has (DHCP reservation, DHCP, mDNS, reverse DNS and the rest), so picking one is always meaningful. The choice is stored per MAC next to the icon, the name and the type, `automatic` clears it, and a manually written name still wins over any source. The detail keeps showing the source in use and the full candidate list (#2163).
+- Alert exceptions that expire: an exception can silence one kind of alert for one host or target until a date, with a comment. The engine checks it after the dedup window and before inserting, so a matching alert is neither added to the feed, nor stored, nor notified, and the exception counts its hits and its last hit. The alerts panel lists them with hits, expiry and an expired badge, while creating, editing and deleting is admin only (#2292).
+- Baselines per hour of the week, now fed and used: the poller writes `cpu`, `ram`, `temp`, `wan_latency`, `wan_rx_bps` and `wan_tx_bps` on every live tick, missing readings are skipped instead of stored as zero, the maths runs on `ln(1 + x)` so a 10x change weighs the same at any magnitude, Welford covers the first 500 samples and EWMA takes over after that, a floor per metric drops changes that are valid but irrelevant, and a one-sided CUSUM reports the drift (#2296).
+- New PWA icons and a dedicated maskable one: `icon-192.png`, `icon-512.png` and `apple-touch-icon.png` carry the new artwork, `icon-maskable-512.png` keeps the safe margin Android expects and is declared as `purpose: maskable`, and the service worker precaches it like the rest (#2290).
+- The landing and the web app hero play the new 40 second promo, with a poster and a muted play fallback for the browsers that block autoplay (#2302).
+
+### Changed
+
+- Five-minute series are kept 40 days instead of 90: `clientbw` and `portseries` drop their retention, the 35 day window of the nightly 5m to daily rollup becomes a named constant with a test that fails if retention ever reaches it, and the purge tests now check 45 days against 35. No view read five-minute data beyond 30 days, and the two series were 74% of a 455 MB database (#2297).
+- The manual has a **Datos que guarda NetPulse** / **What NetPulse stores** section: what is stored, in which table or kv key, and for how long, with every retention citing the constant that sets it, plus what is deliberately not stored and how backups and `VACUUM` work (#2293).
+
+### Fixed
+
+- The agent reports the WAN IPv6 on a dual-stack PPPoE gateway. The parent `wan` interface only carries a link-local address and the global one lives in the dynamic `wan_6` child on the same device, so the gate now checks for a usable global address instead of an empty list. Agent 3.0.54 (#2288).
+- The nightly `VACUUM` no longer needs the database size in RAM. Every deployment opened SQLite with `temp_store=MEMORY` since #1700, and `VACUUM` builds its copy in the temp store, so a container with a memory limit was OOM-killed in the middle of the rollup. The `VACUUM` runs with `temp_store=FILE` and the configured mode is restored afterwards, also when it fails (#2285).
+- Baselines survive a restart. The shutdown save registered `defer Flush()` before closing the database, so the flush ran after `Close()` and the error was ignored. The store is flushed and closed in order now, and after the deploy that exposed it the `kv.baselines.v2` key only held the first tick (#2300).
+- zh is no longer 15 keys behind en: the facet badges, the singular neighbour count, the workloads panel and its topology chip are translated (#2289).
 
 ## [2.56.1] - 2026-12-02
 
