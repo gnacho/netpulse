@@ -846,7 +846,10 @@ func withChildFacts(parent ifaceStatus, ifaces []ifaceStatus) ifaceStatus {
 		if len(parent.IPV4) == 0 {
 			parent.IPV4 = c.IPV4
 		}
-		if len(parent.IPV6) == 0 {
+		// #2288: un padre PPPoE lleva una link-local, asi que "sin
+		// entradas" no vale como puerta. Se adopta el hijo si no hay una
+		// global usable que publicar.
+		if globalIPv6(parent.IPV6) == "" {
 			parent.IPV6 = c.IPV6
 		}
 		if len(parent.Route) == 0 {
