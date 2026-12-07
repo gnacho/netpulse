@@ -20,6 +20,7 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/config"
 	"github.com/gnacho/netpulse/server-go/internal/configbackup"
 	"github.com/gnacho/netpulse/server-go/internal/db"
+	"github.com/gnacho/netpulse/server-go/internal/enroll"
 	"github.com/gnacho/netpulse/server-go/internal/httpapi"
 	"github.com/gnacho/netpulse/server-go/internal/orchestr"
 	"github.com/gnacho/netpulse/server-go/internal/sharelink"
@@ -55,13 +56,17 @@ func makeShareTestServer(t *testing.T) *testServer {
 	}
 	tokenStore := apitoken.NewStore(d, secret)
 	shareStore := sharelink.NewStore(d, secret)
+	if err := enroll.EnsureSchema(d); err != nil {
+		t.Fatalf("enroll schema: %v", err)
+	}
+	enrollStore := enroll.NewStore(d, secret)
 	configBackup, err := configbackup.NewStore(d)
 	if err != nil {
 		t.Fatalf("config backup store: %v", err)
 	}
 	handler := httpapi.NewHandler(httpapi.Deps{
 		Config: cfg, DB: d, Adapter: adapters.NewDemo(), Hub: sse.NewHub(d, cfg.MaxSSEClients, func() any { return nil }),
-		Secret: secret, Started: time.Now(), TokenStore: tokenStore, ShareStore: shareStore,
+		Secret: secret, Started: time.Now(), TokenStore: tokenStore, ShareStore: shareStore, EnrollStore: enrollStore,
 		ConfigBackup: configBackup, Orchestr: orchestr.New(d), Agents: adapters.NewAgentRegistry(0),
 		ChannelPlan: channelplan.NewStore(d.DB),
 	})

@@ -37,6 +37,7 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/config"
 	"github.com/gnacho/netpulse/server-go/internal/configbackup"
 	"github.com/gnacho/netpulse/server-go/internal/db"
+	"github.com/gnacho/netpulse/server-go/internal/enroll"
 	"github.com/gnacho/netpulse/server-go/internal/firmware"
 	"github.com/gnacho/netpulse/server-go/internal/internethealth"
 	"github.com/gnacho/netpulse/server-go/internal/mcp"
@@ -112,6 +113,8 @@ type Deps struct {
 	TokenStore *apitoken.Store
 	// ShareStore: enlaces compartidos de solo lectura (#2266). nil → sin enlaces.
 	ShareStore *sharelink.Store
+	// EnrollStore: codigos cortos de enrolamiento (#2268). nil → sin codigos.
+	EnrollStore *enroll.Store
 	// CollectorReader: lector read-only de metrics.db del sidecar (#328).
 	CollectorReader *collectorreader.Reader
 	// Baselines: EWMA+sigma por franja horaria (#333). nil → sin baselines.
@@ -268,6 +271,8 @@ type server struct {
 
 	// ShareStore: enlaces compartidos de solo lectura (#2266). nil = sin enlaces.
 	shareStore *sharelink.Store
+	// EnrollStore: codigos cortos de enrolamiento (#2268). nil = sin codigos.
+	enrollStore *enroll.Store
 
 	// MCP: servidor MCP embebido (#1114). nil = sin endpoint /mcp.
 	mcp *mcp.Server
@@ -339,6 +344,7 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 		upgrades:        newUpgradeTracker(),
 		tokenStore:      d.TokenStore,
 		shareStore:      d.ShareStore,
+		enrollStore:     d.EnrollStore,
 		mcp:             d.MCP,
 		collectorReader: d.CollectorReader,
 		baselines:       d.Baselines,
@@ -633,6 +639,9 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	mux.HandleFunc("DELETE /api/tokens/{id}", s.handleTokensDelete)
 
 	// --- Enlaces compartidos de solo lectura (#2266): CRUD admin ---
+	// #2268: codigo de enrolamiento (admin) y canje publico.
+	mux.Handle("POST /api/agents/{slug}/enroll-code", auth.RequireAdmin(http.HandlerFunc(s.handleEnrollCodeCreate)))
+	mux.HandleFunc("POST /api/agents/enroll", s.handleEnrollRedeem)
 	mux.Handle("POST /api/share", auth.RequireAdmin(http.HandlerFunc(s.handleShareCreate)))
 	mux.Handle("GET /api/share", auth.RequireAdmin(http.HandlerFunc(s.handleShareList)))
 	mux.Handle("DELETE /api/share/{id}", auth.RequireAdmin(http.HandlerFunc(s.handleShareRevoke)))

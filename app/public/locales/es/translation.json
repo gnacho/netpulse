@@ -1180,6 +1180,11 @@
     "construction": "Esta página está en construcción. El mockup la completará en la siguiente iteración."
   },
   "routerDetail": {
+    "enrollTitle": "Enrolar con un código",
+    "enrollHint": "Genera un código de 8 caracteres, válido 10 minutos y de un solo uso. Ejecuta el comando en el router.",
+    "enrollButton": "Generar código",
+    "enrollCodeLabel": "Código:",
+    "enrollError": "No se pudo generar el código. ¿Tiene esta unidad un agente enrolado?",
     "adguard": {
       "blocked": "Bloqueadas",
       "blockedPct": "% bloqueado",
