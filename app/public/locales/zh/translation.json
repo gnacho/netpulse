@@ -1532,6 +1532,10 @@
   },
   "settings": {
     "share": {
+      "scopeLabel": "范围",
+      "scopeFleet": "整个设备组",
+      "scopeUnit": "单个设备",
+      "unitLabel": "设备",
       "title": "共享链接",
       "intro": "只读且会过期的链接，无需创建账户即可展示设备组。",
       "hoursLabel": "有效期",

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link2, Loader2, Trash2 } from 'lucide-react'
+import { useNetPulse } from '@/data/DataProvider'
 
 interface ShareLink {
   id: string
@@ -28,7 +29,10 @@ function fmt(ms: number): string {
 
 export function ShareLinksCard() {
   const { t } = useTranslation()
+  const { routers } = useNetPulse()
   const [links, setLinks] = useState<ShareLink[]>([])
+  const [scopeKind, setScopeKind] = useState<'fleet' | 'unit'>('fleet')
+  const [scopeId, setScopeId] = useState('')
   const [hours, setHours] = useState(24)
   const [created, setCreated] = useState('')
   const [busy, setBusy] = useState(false)
@@ -57,7 +61,7 @@ export function ShareLinksCard() {
       const res = await fetch('/api/share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hours }),
+        body: JSON.stringify({ hours, scopeKind, scopeId: scopeKind === 'unit' ? scopeId : '' }),
       })
       if (!res.ok) {
         setErr(t('settings.share.error'))
@@ -103,10 +107,38 @@ export function ShareLinksCard() {
             <option value={168}>7 d</option>
           </select>
         </label>
+        <label className="text-caption text-text-muted">
+          {t('settings.share.scopeLabel')}
+          <select
+            value={scopeKind}
+            onChange={(e) => setScopeKind(e.target.value === 'unit' ? 'unit' : 'fleet')}
+            className="ml-2 rounded-lg border border-border bg-canvas px-2 py-1.5 text-sm text-text-primary"
+          >
+            <option value="fleet">{t('settings.share.scopeFleet')}</option>
+            <option value="unit">{t('settings.share.scopeUnit')}</option>
+          </select>
+        </label>
+        {scopeKind === 'unit' && (
+          <label className="text-caption text-text-muted">
+            {t('settings.share.unitLabel')}
+            <select
+              value={scopeId}
+              onChange={(e) => setScopeId(e.target.value)}
+              className="ml-2 rounded-lg border border-border bg-canvas px-2 py-1.5 text-sm text-text-primary"
+            >
+              <option value="">—</option>
+              {routers.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
           type="button"
           onClick={() => void create()}
-          disabled={busy}
+          disabled={busy || (scopeKind === 'unit' && !scopeId)}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-40"
         >
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />}

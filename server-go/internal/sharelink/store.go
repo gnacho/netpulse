@@ -30,6 +30,9 @@ type Link struct {
 	Uses       int
 	LastUsedAt int64
 	RevokedAt  int64
+	// Scope (#2266 fase 2): "fleet" (todo) o "unit" (una unidad concreta).
+	ScopeKind string
+	ScopeID   string
 }
 
 func hashToken(secret, raw string) string {
@@ -71,24 +74,37 @@ func EnsureSchema(d *db.DB) error {
 			single_use INTEGER NOT NULL DEFAULT 0,
 			uses INTEGER NOT NULL DEFAULT 0,
 			last_used_at INTEGER NOT NULL DEFAULT 0,
-			revoked_at INTEGER NOT NULL DEFAULT 0
+			revoked_at INTEGER NOT NULL DEFAULT 0,
+			scope_kind TEXT NOT NULL DEFAULT 'fleet',
+			scope_id TEXT NOT NULL DEFAULT ''
 		)
 	`)
-	return err
+	if err != nil {
+		return err
+	}
+	// Fase 2 (#2266): tablas creadas antes del scope. Un ALTER duplicado falla
+	// con "duplicate column", que aqui se ignora a proposito.
+	_, _ = d.Exec("ALTER TABLE share_links ADD COLUMN scope_kind TEXT NOT NULL DEFAULT 'fleet'")
+	_, _ = d.Exec("ALTER TABLE share_links ADD COLUMN scope_id TEXT NOT NULL DEFAULT ''")
+	return nil
 }
 
 // Create crea un enlace con caducidad en horas (1|24|168) y devuelve id, token
 // en claro (solo aquí) y expiresAt en ms.
-func (s *Store) Create(hours int, singleUse bool) (id, raw string, expiresAt int64, err error) {
+func (s *Store) Create(hours int, singleUse bool, scopeKind, scopeID string) (id, raw string, expiresAt int64, err error) {
 	id = newID()
 	raw = TokenPrefix + randomHex(24)
 	h := hashToken(s.secret, raw)
 	now := db.NowMS()
 	expiresAt = now + int64(hours)*60*60*1000
+	if scopeKind != "unit" {
+		scopeKind = "fleet"
+		scopeID = ""
+	}
 	_, err = s.db.Exec(
-		`INSERT INTO share_links (id, token_hash, created_at, expires_at, single_use, uses, last_used_at, revoked_at)
-		 VALUES (?, ?, ?, ?, ?, 0, 0, 0)`,
-		id, h, now, expiresAt, boolToInt(singleUse),
+		`INSERT INTO share_links (id, token_hash, created_at, expires_at, single_use, uses, last_used_at, revoked_at, scope_kind, scope_id)
+		 VALUES (?, ?, ?, ?, ?, 0, 0, 0, ?, ?)`,
+		id, h, now, expiresAt, boolToInt(singleUse), scopeKind, scopeID,
 	)
 	return id, raw, expiresAt, err
 }
@@ -127,6 +143,19 @@ func (s *Store) List() ([]Link, error) {
 func (s *Store) Revoke(id string) error {
 	_, err := s.db.Exec("UPDATE share_links SET revoked_at = ? WHERE id = ?", db.NowMS(), id)
 	return err
+}
+
+// ShareGrant (#2266 fase 2) devuelve el alcance del enlace: "fleet" o "unit"
+// con el id de la unidad. Vacio si el enlace no existe.
+func (s *Store) ShareGrant(linkID string) (kind, id string) {
+	if linkID == "" {
+		return "", ""
+	}
+	var k, sid string
+	if err := s.db.QueryRow("SELECT scope_kind, scope_id FROM share_links WHERE id = ?", linkID).Scan(&k, &sid); err != nil {
+		return "", ""
+	}
+	return k, sid
 }
 
 // ValidateShareBearer implementa auth.ShareBearerValidator. Devuelve el usuario

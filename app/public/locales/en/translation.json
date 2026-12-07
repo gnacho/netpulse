@@ -1837,6 +1837,10 @@
   },
   "settings": {
     "share": {
+      "scopeLabel": "Scope",
+      "scopeFleet": "Whole fleet",
+      "scopeUnit": "One unit",
+      "unitLabel": "Unit",
       "title": "Share links",
       "intro": "Read-only, expiring links to show the fleet without creating an account.",
       "hoursLabel": "Lifetime",

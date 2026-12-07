@@ -22,7 +22,7 @@ func newTestStore(t *testing.T) *Store {
 
 func TestSingleUseConsumedOnce(t *testing.T) {
 	s := newTestStore(t)
-	_, raw, _, err := s.Create(24, true)
+	_, raw, _, err := s.Create(24, true, "fleet", "")
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -38,7 +38,7 @@ func TestSingleUseConsumedOnce(t *testing.T) {
 // puede consumirlo. Antes habia una carrera (leer uses y luego actualizar).
 func TestSingleUseConcurrentOnlyOneWins(t *testing.T) {
 	s := newTestStore(t)
-	_, raw, _, err := s.Create(24, true)
+	_, raw, _, err := s.Create(24, true, "fleet", "")
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

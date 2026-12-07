@@ -1837,6 +1837,10 @@
   },
   "settings": {
     "share": {
+      "scopeLabel": "Alcance",
+      "scopeFleet": "Toda la flota",
+      "scopeUnit": "Una unidad",
+      "unitLabel": "Unidad",
       "title": "Enlaces compartidos",
       "intro": "Enlaces de solo lectura y caducables para enseñar la flota sin crear una cuenta.",
       "hoursLabel": "Duración",
