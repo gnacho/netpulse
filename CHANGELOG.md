@@ -7,6 +7,22 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+### Added
+
+- The agent reports the kernel it runs (`/proc/sys/kernel/osrelease`) and the panel warns when it is below the version that fixes a known CVE. The first advisory is CVE-2026-139281, in IPv6 fragment reassembly, and it says it only applies with a global IPv6 address on the WAN. A router whose kernel is fixed shows nothing and an agent that reports no kernel is treated as unknown, never as safe (#2314).
+
+### Changed
+
+- Updating an agent goes over SSH when the server can reach the unit and knows its base URL, using the reinstall path: one copy in the overlay (an atomic rename when there is room, removing the old binary first when there is not), the previous binary kept in `/tmp` as a fallback, a `-version` check before starting and a restore if it fails. The in-app SSE command stays for units without SSH (#2310).
+- The boot pass that propagates a new agent version also uses that path, remembers the last base URL an operator used when `AGENT_URL` and `PUBLIC_URL` are unset, falls back to SSE where SSH is not available, and only records the version as done when every outdated unit was actually applied (#2315, #2319, #2321).
+- Settings > Device names lists only the name sources the fleet can produce, so GL.iNet no longer appears without a GL.iNet router, and the saved order is partial: a source missing from it comes back at the end instead of staying off (#2307).
+- Five-minute series and the purge are unchanged, but the manual now documents what is stored and for how long (#2293).
+
+### Fixed
+
+- The login page no longer offers "Enter as demo" on a live server. The button follows `mode: demo` from the public health endpoint, and a stale demo flag in `sessionStorage` is cleared on a live server (#2309).
+- `luci-app-netpulse` declares `ucode` and `ucode-mod-fs`. Its rpcd plugin is a ucode script that loads `fs`, and on vendor firmware without ucode in LuCI the page installed and the plugin could not run (#2316).
+
 ## [2.57.0] - 2026-12-06
 
 ### Added
