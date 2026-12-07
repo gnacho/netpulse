@@ -48,6 +48,7 @@ import { VM_SUPPORTED } from '@/data/types'
 import { snoozeUntil } from '@/lib/snooze'
 import type { SnoozeWhen } from '@/lib/snooze'
 import { probeHealth } from '@/lib/backend'
+import { hasShare } from '@/lib/share'
 import {
   adguard as mockAdGuard,
   alerts as mockAlerts,
@@ -426,6 +427,12 @@ export const EMPTY_EXTRAS: RouterExtras = {
 /** Redirect compartido 401 → /login (evento para AuthGate + assign). Lo usan
  * el provider y las páginas que hacen fetch directo (Roaming, UsteerPanel). */
 export function redirectLogin(): never {
+  // Enlace compartido (#2266): un 401/403 con share significa enlace inválido
+  // o caducado, no una sesión que haya que re-autenticar.
+  if (hasShare()) {
+    window.dispatchEvent(new Event('netpulse-share-invalid'))
+    throw new Error('share-invalid')
+  }
   window.dispatchEvent(new Event('netpulse-unauthorized'))
   window.location.assign('/login')
   throw new Error('unauthorized')
@@ -827,7 +834,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         startFallbackPoll()
       }
       scheduleAgentsPoll(AGENTS_POLL_MS)
-      startSse()
+      if (hasShare()) {
+        // Enlace compartido (#2266): sin SSE (/api/stream queda fuera de la
+        // lista blanca); el polling de respaldo mantiene el overview fresco.
+        startFallbackPoll()
+      } else {
+        startSse()
+      }
     }
 
     const startDemo = () => {
@@ -842,14 +855,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
 
     void (async () => {
-      // Modo demo local (flag del login): dataset simulado sin backend
-      if (sessionStorage.getItem('netpulse-demo') === '1') {
+      const isShare = hasShare()
+      // Modo demo local (flag del login): dataset simulado sin backend. Un
+      // enlace compartido (#2266) nunca entra en demo: es una sesión live.
+      if (!isShare && sessionStorage.getItem('netpulse-demo') === '1') {
         startDemo()
         return
       }
       const mode = await probeHealth()
       if (disposed) return
-      if (mode === 'live') {
+      if (mode === 'live' || isShare) {
         await startLive()
       } else if (mode === 'demo') {
         startDemo()

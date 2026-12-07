@@ -60,6 +60,7 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/rintegration"
 	"github.com/gnacho/netpulse/server-go/internal/roamevents"
 	"github.com/gnacho/netpulse/server-go/internal/routerstore"
+	"github.com/gnacho/netpulse/server-go/internal/sharelink"
 	"github.com/gnacho/netpulse/server-go/internal/speedtest"
 	"github.com/gnacho/netpulse/server-go/internal/sse"
 	"github.com/gnacho/netpulse/server-go/internal/sshkey"
@@ -266,6 +267,10 @@ func run() error {
 		return fmt.Errorf("api tokens schema: %w", err)
 	}
 	tokenStore := apitoken.NewStore(dbHandle, secret)
+	if err := sharelink.EnsureSchema(dbHandle); err != nil {
+		return fmt.Errorf("share links schema: %w", err)
+	}
+	shareStore := sharelink.NewStore(dbHandle, secret)
 	var collReader *collectorreader.Reader
 	if collPath := os.Getenv("COLLECTOR_DB"); collPath != "" {
 		if cr, err := collectorreader.Open(collPath); err != nil {
@@ -857,6 +862,7 @@ func run() error {
 		Orchestr:         orchMgr,
 		MQTT:             mqttMgr,
 		TokenStore:       tokenStore,
+		ShareStore:       shareStore,
 		CollectorReader:  collReader,
 		Baselines:        baseStore,
 		WiFiSLE:          wifiSLE,

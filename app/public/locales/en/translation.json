@@ -1,4 +1,9 @@
 {
+  "share": {
+    "invalidTitle": "Link invalid or expired",
+    "invalidBody": "This share link is no longer valid. Ask whoever shared it for a new one.",
+    "invalidCta": "Back to sign in"
+  },
   "agents": {
     "state": {
       "online": "Online",

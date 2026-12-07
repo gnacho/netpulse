@@ -1,0 +1,90 @@
+/**
+ * NetPulse - enlace compartido de solo lectura (issue #2266).
+ *
+ * El token de share viaja en `#share=<token>` o `?share=` al abrir el enlace,
+ * se guarda en sessionStorage y se limpia de la URL. Desde entonces todas las
+ * peticiones same-origin a `/api/*` llevan `Authorization: Bearer <token>`.
+ */
+export const SHARE_STORAGE_KEY = 'netpulse-share'
+
+export function getShareToken(): string | null {
+  try {
+    return sessionStorage.getItem(SHARE_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function hasShare(): boolean {
+  const token = getShareToken()
+  return token !== null && token !== ''
+}
+
+/** Borra el token de share (usado al salir de un enlace inválido). */
+export function clearShare(): void {
+  try {
+    sessionStorage.removeItem(SHARE_STORAGE_KEY)
+  } catch {
+    /* storage no disponible: ignorar */
+  }
+}
+
+/** Lee `#share=` o `?share=`, lo guarda en sessionStorage y limpia la URL. */
+export function captureShareFromURL(): void {
+  try {
+    const url = new URL(window.location.href)
+    let token = url.searchParams.get('share')
+    if (!token && url.hash) {
+      const m = /[#&?]share=([^&]+)/.exec(url.hash)
+      if (m) token = m[1] ?? null
+    }
+    if (!token) return
+    sessionStorage.setItem(SHARE_STORAGE_KEY, token)
+    url.searchParams.delete('share')
+    const cleanHash = url.hash
+      .replace(/[#&?]share=[^&]+/, '')
+      .replace(/^[#&?]+/, '')
+    window.history.replaceState(
+      null,
+      '',
+      url.pathname + url.search + (cleanHash ? `#${cleanHash}` : ''),
+    )
+  } catch {
+    /* URL inválida o storage no disponible: no bloquea el arranque */
+  }
+}
+
+/**
+ * True solo para peticiones al API del MISMO origen. El Bearer de un enlace
+ * compartido no puede viajar a un tercero: una URL absoluta a otro host se
+ * rechaza aunque su path empiece por /api/.
+ */
+function isSameOriginApi(input: RequestInfo | URL): boolean {
+  const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  if (!raw) return false
+  try {
+    const u = new URL(raw, window.location.href)
+    return u.origin === window.location.origin && u.pathname.startsWith('/api/')
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Envuelve window.fetch para inyectar el Bearer de share en las peticiones
+ * same-origin a /api/ cuando hay share activo. Un único punto de centralización
+ * para DataProvider, las páginas (fetchJson) y AuthGate/Login.
+ */
+export function installShareFetch(): void {
+  const token = getShareToken()
+  if (!token) return
+  const native = window.fetch.bind(window)
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (isSameOriginApi(input)) {
+      const headers = new Headers(init?.headers)
+      if (!headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`)
+      return native(input, { ...init, headers })
+    }
+    return native(input, init)
+  }
+}

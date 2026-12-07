@@ -39,6 +39,7 @@ import { useServerVersion } from '@/hooks/useServerVersion'
 import { useWhatsNewBadge } from '@/whatsnew/useWhatsNewSeen'
 import { useServicesVisibility } from '@/hooks/useServicesVisibility'
 import { cn, exitDemo } from '@/lib/utils'
+import { hasShare } from '@/lib/share'
 
 // ---------------------------------------------------------------------------
 // Navegación
@@ -218,10 +219,14 @@ function useVisibleNavItems(): NavItem[] {
   const [services] = useServicesVisibility()
   const usteerAvailable = !!usteer?.available
   const labsOn = services.labs
+  const isShare = hasShare()
   return useMemo(
     () =>
       NAV_ITEMS.filter(
         (it) =>
+          // Enlace compartido (#2266): sin Ajustes ni secciones de escritura
+          // admin; el resto ya queda en solo lectura por el rol "user".
+          (!isShare || (it.to !== '/settings' && !it.adminOnly)) &&
           (it.to !== '/roaming' || usteerAvailable) &&
           // Orquestación: opt-in del admin (#121) y solo con Labs activo.
           (it.to !== '/orchestration' || (labsOn && !!orchestration)) &&
@@ -230,7 +235,7 @@ function useVisibleNavItems(): NavItem[] {
           // Rack (#1407): graduado de Labs, solo requiere su toggle.
           (it.to !== '/rack' || !!services.rack),
       ),
-    [usteerAvailable, orchestration, labsOn, services.rack, services.actualizaciones],
+    [isShare, usteerAvailable, orchestration, labsOn, services.rack, services.actualizaciones],
   )
 }
 
