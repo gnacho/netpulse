@@ -49,6 +49,27 @@ export default function RouterDetail() {
   const [detail, setDetail] = useState<RouterDetailData | null>(null)
   const [hkBusy, setHkBusy] = useState(false)
   const [hkDone, setHkDone] = useState(false)
+  // #2268: codigo corto de enrolamiento generado desde la ficha.
+  const [enroll, setEnroll] = useState<{ code: string; curl: string } | null>(null)
+  const [enrollErr, setEnrollErr] = useState('')
+  const [enrollBusy, setEnrollBusy] = useState(false)
+  const createEnrollCode = async () => {
+    setEnrollBusy(true)
+    setEnrollErr('')
+    try {
+      const res = await fetch(`/api/agents/${encodeURIComponent(id)}/enroll-code`, { method: 'POST' })
+      if (!res.ok) {
+        setEnrollErr(t('routerDetail.enrollError'))
+        return
+      }
+      const data = (await res.json()) as { code: string; curl: string }
+      setEnroll({ code: data.code, curl: data.curl })
+    } catch {
+      setEnrollErr(t('routerDetail.enrollError'))
+    } finally {
+      setEnrollBusy(false)
+    }
+  }
   // #930: resumen de salud SNMP del switch (solo routers sondeados por SNMP).
   const snmpStats = detail?.snmpOk !== undefined
     ? { ok: detail.snmpOk, fail: detail.snmpFail, lastErr: detail.lastSnmpErr }
@@ -205,6 +226,38 @@ export default function RouterDetail() {
             </div>
           </div>
         </motion.div>
+      )}
+
+      {/* #2268: enrolar con un codigo corto en vez de pegar un token. */}
+      {isAdmin && router && (
+        <div className="lg:col-span-12">
+          <div className="rounded-2xl border border-border bg-surface px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-text-primary">{t('routerDetail.enrollTitle')}</div>
+                <p className="mt-0.5 text-caption text-text-muted">{t('routerDetail.enrollHint')}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void createEnrollCode()}
+                disabled={enrollBusy}
+                className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-sm font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-40"
+              >
+                {t('routerDetail.enrollButton')}
+              </button>
+            </div>
+            {enroll && (
+              <div className="mt-3">
+                <p className="text-sm text-text-secondary">
+                  {t('routerDetail.enrollCodeLabel')}{' '}
+                  <span className="font-mono text-lg font-semibold tracking-wider text-accent">{enroll.code}</span>
+                </p>
+                <pre className="mt-2 overflow-x-auto rounded-lg bg-canvas p-3 text-caption text-text-secondary">{enroll.curl}</pre>
+              </div>
+            )}
+            {enrollErr && <p className="mt-2 text-caption text-danger">{enrollErr}</p>}
+          </div>
+        </div>
       )}
 
       {/* #2314: CVEs que aplican al kernel de la unidad. */}

@@ -1180,6 +1180,11 @@
     "construction": "This page is under construction. The mockup will complete it in the next iteration."
   },
   "routerDetail": {
+    "enrollTitle": "Enroll with a code",
+    "enrollHint": "Generates an 8 character code, valid for 10 minutes and single use. Run the command on the router.",
+    "enrollButton": "Generate code",
+    "enrollCodeLabel": "Code:",
+    "enrollError": "Could not generate the code. Does this unit have an enrolled agent?",
     "adguard": {
       "blocked": "Blocked",
       "blockedPct": "% blocked",

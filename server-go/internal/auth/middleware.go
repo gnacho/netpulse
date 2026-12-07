@@ -113,7 +113,7 @@ func IsAgentRequest(r *http.Request) bool {
 // isAnonymousPath indica si la ruta no requiere sesión (auth propia en el handler).
 func isAnonymousPath(path string) bool {
 	if path == "/api/health" || path == "/api/auth/login" ||
-		path == "/api/ingest/agent" || path == "/api/agents/pair" ||
+		path == "/api/ingest/agent" || path == "/api/agents/pair" || path == "/api/agents/enroll" || // #2268: canje de codigo, rate limited por IP
 		path == "/api/agents/pair/hello" || // FORK: proves the served key; no secret in or out
 		path == "/api/agents/executor-token" ||
 		// #1751: instalador servido por el servidor; lo baja curl desde el

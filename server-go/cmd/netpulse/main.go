@@ -46,6 +46,7 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/db"
 	"github.com/gnacho/netpulse/server-go/internal/deviceevents"
 	"github.com/gnacho/netpulse/server-go/internal/dnsactivity"
+	"github.com/gnacho/netpulse/server-go/internal/enroll"
 	"github.com/gnacho/netpulse/server-go/internal/firmware"
 	"github.com/gnacho/netpulse/server-go/internal/httpapi"
 	"github.com/gnacho/netpulse/server-go/internal/mcp"
@@ -271,6 +272,10 @@ func run() error {
 		return fmt.Errorf("share links schema: %w", err)
 	}
 	shareStore := sharelink.NewStore(dbHandle, secret)
+	if err := enroll.EnsureSchema(dbHandle); err != nil {
+		return fmt.Errorf("enroll codes schema: %w", err)
+	}
+	enrollStore := enroll.NewStore(dbHandle, secret)
 	var collReader *collectorreader.Reader
 	if collPath := os.Getenv("COLLECTOR_DB"); collPath != "" {
 		if cr, err := collectorreader.Open(collPath); err != nil {
@@ -863,6 +868,7 @@ func run() error {
 		MQTT:             mqttMgr,
 		TokenStore:       tokenStore,
 		ShareStore:       shareStore,
+		EnrollStore:      enrollStore,
 		CollectorReader:  collReader,
 		Baselines:        baseStore,
 		WiFiSLE:          wifiSLE,
