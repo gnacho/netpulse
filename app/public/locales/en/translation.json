@@ -1836,6 +1836,17 @@
     "vlan": "VLAN"
   },
   "settings": {
+    "share": {
+      "title": "Share links",
+      "intro": "Read-only, expiring links to show the fleet without creating an account.",
+      "hoursLabel": "Lifetime",
+      "create": "Create link",
+      "createdHint": "Copy the link now: it will not be shown again.",
+      "empty": "No active links.",
+      "usesLabel": "uses: {{count}}",
+      "revoke": "Revoke",
+      "error": "The operation could not be completed."
+    },
     "admin": {
       "title": "Administration",
       "backup": {

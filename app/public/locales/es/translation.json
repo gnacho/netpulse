@@ -1836,6 +1836,17 @@
     "vlan": "VLAN"
   },
   "settings": {
+    "share": {
+      "title": "Enlaces compartidos",
+      "intro": "Enlaces de solo lectura y caducables para enseñar la flota sin crear una cuenta.",
+      "hoursLabel": "Duración",
+      "create": "Crear enlace",
+      "createdHint": "Copia el enlace ahora: no se vuelve a mostrar.",
+      "empty": "Sin enlaces activos.",
+      "usesLabel": "usos: {{count}}",
+      "revoke": "Revocar",
+      "error": "No se pudo completar la operación."
+    },
     "admin": {
       "title": "Administración",
       "backup": {

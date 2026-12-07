@@ -1,0 +1,154 @@
+/**
+ * ShareLinksCard — enlaces de solo lectura y caducables (#2266, fase 1).
+ *
+ * Lista, crea y revoca enlaces contra /api/share (solo admin). Es UI: la
+ * autorizacion y el consumo de los enlaces viven en el servidor.
+ */
+import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link2, Loader2, Trash2 } from 'lucide-react'
+
+interface ShareLink {
+  id: string
+  createdAt: number
+  expiresAt: number
+  uses: number
+  lastUsedAt: number
+  revoked: boolean
+}
+
+function fmt(ms: number): string {
+  if (!ms) return '—'
+  try {
+    return new Date(ms).toLocaleString()
+  } catch {
+    return '—'
+  }
+}
+
+export function ShareLinksCard() {
+  const { t } = useTranslation()
+  const [links, setLinks] = useState<ShareLink[]>([])
+  const [hours, setHours] = useState(24)
+  const [created, setCreated] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  const load = useCallback(async () => {
+    const res = await fetch('/api/share')
+    if (!res.ok) {
+      setErr(t('settings.share.error'))
+      return
+    }
+    const data = (await res.json()) as { links?: ShareLink[] }
+    setLinks(data.links ?? [])
+    setErr('')
+  }, [t])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const create = async () => {
+    setBusy(true)
+    setErr('')
+    setCreated('')
+    try {
+      const res = await fetch('/api/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hours }),
+      })
+      if (!res.ok) {
+        setErr(t('settings.share.error'))
+        return
+      }
+      const data = (await res.json()) as { url?: string }
+      setCreated(data.url ?? '')
+      await load()
+    } catch {
+      setErr(t('settings.share.error'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const revoke = async (id: string) => {
+    try {
+      await fetch(`/api/share/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      await load()
+    } catch {
+      setErr(t('settings.share.error'))
+    }
+  }
+
+  return (
+    <section className="h-full rounded-2xl border border-border bg-surface p-5">
+      <h2 className="flex items-center gap-2 font-display text-h2 text-text-primary">
+        <Link2 className="h-4 w-4 text-accent" strokeWidth={1.75} aria-hidden="true" />
+        {t('settings.share.title')}
+      </h2>
+      <p className="mt-0.5 text-sm text-text-secondary">{t('settings.share.intro')}</p>
+
+      <div className="mt-4 flex flex-wrap items-end gap-2">
+        <label className="text-caption text-text-muted">
+          {t('settings.share.hoursLabel')}
+          <select
+            value={hours}
+            onChange={(e) => setHours(Number(e.target.value))}
+            className="ml-2 rounded-lg border border-border bg-canvas px-2 py-1.5 text-sm text-text-primary"
+          >
+            <option value={1}>1 h</option>
+            <option value={24}>24 h</option>
+            <option value={168}>7 d</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={() => void create()}
+          disabled={busy}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-40"
+        >
+          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />}
+          {t('settings.share.create')}
+        </button>
+      </div>
+
+      {created && (
+        <div className="mt-3">
+          <p className="text-caption text-text-muted">{t('settings.share.createdHint')}</p>
+          <input
+            readOnly
+            value={created}
+            onFocus={(e) => e.currentTarget.select()}
+            className="mt-1 w-full rounded-lg border border-border bg-canvas px-2 py-1.5 font-mono text-caption text-text-primary"
+          />
+        </div>
+      )}
+      {err && <p className="mt-2 text-caption text-danger">{err}</p>}
+
+      <ul className="mt-4 space-y-1.5">
+        {links.length === 0 && <li className="text-caption text-text-muted">{t('settings.share.empty')}</li>}
+        {links.map((l) => (
+          <li
+            key={l.id}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 text-caption"
+          >
+            <span className={l.revoked ? 'text-text-muted line-through' : 'text-text-secondary'}>
+              {fmt(l.expiresAt)} · {t('settings.share.usesLabel', { count: l.uses })}
+            </span>
+            {!l.revoked && (
+              <button
+                type="button"
+                onClick={() => void revoke(l.id)}
+                className="inline-flex items-center gap-1 text-danger hover:underline"
+              >
+                <Trash2 className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" /> {t('settings.share.revoke')}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
