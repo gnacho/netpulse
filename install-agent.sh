@@ -20,6 +20,9 @@
 #   --server X      NetPulse server URL (required unless --uninstall)
 #   --slug X        unit slug in NetPulse (required unless --uninstall)
 #   --token X       unit token (required unless --uninstall and --pairing-token)
+#   --code X        short enrollment code (8 chars, 10 min): the script redeems
+#                   it at $SERVER/api/agents/enroll and gets the slug and token
+#                   itself, so --slug and --token are not needed (#2268)
 #   --pairing-token X  pairing token (bootstrap: the agent contacts the server
 #                   and gets the real token by itself, phase 9 R3)
 #   --server-fp X   server SPKI SHA-256 in hex (https). Optional: without it
@@ -53,7 +56,7 @@ ENV_FILE="/etc/netpulse-agent.env"
 INIT_NAME="netpulse-agent"
 INIT_DST="/etc/init.d/$INIT_NAME"
 
-HOST=""; SERVER=""; SLUG=""; TOKEN=""; PAIRING_TOKEN=""; SERVER_FP=""; CA_FILE=""; SSH_USER="root"; SSH_KEY=""; BINARY=""; NETPULSE_VERSION=""; USE_TMP=0; UNINSTALL=0; UPDATE_NETGRIP=0; NETGRIP_FORCE=0
+HOST=""; SERVER=""; CODE=""; SLUG=""; TOKEN=""; PAIRING_TOKEN=""; SERVER_FP=""; CA_FILE=""; SSH_USER="root"; SSH_KEY=""; BINARY=""; NETPULSE_VERSION=""; USE_TMP=0; UNINSTALL=0; UPDATE_NETGRIP=0; NETGRIP_FORCE=0
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
     C_G=$(printf '\033[32m'); C_R=$(printf '\033[31m'); C_Y=$(printf '\033[33m'); C_B=$(printf '\033[1m'); C_0=$(printf '\033[0m')
@@ -77,6 +80,8 @@ while [ "$#" -gt 0 ]; do
         --slug=*)           SLUG="${1#*=}"; shift ;;
         --token)            TOKEN="${2-}"; [ "$#" -ge 2 ] && shift 2 || shift ;;
         --token=*)          TOKEN="${1#*=}"; shift ;;
+        --code)             CODE="${2-}"; [ "$#" -ge 2 ] && shift 2 || shift ;;
+        --code=*)           CODE="${1#*=}"; shift ;;
         --pairing-token)    PAIRING_TOKEN="${2-}"; [ "$#" -ge 2 ] && shift 2 || shift ;;
         --pairing-token=*)  PAIRING_TOKEN="${1#*=}"; shift ;;
         --server-fp)        SERVER_FP="${2-}"; [ "$#" -ge 2 ] && shift 2 || shift ;;
@@ -133,12 +138,41 @@ if [ "$UNINSTALL" -eq 1 ]; then
 fi
 
 [ -n "$SERVER" ] || fatal 11 "missing --server (NetPulse URL)"
+SERVER="${SERVER%/}"
+
+# ---------------------------------------------------- enrollment code ------
+# #2268: --code canjea el codigo corto por slug y token en el servidor. El
+# codigo caduca en 10 minutos y es de un solo uso, asi que el canje se hace
+# aqui y el resto de la instalacion sigue con los valores que devuelve.
+if [ -n "$CODE" ]; then
+    if [ -n "$TOKEN" ] || [ -n "$PAIRING_TOKEN" ]; then
+        fatal 11 "--code cannot be combined with --token or --pairing-token"
+    fi
+    if command -v curl >/dev/null 2>&1; then
+        _resp=$(curl -fsSL -m 20 -X POST "$SERVER/api/agents/enroll" \
+            -H 'Content-Type: application/json' -d "{\"code\":\"$CODE\"}") \
+            || fatal 13 "could not redeem the enrollment code at $SERVER"
+    elif command -v wget >/dev/null 2>&1; then
+        _resp=$(wget -q -T 20 -O - --header='Content-Type: application/json' \
+            --post-data="{\"code\":\"$CODE\"}" "$SERVER/api/agents/enroll") \
+            || fatal 13 "could not redeem the enrollment code at $SERVER"
+    else
+        fatal 12 "curl or wget is required for --code"
+    fi
+    _slug=$(printf '%s' "$_resp" | sed -n 's/.*"slug"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+    _token=$(printf '%s' "$_resp" | sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+    if [ -z "$_slug" ] || [ -z "$_token" ]; then
+        fatal 13 "the server did not return a slug and token: the code is invalid, expired or already used"
+    fi
+    SLUG="$_slug"; TOKEN="$_token"
+    ok "enrolled as $SLUG"
+fi
+
 [ -n "$SLUG" ]   || fatal 11 "missing --slug"
 # Token: obligatorio --token o --pairing-token (no ambos)
 if [ -z "$TOKEN" ] && [ -z "$PAIRING_TOKEN" ]; then
     fatal 11 "missing --token (or --pairing-token for bootstrap)"
 fi
-SERVER="${SERVER%/}"
 
 # ------------------------------------------------------- TLS fingerprint ---
 # HTTPS exige pinning SPKI: el agente falla en bucle fatal sin

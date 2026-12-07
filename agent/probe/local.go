@@ -583,6 +583,13 @@ func (p *Prober) probeSystem(ctx context.Context) *SystemData {
 			sd.Tunnels = tunnels
 			sd.TunnelDefault = def
 		}
+		// #2269 fase 2: dueña de la ruta por defecto, sea o no túnel (lectura
+		// propia de /proc/net/route, barata y sin estado).
+		if sd.SysInfo != nil {
+			if iface := defaultRouteIface(); iface != "" {
+				sd.SysInfo.DefaultRoute = iface
+			}
+		}
 	}
 
 	if p.opts.WanPingTarget != "" {
