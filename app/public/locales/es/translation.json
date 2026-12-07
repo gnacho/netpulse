@@ -3169,6 +3169,29 @@
     "docsFooter": "Esta guía vive dentro de la app y cita las etiquetas reales de la interfaz, así que siempre está al día con la versión que estás usando.",
     "docsLink": "Documentación completa en GitHub",
     "flows": {
+      "deviceNames": {
+        "title": "Elige qué nombre gana",
+        "subtitle": "Un orden para toda la flota",
+        "intro": "Un cliente puede tener varios nombres a la vez: una reserva DHCP, un lease, mDNS, DNS inverso y, en un router GL.iNet, la lista del propio firmware. El panel usa la primera fuente que tenga algo que decir.",
+        "steps": [
+          "Abre ⟦Ajustes⟧ y busca ⟦Nombres de dispositivos⟧.",
+          "La lista solo muestra las fuentes que esta flota puede producir. GL.iNet aparece solo si hay un router de esa marca.",
+          "Mueve una fuente con las flechas. La primera gana cuando varias tienen nombre, salvo un nombre escrito a mano o el alias de una MAC conocida, que mandan siempre.",
+          "⟦Guardar orden⟧ lo aplica a todos los clientes. ⟦Automático⟧ vuelve al orden de fábrica.",
+          "Un cliente puede elegir su propia fuente en su ficha, y esa elección manda sobre el orden de la flota."
+        ]
+      },
+      "securityAdvisories": {
+        "title": "Lee un aviso de seguridad",
+        "subtitle": "Cuando el kernel de un router está expuesto",
+        "intro": "El panel compara el kernel que reporta cada router con una lista de correcciones conocidas. Si una unidad está por debajo de la versión corregida, su ficha lo dice.",
+        "steps": [
+          "Abre ⟦Flota⟧ y elige una unidad. El aviso aparece encima del resumen con la CVE, lo que afecta y un enlace.",
+          "Va del kernel, no de la versión del firmware. El panel solo avisa cuando la unidad reporta su kernel, así que un agente viejo no muestra aviso en vez de dar un falso visto bueno.",
+          "Algunos avisos solo aplican bajo una condición, como una dirección IPv6 global en la WAN. El aviso dice la condición en vez de suponerla.",
+          "Actualizar el kernel es actualizar el firmware. El aviso enlaza a la CVE para que compruebes qué versión trae la corrección."
+        ]
+      },
       "whatsNew": {
         "title": "Ver qué ha cambiado",
         "subtitle": "Las notas de release viven dentro de la app",

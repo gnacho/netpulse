@@ -24,7 +24,9 @@ import {
   Router as RouterIcon,
   Send,
   Server,
+  ShieldAlert,
   ShieldCheck,
+  Tag,
   Blocks,
   Wifi,
   Sparkles,
@@ -66,6 +68,8 @@ const FLOWS = [
   // #2116/#2076/#2081: lo que trajo 2.54.0 también se explica aquí.
   { key: 'whatsNew', icon: Sparkles },
   { key: 'deviceDetail', icon: Activity },
+  // #2307/#2314: las pantallas que trajo 2.58.0 también se explican aquí.
+  { key: 'deviceNames', icon: Tag },
   { key: 'addRouter', icon: RouterIcon },
   { key: 'installAgent', icon: CircleHelp },
   { key: 'channelPlan', icon: Wifi },
@@ -77,6 +81,7 @@ const FLOWS = [
   { key: 'mcp', icon: Bot },
   { key: 'integrations', icon: Blocks },
   { key: 'certificates', icon: ShieldCheck },
+  { key: 'securityAdvisories', icon: ShieldAlert },
 ] as const
 
 export default function Help() {
