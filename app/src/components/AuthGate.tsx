@@ -15,15 +15,16 @@ import { motion } from 'framer-motion'
 import { AuthProvider } from '@/data/AuthContext'
 import type { AuthUser } from '@/data/AuthContext'
 
-type GateState = 'loading' | 'authed' | 'login' | 'demo'
+type GateState = 'loading' | 'authed' | 'login' | 'demo' | 'offline'
 
 async function checkSession(): Promise<{ state: GateState; auth: AuthUser | null }> {
   // Modo demo local (botón "Entrar como demo" del login): sin backend ni sesión
   if (sessionStorage.getItem('netpulse-demo') === '1') return { state: 'demo', auth: null }
   try {
-    const res = await fetch('/api/auth/me', { signal: AbortSignal.timeout(2500) })
+    const res = await fetch('/api/auth/me', { signal: AbortSignal.timeout(10_000) })
     if (res.status === 401) return { state: 'login', auth: null }
-    if (!res.ok) return { state: 'demo', auth: null }
+    // 5xx (u otro no-200): no es demo, el servidor existe pero no responde.
+    if (!res.ok) return { state: 'offline', auth: null }
     // La preview estática responde HTML con 200 (SPA fallback): no es sesión
     if (!(res.headers.get('content-type') ?? '').includes('application/json')) return { state: 'demo', auth: null }
     const data = (await res.json()) as {
@@ -38,7 +39,8 @@ async function checkSession(): Promise<{ state: GateState; auth: AuthUser | null
       auth: { user: data.user, role: data.role ?? 'user', language: data.language ?? 'auto', displayName: data.displayName ?? '' },
     }
   } catch {
-    return { state: 'demo', auth: null }
+    // Timeout o error de red: no es demo, es que no se alcanza el servidor.
+    return { state: 'offline', auth: null }
   }
 }
 
@@ -67,9 +69,38 @@ function GateSkeleton() {
   )
 }
 
+function GateOffline({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-h-[100dvh] items-center justify-center bg-canvas px-4" role="alert">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.3, ease: 'easeOut' }}
+        className="flex flex-col items-center gap-4 text-center"
+      >
+        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-accent/20 to-tunnel/20 ring-1 ring-accent/30">
+          <img src="/logo.svg" alt="" className="h-9 w-9" />
+        </span>
+        <h1 className="font-display text-xl font-bold text-text-primary">{t('auth.offlineTitle')}</h1>
+        <p className="max-w-xs text-caption text-text-muted">{t('auth.offlineBody')}</p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-1 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-canvas transition-colors hover:bg-accent/90"
+        >
+          {t('auth.retry')}
+        </button>
+      </motion.div>
+    </div>
+  )
+}
+
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<GateState>('loading')
   const [auth, setAuth] = useState<AuthUser | null>(null)
+  // Nonce que fuerza re-ejecutar checkSession() desde el botón "Reintentar".
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -87,7 +118,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [attempt])
 
   // Refetch bajo demanda (SPEC-65 D65-5): tras cambiar displayName/idioma, la
   // página emite 'netpulse-auth-refresh' y el contexto se actualiza sin reload.
@@ -103,5 +134,14 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (state === 'loading') return <GateSkeleton />
   if (state === 'login') return <Navigate to="/login" replace />
+  if (state === 'offline')
+    return (
+      <GateOffline
+        onRetry={() => {
+          setState('loading')
+          setAttempt((n) => n + 1)
+        }}
+      />
+    )
   return <AuthProvider auth={auth}>{children}</AuthProvider>
 }
