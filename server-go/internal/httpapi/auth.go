@@ -74,12 +74,15 @@ func (s *server) handleMe(mode string) http.HandlerFunc {
 		if err := s.db.QueryRow("SELECT display_name FROM users WHERE id = ?", user.ID).Scan(&dn); err == nil && dn != nil {
 			displayName = *dn
 		}
+		scopeKind, scopeID := auth.ShareScopeFromContext(r.Context())
 		writeJSON(w, http.StatusOK, map[string]any{
 			"user":        user.Username,
 			"role":        user.Role,
 			"language":    language,
 			"displayName": displayName,
 			"mode":        mode,
+			"scopeKind":   scopeKind,
+			"scopeId":     scopeID,
 		})
 	}
 }

@@ -1,8 +1,14 @@
 {
   "share": {
-    "invalidTitle": "Enlace inválido o caducado",
-    "invalidBody": "Este enlace compartido ya no es válido. Pide uno nuevo a quien lo compartió.",
-    "invalidCta": "Volver a iniciar sesión"
+    "unitReadOnly": "Solo lectura",
+    "unitError": "No se pudo cargar la unidad. El enlace puede haber caducado.",
+    "ip": "IP",
+    "site": "Sitio",
+    "model": "Modelo",
+    "kernel": "Kernel",
+    "devices": "Dispositivos",
+    "devicesCount": "{{count}} dispositivos",
+    "noDevices": "Sin dispositivos visibles."
   },
   "agents": {
     "state": {
@@ -2184,7 +2190,7 @@
         "hypervisor": "Hipervisor",
         "switch": "Switch",
         "attach": "Asignar",
-                "facet": "Faceta"
+        "facet": "Faceta"
       },
       "kindHypervisor": "Hipervisor",
       "kindSwitch": "Switch",
@@ -3528,49 +3534,49 @@
       "action": "Novedades",
       "dismiss": "Descartar"
     },
-      "title": "Novedades",
-      "subtitle": "Cada release, contada con la interacción que cambia.",
-      "helpHint": "Mira qué cambió en la versión que estás ejecutando.",
-      "latest": "última",
-      "by": "Gracias a {{author}}",
-      "footnote": "Las demos están hechas con los componentes de la app y datos de muestra, así que siguen el tema y el idioma.",
-      "search": "Buscar un icono",
-      "noMatch": "Sin coincidencias",
-      "topDomains": "Dominios más consultados",
-      "navigation": "Navegación",
-      "demoDevice": "HP iLO",
-      "online": "online",
-      "offline": "offline",
-      "cards": {
-        "alert-actions": {
-          "title": "Léela, pospónla o ábrela",
-          "body": "Cada fila de alerta tiene tres acciones explícitas. Posponer pausa los avisos y el escalado de ese incidente durante una hora, dos, ocho, hasta mañana a las 9:00 o siete días. La alerta sigue en el registro con la hora a la que vuelve, la monitorización continúa y la resolución se sigue detectando.",
-          "caption": "Posponer no esconde la alerta. La fila conserva la fecha a la que vuelve."
-        },
-        "name-source": {
-          "title": "Un nombre, y de dónde sale",
-          "body": "La ficha del cliente dice qué fuente puso el nombre: una concesión DHCP, mDNS, DNS inverso, una reserva, un alias de MAC conocida, el firmware del router o el nombre que pusiste tú. El nombre manual gana siempre, y una reserva manda sobre un anuncio.",
-          "caption": "Dispositivo de muestra. El origen se conserva tras reiniciar, así que un nombre que cambió se puede explicar."
-        },
-        "icon-picker": {
-          "title": "Iconos que nombran el dispositivo",
-          "body": "Sesenta iconos en diez categorías, con búsqueda por su nombre en tu idioma. Una nevera deja de parecer una caja genérica y la encuentras escribiendo lo que es."
-        },
-        "dns-activity": {
-          "title": "Qué pide cada dispositivo",
-          "body": "Actividad DNS por dispositivo desde el registro de consultas de AdGuard: los dominios que resuelve un cliente, con qué frecuencia y cuáles se bloquearon. Una hora o un día, junto al cliente que preguntó.",
-          "caption": "Datos de muestra: el último día de un dispositivo. Los dominios bloqueados, en rojo."
-        },
-        "presence": {
-          "title": "Estar callado no es estar apagado",
-          "body": "Un equipo cableado con IP estática que dejaba de hablar desaparecía del mapa. Antes de fiarse de una entrada ARP en STALE, la unidad le hace un ping y relee la tabla de vecinos: se confirman la dirección y la MAC, y el equipo inactivo sigue online.",
-          "caption": "STALE significa que el kernel recuerda al vecino sin confirmarlo. Un echo corto lo devuelve a REACHABLE."
-        },
-        "languages": {
-          "title": "Chino y ruso",
-          "body": "La interfaz entera en chino y en ruso, con los catálogos completos y revisados, y el selector de idioma en la cabecera. Las fechas y los números también siguen a cada idioma, no solo las etiquetas.",
-          "caption": "Navegación, fechas y números siguen al idioma elegido."
-        }
+    "title": "Novedades",
+    "subtitle": "Cada release, contada con la interacción que cambia.",
+    "helpHint": "Mira qué cambió en la versión que estás ejecutando.",
+    "latest": "última",
+    "by": "Gracias a {{author}}",
+    "footnote": "Las demos están hechas con los componentes de la app y datos de muestra, así que siguen el tema y el idioma.",
+    "search": "Buscar un icono",
+    "noMatch": "Sin coincidencias",
+    "topDomains": "Dominios más consultados",
+    "navigation": "Navegación",
+    "demoDevice": "HP iLO",
+    "online": "online",
+    "offline": "offline",
+    "cards": {
+      "alert-actions": {
+        "title": "Léela, pospónla o ábrela",
+        "body": "Cada fila de alerta tiene tres acciones explícitas. Posponer pausa los avisos y el escalado de ese incidente durante una hora, dos, ocho, hasta mañana a las 9:00 o siete días. La alerta sigue en el registro con la hora a la que vuelve, la monitorización continúa y la resolución se sigue detectando.",
+        "caption": "Posponer no esconde la alerta. La fila conserva la fecha a la que vuelve."
+      },
+      "name-source": {
+        "title": "Un nombre, y de dónde sale",
+        "body": "La ficha del cliente dice qué fuente puso el nombre: una concesión DHCP, mDNS, DNS inverso, una reserva, un alias de MAC conocida, el firmware del router o el nombre que pusiste tú. El nombre manual gana siempre, y una reserva manda sobre un anuncio.",
+        "caption": "Dispositivo de muestra. El origen se conserva tras reiniciar, así que un nombre que cambió se puede explicar."
+      },
+      "icon-picker": {
+        "title": "Iconos que nombran el dispositivo",
+        "body": "Sesenta iconos en diez categorías, con búsqueda por su nombre en tu idioma. Una nevera deja de parecer una caja genérica y la encuentras escribiendo lo que es."
+      },
+      "dns-activity": {
+        "title": "Qué pide cada dispositivo",
+        "body": "Actividad DNS por dispositivo desde el registro de consultas de AdGuard: los dominios que resuelve un cliente, con qué frecuencia y cuáles se bloquearon. Una hora o un día, junto al cliente que preguntó.",
+        "caption": "Datos de muestra: el último día de un dispositivo. Los dominios bloqueados, en rojo."
+      },
+      "presence": {
+        "title": "Estar callado no es estar apagado",
+        "body": "Un equipo cableado con IP estática que dejaba de hablar desaparecía del mapa. Antes de fiarse de una entrada ARP en STALE, la unidad le hace un ping y relee la tabla de vecinos: se confirman la dirección y la MAC, y el equipo inactivo sigue online.",
+        "caption": "STALE significa que el kernel recuerda al vecino sin confirmarlo. Un echo corto lo devuelve a REACHABLE."
+      },
+      "languages": {
+        "title": "Chino y ruso",
+        "body": "La interfaz entera en chino y en ruso, con los catálogos completos y revisados, y el selector de idioma en la cabecera. Las fechas y los números también siguen a cada idioma, no solo las etiquetas.",
+        "caption": "Navegación, fechas y números siguen al idioma elegido."
       }
     }
+  }
 }
