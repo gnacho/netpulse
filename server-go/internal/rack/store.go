@@ -14,9 +14,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
+	"github.com/gnacho/netpulse/server-go/internal/logonce"
 )
 
 // ErrOverlap indica que el estado final del layout tiene dos montajes
@@ -34,6 +34,10 @@ var ErrInvalidMAC = errors.New("rack: invalid device MAC")
 
 // ErrUnknownPort indica un puerto que el dispositivo no declara en su perfil.
 var ErrUnknownPort = errors.New("rack: port not declared by the device")
+
+// macWarn avisa una sola vez por fila heredada con MAC corrupta: la fila sigue
+// en la tabla y se relee en cada GET /api/racks.
+var macWarn = logonce.New("[netpulse:rack] ")
 
 func newID() string {
 	b := make([]byte, 8)
@@ -144,7 +148,7 @@ func ListProfiles(db *sql.DB) ([]DeviceProfile, error) {
 			// Tolerante con filas legadas corruptas: un perfil con MAC inválida se
 			// registra y se omite en vez de tumbar GET /api/racks con 500.
 			if errors.Is(err, macaddr.ErrSyntax) {
-				log.Printf("[netpulse:rack] skipping profile: %v", err)
+				macWarn.Printf("profile\x00"+err.Error(), "skipping profile: %v", err)
 				continue
 			}
 			return nil, err
@@ -267,7 +271,7 @@ func scanMountRows(rows *sql.Rows) ([]MountRow, error) {
 			if parsed, err := macaddr.Parse(devMAC.String); err != nil {
 				// Una fila legada corrupta se degrada a montaje sin MAC antes
 				// que tumbar la vista entera del rack.
-				log.Printf("[netpulse:rack] mount %s has invalid device_mac %q: %v", m.ID, devMAC.String, err)
+				macWarn.Printf("mount\x00"+m.ID+"\x00"+devMAC.String, "mount %s has invalid device_mac %q: %v", m.ID, devMAC.String, err)
 			} else {
 				m.DeviceMAC = parsed
 			}

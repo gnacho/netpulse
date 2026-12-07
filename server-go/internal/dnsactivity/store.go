@@ -17,7 +17,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"log"
 	"net"
 	"sort"
 	"strings"
@@ -27,8 +26,9 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/logonce"
 )
 
-// macWarn avisa una sola vez por valor de las filas de device_seen cuya MAC
-// no es válida: resolveMACs se ejecuta en cada tick de ingesta.
+// macWarn avisa una sola vez por fila con MAC inválida: resolveMACs se ejecuta
+// en cada tick de ingesta y una fila corrupta de dns_domain_first se relee en
+// cada consulta de la ventana.
 var macWarn = logonce.New("[netpulse:dnsactivity] ")
 
 // State describe por qué la ingesta puede estar parada. Se persiste en kv y se
@@ -210,7 +210,7 @@ ORDER BY first_seen DESC LIMIT ?`,
 		var f FirstSeen
 		if err := rows.Scan(&f.Domain, &f.MAC, &f.FirstSeenMS); err != nil {
 			if errors.Is(err, macaddr.ErrSyntax) {
-				log.Printf("[netpulse:dnsactivity] skipping new domain %q: %v", f.Domain, err)
+				macWarn.Printf("dns_domain_first\x00"+f.Domain+"\x00"+err.Error(), "skipping new domain %q: %v", f.Domain, err)
 				continue
 			}
 			return nil, err
