@@ -47,6 +47,7 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/rearmer"
 	"github.com/gnacho/netpulse/server-go/internal/rintegration"
 	"github.com/gnacho/netpulse/server-go/internal/security"
+	"github.com/gnacho/netpulse/server-go/internal/sharelink"
 	"github.com/gnacho/netpulse/server-go/internal/speedtest"
 	"github.com/gnacho/netpulse/server-go/internal/sse"
 	"github.com/gnacho/netpulse/server-go/internal/staticspa"
@@ -109,6 +110,8 @@ type Deps struct {
 	MQTT *mqttpub.Manager
 	// TokenStore: bearer tokens de API con scopes (#330). nil → sin tokens.
 	TokenStore *apitoken.Store
+	// ShareStore: enlaces compartidos de solo lectura (#2266). nil → sin enlaces.
+	ShareStore *sharelink.Store
 	// CollectorReader: lector read-only de metrics.db del sidecar (#328).
 	CollectorReader *collectorreader.Reader
 	// Baselines: EWMA+sigma por franja horaria (#333). nil → sin baselines.
@@ -263,6 +266,9 @@ type server struct {
 	// TokenStore: bearer tokens de API (#330). nil = sin tokens.
 	tokenStore *apitoken.Store
 
+	// ShareStore: enlaces compartidos de solo lectura (#2266). nil = sin enlaces.
+	shareStore *sharelink.Store
+
 	// MCP: servidor MCP embebido (#1114). nil = sin endpoint /mcp.
 	mcp *mcp.Server
 
@@ -332,6 +338,7 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 		ingestLimit:     newIPRateLimit(ingestRateLimit, ingestRateWindow),
 		upgrades:        newUpgradeTracker(),
 		tokenStore:      d.TokenStore,
+		shareStore:      d.ShareStore,
 		mcp:             d.MCP,
 		collectorReader: d.CollectorReader,
 		baselines:       d.Baselines,
@@ -625,6 +632,11 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	mux.HandleFunc("POST /api/tokens", s.handleTokensCreate)
 	mux.HandleFunc("DELETE /api/tokens/{id}", s.handleTokensDelete)
 
+	// --- Enlaces compartidos de solo lectura (#2266): CRUD admin ---
+	mux.Handle("POST /api/share", auth.RequireAdmin(http.HandlerFunc(s.handleShareCreate)))
+	mux.Handle("GET /api/share", auth.RequireAdmin(http.HandlerFunc(s.handleShareList)))
+	mux.Handle("DELETE /api/share/{id}", auth.RequireAdmin(http.HandlerFunc(s.handleShareRevoke)))
+
 	// --- Collector sidecar (#328): series de latencia/disponibilidad ---
 	mux.HandleFunc("GET /api/collector/metrics", s.handleCollectorMetrics)
 	mux.HandleFunc("GET /api/collector/series", s.handleCollectorSeries)
@@ -704,6 +716,11 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	var tv auth.TokenValidator
 	if s.tokenStore != nil {
 		tv = s.tokenStore
+	}
+	// #2266: los enlaces compartidos comparten el mismo TokenValidator. Si el
+	// bearer no es un token de API, RequireAuth prueba el enlace compartido.
+	if s.shareStore != nil {
+		tv = &shareTokenValidator{api: s.tokenStore, share: s.shareStore}
 	}
 	s.registerHTTPS(mux)
 	// /mcp (#1114): streamable-HTTP MCP con auth Bearer propia (API token) y

@@ -14,7 +14,13 @@ import { BrowserRouter } from 'react-router'
 import './index.css'
 import './i18n'
 import { applyBootPreferences } from './lib/theme-boot'
+import { captureShareFromURL, installShareFetch } from './lib/share'
 import App from './App.tsx'
+
+// Enlace compartido (issue #2266): guarda el token de la URL y centraliza el
+// header Bearer antes del primer fetch de la app (AuthGate/DataProvider).
+captureShareFromURL()
+installShareFetch()
 
 // Preferencias (tema/acento/densidad/reduce-motion) antes del primer paint.
 applyBootPreferences()

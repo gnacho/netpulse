@@ -1,4 +1,9 @@
 {
+  "share": {
+    "invalidTitle": "Enlace inválido o caducado",
+    "invalidBody": "Este enlace compartido ya no es válido. Pide uno nuevo a quien lo compartió.",
+    "invalidCta": "Volver a iniciar sesión"
+  },
   "agents": {
     "state": {
       "online": "En línea",

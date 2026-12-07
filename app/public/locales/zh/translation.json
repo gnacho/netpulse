@@ -1,4 +1,9 @@
 {
+  "share": {
+    "invalidTitle": "链接无效或已过期",
+    "invalidBody": "此共享链接已失效，请向分享者索取新链接。",
+    "invalidCta": "返回登录"
+  },
   "agents": {
     "state": {
       "online": "在线",

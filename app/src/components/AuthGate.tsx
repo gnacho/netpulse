@@ -14,15 +14,19 @@ import { Navigate } from 'react-router'
 import { motion } from 'framer-motion'
 import { AuthProvider } from '@/data/AuthContext'
 import type { AuthUser } from '@/data/AuthContext'
+import { clearShare, hasShare } from '@/lib/share'
 
-type GateState = 'loading' | 'authed' | 'login' | 'demo' | 'offline'
+type GateState = 'loading' | 'authed' | 'login' | 'demo' | 'offline' | 'share-invalid'
 
 async function checkSession(): Promise<{ state: GateState; auth: AuthUser | null }> {
-  // Modo demo local (botón "Entrar como demo" del login): sin backend ni sesión
-  if (sessionStorage.getItem('netpulse-demo') === '1') return { state: 'demo', auth: null }
+  // Modo demo local (botón "Entrar como demo" del login): sin backend ni sesión.
+  // Un enlace compartido nunca entra en demo: es una sesión live de solo lectura.
+  if (!hasShare() && sessionStorage.getItem('netpulse-demo') === '1') return { state: 'demo', auth: null }
   try {
     const res = await fetch('/api/auth/me', { signal: AbortSignal.timeout(10_000) })
-    if (res.status === 401) return { state: 'login', auth: null }
+    // Enlace compartido (#2266): si el bearer es un share inválido/caducado el
+    // server responde 401 → estado dedicado, no login ni demo.
+    if (res.status === 401) return { state: hasShare() ? 'share-invalid' : 'login', auth: null }
     // 5xx (u otro no-200): no es demo, el servidor existe pero no responde.
     if (!res.ok) return { state: 'offline', auth: null }
     // La preview estática responde HTML con 200 (SPA fallback): no es sesión
@@ -42,6 +46,37 @@ async function checkSession(): Promise<{ state: GateState; auth: AuthUser | null
     // Timeout o error de red: no es demo, es que no se alcanza el servidor.
     return { state: 'offline', auth: null }
   }
+}
+
+/** Enlace compartido inválido o caducado (issue #2266). */
+function GateShareInvalid() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-h-[100dvh] items-center justify-center bg-canvas px-4" role="alert">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.3, ease: 'easeOut' }}
+        className="flex flex-col items-center gap-4 text-center"
+      >
+        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-accent/20 to-tunnel/20 ring-1 ring-accent/30">
+          <img src="/logo.svg" alt="" className="h-9 w-9" />
+        </span>
+        <h1 className="font-display text-xl font-bold text-text-primary">{t('share.invalidTitle')}</h1>
+        <p className="max-w-xs text-caption text-text-muted">{t('share.invalidBody')}</p>
+        <button
+          type="button"
+          onClick={() => {
+            clearShare()
+            window.location.assign('/login')
+          }}
+          className="mt-1 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-canvas transition-colors hover:bg-accent/90"
+        >
+          {t('share.invalidCta')}
+        </button>
+      </motion.div>
+    </div>
+  )
 }
 
 function GateSkeleton() {
@@ -132,8 +167,17 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('netpulse-auth-refresh', onRefresh)
   }, [])
 
+  // Enlace compartido (#2266): si un fetch con share devuelve 401/403 a mitad
+  // de sesión, el DataProvider emite este evento y pasamos al estado inválido.
+  useEffect(() => {
+    const onInvalid = () => setState('share-invalid')
+    window.addEventListener('netpulse-share-invalid', onInvalid)
+    return () => window.removeEventListener('netpulse-share-invalid', onInvalid)
+  }, [])
+
   if (state === 'loading') return <GateSkeleton />
   if (state === 'login') return <Navigate to="/login" replace />
+  if (state === 'share-invalid') return <GateShareInvalid />
   if (state === 'offline')
     return (
       <GateOffline
