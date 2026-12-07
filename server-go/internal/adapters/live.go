@@ -2009,6 +2009,7 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 		Uptime: uptimeLabel(p), Clients: len(p.leases),
 		Sparkline: sparkline, TempThreshold: thr,
 		LatencyMs: p.latencyMs,
+		Site:      p.cfg.Site,
 	}
 	if noVitals {
 		r.CPU, r.RAM, r.Temp = nil, nil, nil
@@ -2218,10 +2219,12 @@ func (l *Live) offlineRouter(cfg RouterConfig) Router {
 			CPU: iptr(0), RAM: iptr(0), Temp: iptr(0),
 			Uptime: "—", Clients: 0, Sparkline: []float64{},
 			Type: cfg.Type,
+			Site: cfg.Site,
 		}
 		r.Role, r.RoleBadge = displayRole(nil, cfg, gw != nil && cfg.ID == gw.ID)
 	}
 	r.Type = cfg.Type
+	r.Site = cfg.Site
 	r.Status = "offline"
 	if l.accessMissing(cfg.ID) {
 		r.Status = "unreachable"

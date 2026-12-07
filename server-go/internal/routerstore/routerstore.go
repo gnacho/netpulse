@@ -28,7 +28,7 @@ const probeTimeout = 4 * time.Second
 // ListRouters devuelve la tabla routers ordenada is_gateway DESC,
 // created_at ASC, con is_gateway como booleano.
 func ListRouters(db *sql.DB) []adapters.RouterConfig {
-	rows, err := db.Query("SELECT id, name, host, type, is_gateway, agent_only, firmware_target, created_at, snmp_enabled, snmp_community, snmp_port, snmp_poll_interval, agent_interval, ssh_port, temp_threshold, console_polling, disabled, inventory_mode, discovery_overrides, snmp_version, snmp_v3_user, snmp_v3_security_level, snmp_v3_auth_proto, snmp_v3_auth_pass, snmp_v3_priv_proto, snmp_v3_priv_pass FROM routers ORDER BY is_gateway DESC, created_at ASC")
+	rows, err := db.Query("SELECT id, name, host, type, site, is_gateway, agent_only, firmware_target, created_at, snmp_enabled, snmp_community, snmp_port, snmp_poll_interval, agent_interval, ssh_port, temp_threshold, console_polling, disabled, inventory_mode, discovery_overrides, snmp_version, snmp_v3_user, snmp_v3_security_level, snmp_v3_auth_proto, snmp_v3_auth_pass, snmp_v3_priv_proto, snmp_v3_priv_pass FROM routers ORDER BY is_gateway DESC, created_at ASC")
 	if err != nil {
 		return []adapters.RouterConfig{}
 	}
@@ -39,7 +39,7 @@ func ListRouters(db *sql.DB) []adapters.RouterConfig {
 		var gw, ao, snmpEn, snmpPort, snmpInterval, agentInterval, sshPort, consolePoll, disabled int
 		var name, ft, snmpComm, mode, rawOverrides sql.NullString
 		var tt sql.NullInt64
-		if err := rows.Scan(&r.ID, &name, &r.Host, &r.Type, &gw, &ao, &ft, &r.CreatedAt, &snmpEn, &snmpComm, &snmpPort, &snmpInterval, &agentInterval, &sshPort, &tt, &consolePoll, &disabled, &mode, &rawOverrides,
+		if err := rows.Scan(&r.ID, &name, &r.Host, &r.Type, &r.Site, &gw, &ao, &ft, &r.CreatedAt, &snmpEn, &snmpComm, &snmpPort, &snmpInterval, &agentInterval, &sshPort, &tt, &consolePoll, &disabled, &mode, &rawOverrides,
 			&r.SnmpVersion, &r.SnmpV3User, &r.SnmpV3SecurityLevel, &r.SnmpV3AuthProto, &r.SnmpV3AuthPass, &r.SnmpV3PrivProto, &r.SnmpV3PrivPass); err != nil {
 			continue
 		}
@@ -182,9 +182,11 @@ func itoa(n int) string {
 
 // AddInput son los datos de alta de un router.
 type AddInput struct {
-	Name      string
-	Host      string
-	Type      string // default "openwrt"
+	Name string
+	Host string
+	Type string // default "openwrt"
+	// Site (#2269): sitio de la unidad ("" = sin sitio).
+	Site      string
 	IsGateway bool
 	AgentOnly bool
 	// InventoryMode (#1917): "auto" (default), "agent" (solo agente, sin SSH)
@@ -302,8 +304,8 @@ func AddRouter(db *sql.DB, in AddInput) (adapters.RouterConfig, error) {
 		consolePoll = 0
 	}
 	if _, err := tx.Exec(
-		"INSERT INTO routers (id, name, host, type, is_gateway, agent_only, firmware_target, created_at, snmp_enabled, snmp_community, snmp_port, snmp_poll_interval, agent_interval, ssh_port, console_polling, inventory_mode, snmp_version, snmp_v3_user, snmp_v3_security_level, snmp_v3_auth_proto, snmp_v3_auth_pass, snmp_v3_priv_proto, snmp_v3_priv_pass) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		id, name, in.Host, in.Type, gw, ao, in.FirmwareTarget, now, snmpEn, in.SnmpCommunity, snmpPort, snmpInterval, in.AgentInterval, sshPort, consolePoll, mode,
+		"INSERT INTO routers (id, name, host, type, site, is_gateway, agent_only, firmware_target, created_at, snmp_enabled, snmp_community, snmp_port, snmp_poll_interval, agent_interval, ssh_port, console_polling, inventory_mode, snmp_version, snmp_v3_user, snmp_v3_security_level, snmp_v3_auth_proto, snmp_v3_auth_pass, snmp_v3_priv_proto, snmp_v3_priv_pass) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		id, name, in.Host, in.Type, in.Site, gw, ao, in.FirmwareTarget, now, snmpEn, in.SnmpCommunity, snmpPort, snmpInterval, in.AgentInterval, sshPort, consolePoll, mode,
 		snmpVersion, in.SnmpV3User, snmpSecLevel, snmpAuthProto, in.SnmpV3AuthPass, snmpPrivProto, in.SnmpV3PrivPass,
 	); err != nil {
 		return adapters.RouterConfig{}, err
@@ -332,9 +334,11 @@ func RemoveRouter(db *sql.DB, id string) bool {
 // UpdateInput son los campos editables de un router. Todos opcionales:
 // nil = no tocar el campo. Se usa desde PUT /api/config/routers/{id}.
 type UpdateInput struct {
-	Name      *string // "" = limpiar (usar host)
-	Host      *string
-	Type      *string
+	Name *string // "" = limpiar (usar host)
+	Host *string
+	Type *string
+	// Site (#2269): sitio de la unidad. nil = no tocar; "" = limpiar (sin sitio).
+	Site      *string
 	IsGateway *bool
 	AgentOnly *bool
 	// InventoryMode (#1917): "auto" | "agent" | "ssh". nil = no tocar. Cuando
@@ -407,6 +411,10 @@ func UpdateRouter(db *sql.DB, id string, in UpdateInput) (adapters.RouterConfig,
 	if in.Type != nil {
 		sets = append(sets, "type = ?")
 		args = append(args, *in.Type)
+	}
+	if in.Site != nil {
+		sets = append(sets, "site = ?")
+		args = append(args, *in.Site)
 	}
 	if in.IsGateway != nil {
 		gw := 0

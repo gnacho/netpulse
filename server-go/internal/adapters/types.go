@@ -244,6 +244,8 @@ type Router struct {
 	// para NO ofrecer reinstall/upgrade de agentes en dispositivos que no usan
 	// el agente nativo (scrapers de switches, etc.).
 	Type string `json:"type,omitempty"`
+	// Site (#2269): sitio de la unidad ("" = sin sitio). Ausente si vacío.
+	Site string `json:"site,omitempty"`
 	// Vlans (#1757): bridge VLAN filtering por puerto (id, tagged, pvid y el
 	// nombre declarado en LuCI). La topología cruza el puerto del cliente con
 	// esta lista para etiquetar su VLAN. Ausente si la unidad no lo reporta.
@@ -1202,10 +1204,13 @@ const DefaultTempThreshold = 65
 // RouterConfig es una fila de la tabla routers (fuente de verdad; is_gateway
 // como booleano, orden is_gateway DESC, created_at ASC — SPEC §8.2).
 type RouterConfig struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Host      string `json:"host"`
-	Type      string `json:"type"` // "glinet"|"openwrt"|"managed-switch"|"external"
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Host string `json:"host"`
+	Type string `json:"type"` // "glinet"|"openwrt"|"managed-switch"|"external"
+	// Site (#2269): sitio de la unidad, etiqueta libre configurada por el
+	// admin. "" = sin sitio.
+	Site      string `json:"site,omitempty"`
 	IsGateway bool   `json:"is_gateway"`
 	AgentOnly bool   `json:"agent_only"`
 	// InventoryMode (#1917): "auto" (default), "agent" (solo agente, sin SSH)

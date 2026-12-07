@@ -44,6 +44,8 @@ export interface RouterNode {
   /** radio del círculo interior */
   r: number
   label: { x: number; y: number; anchor: 'start' | 'middle' | 'end' }
+  /** #2269: color del sitio (ausente si la unidad no tiene sitio). */
+  siteColor?: string
 }
 
 export interface PeerNode {
@@ -100,6 +102,8 @@ export interface TopoLink {
   d: string
   /** uplink inalámbrico (backhaul wifi): dashed ámbar */
   wifi?: boolean
+  /** #2269: enlace entre unidades de sitios distintos (trazo discontinuo) */
+  interSite?: boolean
   /** posición de la etiqueta del enlace (sin etiqueta si label='') */
   lx: number
   ly: number
@@ -250,6 +254,22 @@ export const BAND_HEX = {
   '6 GHz': '#D946EF', // fuchsia-500
   '60 GHz': '#94A3B8', // slate-400
 } as const
+
+/**
+ * #2269: color estable por sitio para pintar el anillo de cada unidad en la
+ * topología. Usa SOLO la paleta del design system (COLOR), sin colores sueltos
+ * nuevos, y evita ámbar (estado warn/uplink wifi) y rojo (offline) para no
+ * confundir el estado con el sitio. Determinista por nombre de sitio.
+ */
+export const SITE_COLORS = [COLOR.accent, COLOR.tunnel, COLOR.info, COLOR.ok] as const
+
+export function siteColor(site: string | undefined): string | undefined {
+  const s = (site ?? '').trim()
+  if (s === '') return undefined
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
+  return SITE_COLORS[Math.abs(h) % SITE_COLORS.length]
+}
 
 export function bandColor(band: Band, weak: boolean): string {
   if (weak) return COLOR.warn
@@ -764,10 +784,10 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
   const switches = routers.filter((r) => r.roleBadge === 'SW')
 
   const gatewayNode: RouterNode | null = gateway
-    ? { kind: 'router', id: gateway.id, router: gateway, ...GATEWAY_COORD }
+    ? { kind: 'router', id: gateway.id, router: gateway, ...GATEWAY_COORD, siteColor: siteColor(gateway.site) }
     : null
   const internetNode = { id: 'internet' as const, ...INTERNET_COORD, r: 42 }
-  const apNodes: RouterNode[] = aps.map((router, i) => ({ kind: 'router', id: router.id, router, ...apCoords(i, aps.length) }))
+  const apNodes: RouterNode[] = aps.map((router, i) => ({ kind: 'router', id: router.id, router, ...apCoords(i, aps.length), siteColor: siteColor(router.site) }))
   // Switches gestionados: REFACTOR PORTABLE (9-Ago-2026).
   // Se colocan en el HUECO ANGULAR MÁS GRANDE alrededor del gateway (lejos de
   // los APs y del Internet), apilados radialmente. Antes se fijaban en una
@@ -802,6 +822,7 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       y,
       r: 28,
       label: { x: isLeft ? x - 34 : x + 34, y: y - 6, anchor: isLeft ? 'end' as const : 'start' as const },
+      siteColor: siteColor(router.site),
     }
   })
   const routerNodes: RouterNode[] = gatewayNode ? [gatewayNode, ...apNodes, ...switchNodes] : [...apNodes, ...switchNodes]
@@ -1710,6 +1731,13 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
         ? `Switch ${node.router.name}${node.router.lldp ? ' · LLDP' : ''}`
         : `Cable 1G${node.router.lldp ? ' · LLDP' : ''}`
     const from = gatewayNode ?? null
+    // #2269: enlace inter-sitio cuando la unidad cuelga de la puerta de enlace
+    // y su sitio difiere (ambos con sitio no vacío).
+    const interSite =
+      !!from &&
+      node.router.site?.trim() !== '' &&
+      from.router.site?.trim() !== '' &&
+      node.router.site?.trim() !== from.router.site?.trim()
     let d = ''
     let lx = 0, ly = 0
     if (from) {
@@ -1721,7 +1749,7 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       ly = Math.round((edge.y + node.y) / 2)
     }
     links.push({
-      id: `uplink-${node.id}`, kind: 'uplink', wifi: isWifi,
+      id: `uplink-${node.id}`, kind: 'uplink', wifi: isWifi, interSite,
       d, lx, ly,
       label,
       width: isSwitch ? 2 : isWifi ? 2 : 3, ...flowFor(Math.max(traffic, isWifi ? 40 : isSwitch ? 60 : 120)),
@@ -1882,12 +1910,19 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
             gatewayNode ??
             null
           const d = from ? curve(from, node) : ''
+          // #2269: enlace inter-sitio (ambos extremos routers con sitio distinto).
+          const fromRouter = routerById.get(sl.from)
+          const interSite =
+            !!fromRouter &&
+            !!node.router.site?.trim() &&
+            !!fromRouter.router.site?.trim() &&
+            node.router.site?.trim() !== fromRouter.router.site?.trim()
           // #1279: el uplink generado (sin equivalente local) ponía la
           // etiqueta en (0,0) y se amontonaba arriba a la izquierda del
           // mapa; va en el punto medio del enlace, como makeUplink.
           const edge = from ? curveEdge(from, node) : null
           return {
-            id: `uplink-${node.id}`, kind: 'uplink', wifi: isWifi,
+            id: `uplink-${node.id}`, kind: 'uplink', wifi: isWifi, interSite,
             d,
             lx: edge ? Math.round((edge.x + node.x) / 2) : 0,
             ly: edge ? Math.round((edge.y + node.y) / 2) : 0,
