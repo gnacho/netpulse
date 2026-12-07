@@ -681,6 +681,7 @@
     }
   },
   "routers": {
+    "internetExit": "互联网出口",
     "subnetShared": "与以下设备共享 LAN 子网",
     "agent": {
       "badge": "探针",
@@ -877,6 +878,8 @@
     }
   },
   "routerDetail": {
+    "internetExit": "互联网出口",
+    "internetExitBody": "此设备通过 {{iface}} 承载默认路由，因此它是所在站点的互联网出口。",
     "subnetSharedTitle": "共享 LAN 子网",
     "subnetSharedBody": "这些其他站点的设备使用同一网络：{{list}}。",
     "enrollTitle": "使用代码接入",

@@ -1180,6 +1180,8 @@
     "construction": "This page is under construction. The mockup will complete it in the next iteration."
   },
   "routerDetail": {
+    "internetExit": "Internet exit",
+    "internetExitBody": "This unit carries the default route through {{iface}}, so it is the Internet exit of its site.",
     "subnetSharedTitle": "Shared LAN subnet",
     "subnetSharedBody": "These units from another site use the same network: {{list}}.",
     "enrollTitle": "Enroll with a code",
@@ -1464,6 +1466,7 @@
     "statusReasonTitle": "Why this unit is down"
   },
   "routers": {
+    "internetExit": "Internet exit",
     "subnetShared": "Shares the LAN subnet with",
     "agent": {
       "badge": "Agent",
