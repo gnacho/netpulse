@@ -30,7 +30,11 @@ define Package/luci-app-netpulse
 	SUBMENU:=3. Applications
 	TITLE:=Node-local NetPulse agent view for LuCI
 	URL:=https://github.com/gnacho/netpulse
-	DEPENDS:=+luci-base +netpulse-agent
+	# El plugin rpcd es ucode y hace require("fs") al cargar: sin el
+	# interprete y el modulo fs el paquete instala pero la vista no arranca.
+	# En OpenWrt de serie lo arrastra luci-base; en forks de fabricante no,
+	# asi que se declaran (#2316).
+	DEPENDS:=+luci-base +netpulse-agent +ucode +ucode-mod-fs
 	PKGARCH:=all
 endef
 
