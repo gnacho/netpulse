@@ -102,3 +102,66 @@ func TestPreferredName(t *testing.T) {
 		t.Fatalf("sin evidencia debe quedar vacío, got %q", v)
 	}
 }
+
+// #2307: sin unidades GL.iNet la fuente no se ofrece, porque no puede aportar
+// nada. Con una, aparece en su sitio del orden de fábrica.
+func TestAvailableNameSources(t *testing.T) {
+	got := AvailableNameSources(nil)
+	want := []string{"reservation", "dhcp", "mdns", "rdns"}
+	if len(got) != len(want) {
+		t.Fatalf("sin GL.iNet = %v, esperaba %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("sin GL.iNet = %v, esperaba %v", got, want)
+		}
+	}
+
+	got = AvailableNameSources([]Router{{ID: "a", Type: "openwrt"}, {ID: "b", Type: "glinet"}})
+	want = []string{"reservation", "dhcp", "glinet", "mdns", "rdns"}
+	if len(got) != len(want) {
+		t.Fatalf("con GL.iNet = %v, esperaba %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("con GL.iNet = %v, esperaba %v", got, want)
+		}
+	}
+}
+
+// #2307: la preferencia guardada es un orden parcial. Las fuentes que no
+// menciona se añaden al final en el orden de fábrica, no se apagan.
+func TestEffectiveNameOrder(t *testing.T) {
+	if EffectiveNameOrder(nil) != nil {
+		t.Fatal("sin preferencia debe devolver nil (precedencia automática)")
+	}
+	cases := []struct {
+		stored []string
+		want   []string
+	}{
+		{[]string{"mdns", "dhcp"}, []string{"mdns", "dhcp", "reservation", "glinet", "rdns"}},
+		{[]string{"rdns"}, []string{"rdns", "reservation", "dhcp", "glinet", "mdns"}},
+		{[]string{"dhcp", "nope", "dhcp"}, []string{"dhcp", "reservation", "glinet", "mdns", "rdns"}},
+		{[]string{"reservation", "dhcp", "glinet", "mdns", "rdns"}, []string{"reservation", "dhcp", "glinet", "mdns", "rdns"}},
+	}
+	for _, c := range cases {
+		got := EffectiveNameOrder(c.stored)
+		if len(got) != len(c.want) {
+			t.Fatalf("%v = %v, esperaba %v", c.stored, got, c.want)
+		}
+		for i := range c.want {
+			if got[i] != c.want[i] {
+				t.Fatalf("%v = %v, esperaba %v", c.stored, got, c.want)
+			}
+		}
+	}
+}
+
+// #2307: guardar un orden sin GL.iNet y añadir el router después recupera la
+// fuente sin tocar la preferencia. Ese es el criterio de aceptación.
+func TestEffectiveNameOrderRevivesGlinet(t *testing.T) {
+	order := EffectiveNameOrder([]string{"mdns", "dhcp"})
+	if v, src := preferredName(nameEvidence{GLinet: "gl-nas"}, order); v != "gl-nas" || src != "glinet" {
+		t.Fatalf("glinet debería seguir consultándose: %q (%s)", v, src)
+	}
+}

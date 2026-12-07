@@ -32,6 +32,7 @@ import type {
   OverviewBundle,
   Paged,
   Router,
+  SecurityAdvisory,
   TimeRange,
   TopoSemantics,
   TrafficPoint,
@@ -120,6 +121,9 @@ export interface RouterDetailData {
   snmpFail?: number
   snmpConsecFail?: number
   lastSnmpErr?: string
+  /** #2314: CVEs cuyo fix el kernel de la unidad aún no alcanza. Ausente
+   *  cuando no aplica ninguna o el kernel se desconoce. */
+  securityAdvisories?: SecurityAdvisory[]
 }
 
 export interface NetPulseData {
@@ -1423,6 +1427,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         snmpFail?: number
         snmpConsecFail?: number
         lastSnmpErr?: string
+        securityAdvisories?: SecurityAdvisory[]
       }
       // Live: extras SOLO del backend (datos reales); nunca el mock local
       const extras: RouterExtras = {
@@ -1447,6 +1452,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         snmpFail: json.snmpFail,
         snmpConsecFail: json.snmpConsecFail,
         lastSnmpErr: json.lastSnmpErr,
+        securityAdvisories: json.securityAdvisories,
       }
     }
     // Demo: resolución local desde mock + routerExtras (misma firma async)

@@ -29,6 +29,9 @@ import (
 
 const (
 	CmdProcStat = "grep '^cpu ' /proc/stat"
+	// CmdKernel (#2314): versión del kernel en ejecución, para el aviso de
+	// CVEs. Recortada por el agente antes de viajar en el payload.
+	CmdKernel = "cat /proc/sys/kernel/osrelease 2>/dev/null"
 	// CmdProcUptime (#1481): fallback portable de uptime cuando no hay ubus
 	// (Asuswrt, Linux genérico). Primer campo = segundos desde boot.
 	CmdProcUptime = "cat /proc/uptime 2>/dev/null"
@@ -312,7 +315,13 @@ type SysInfo struct {
 	// /etc/localtime (o /etc/timezone, /etc/TZ). ubus nunca lo da, así que
 	// sin este campo la ficha mostraba "—" incluso en equipos con ubus.
 	Timezone string `json:"timezone,omitempty"`
-	Memory   struct {
+	// Kernel (#2314): versión del kernel en ejecución, leída de
+	// /proc/sys/kernel/osrelease y recortada ("6.12.112"). El server la usa
+	// para avisar de CVEs corregidas en series posteriores. Vacío si no se
+	// puede leer: un agente antiguo que no manda el campo se trata como
+	// desconocido, nunca como "no afectado".
+	Kernel string `json:"kernel,omitempty"`
+	Memory struct {
 		Total     float64 `json:"total"`
 		Free      float64 `json:"free"`
 		Buffered  float64 `json:"buffered"`

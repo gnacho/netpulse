@@ -1236,6 +1236,8 @@
     "hostKeyForgetError": "Could not forget the key ({{status}})",
     "lldpBridgeOnlyTitle": "lldpd sees no neighbors: it listens on the bridge only",
     "lldpBridgeOnlyBody": "lldpd is installed but bound to br-lan, and on this hardware LLDP frames never reach the bridge master: topology loses its direct evidence silently. Fix it with: uci set lldpd.config.interface='lan*,wan' && uci commit lldpd && /etc/init.d/lldpd restart",
+    "securityAdvisoriesTitle": "Security advisory",
+    "securityAdvisoriesApplies": "Applies if the device has a global IPv6 address on the WAN.",
     "perf": {
       "chartAria": "{{label}} of {{name}}, range {{range}}. Current value {{value}} {{unit}}.",
       "maxTemp": "max {{temp}}",
@@ -1506,6 +1508,7 @@
     "gatewayLatency": "Gateway latency",
     "highTemp": "High temperature: {{temp}} · ventilation recommended",
     "mainGateway": "Main gateway",
+    "securityAdvisory": "Kernel security advisory",
     "sortBy": "Sort by {{column}}",
     "statusAria": "{{online}} units online, {{warnings}} with warnings",
     "summary": "{{total}} units · {{online}} online · {{warnings}} with warnings",
@@ -3166,6 +3169,29 @@
     "docsFooter": "This guide lives inside the app and quotes the real interface labels, so it always matches the version you are running.",
     "docsLink": "Full documentation on GitHub",
     "flows": {
+      "deviceNames": {
+        "title": "Choose which name wins",
+        "subtitle": "One order for the whole fleet",
+        "intro": "A client can have several names at once: a DHCP reservation, a lease, mDNS, reverse DNS and, on a GL.iNet router, the firmware's own list. The panel uses the first source that has something to say.",
+        "steps": [
+          "Open ⟦Settings⟧ and find ⟦Device names⟧.",
+          "The list only shows the sources this fleet can produce. GL.iNet appears only when a router of that make is in the fleet.",
+          "Move a source with the arrows. The first one wins when several have a name, except a name you wrote by hand or a known-MAC alias, which always win.",
+          "⟦Save order⟧ applies it to every client. ⟦Automatic⟧ goes back to the built-in order.",
+          "A single client can pick its own source in its edit sheet, and that choice wins over the fleet order."
+        ]
+      },
+      "securityAdvisories": {
+        "title": "Read a security advisory",
+        "subtitle": "When a router's kernel is exposed",
+        "intro": "The panel compares the kernel each router reports with a list of known fixes. When a unit is below the fixed version, its page says so.",
+        "steps": [
+          "Open ⟦Fleet⟧ and pick a unit. The advisory appears above the summary with the CVE, what it affects and a link.",
+          "It is about the kernel, not the firmware version. The panel only warns when the unit reports its kernel, so an old agent shows no advisory rather than a false all-clear.",
+          "Some advisories only apply under a condition, such as a global IPv6 address on the WAN. The banner states the condition instead of assuming it.",
+          "Updating the kernel means updating the firmware. The advisory links to the CVE so you can check which release carries the fix."
+        ]
+      },
       "whatsNew": {
         "title": "See what changed",
         "subtitle": "The release notes live inside the app",

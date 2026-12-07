@@ -45,6 +45,7 @@ export type {
   LldpInfo,
   PeerType,
   Router,
+  SecurityAdvisory,
   Status,
   TimeRange,
   TopoSemantics,

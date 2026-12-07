@@ -24,7 +24,9 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -425,11 +427,21 @@ func (s *server) handleIngestAgent(w http.ResponseWriter, r *http.Request) {
 // para que un agente caído o recién instalado pueda curarse. ?force=1 es la
 // confirmación explícita del operador.
 func (s *server) agentDowngradeBlocked(slug string, r *http.Request) (reported string, blocked bool) {
-	if r.URL.Query().Get("force") == "1" {
+	return s.agentDowngradeBlockedFor(slug, r != nil && r.URL.Query().Get("force") == "1")
+}
+
+// agentDowngradeBlockedFor es agentDowngradeBlocked sin *http.Request: los
+// caminos internos (upgrade por SSH, auto-upgrade al arrancar) no tienen
+// petición y siempre bloquean el downgrade salvo force explícito.
+func (s *server) agentDowngradeBlockedFor(slug string, force bool) (reported string, blocked bool) {
+	if force {
 		return "", false
 	}
 	// Build de desarrollo: la versión embebida no es real (default 0.1.0).
 	if v := agentbin.EmbeddedAgentVersion; v == "" || v == "0.1.0" {
+		return "", false
+	}
+	if s.agents == nil {
 		return "", false
 	}
 	_, version, kind, _, ok := s.agents.Info(slug)
@@ -693,6 +705,30 @@ func (s *server) rotateTokenHot(slug, token string) string {
 // la sesión, así que tras un reverse proxy con dominio público el comando
 // copiado hacía los routers salir a internet para volver a entrar.
 func (s *server) agentBaseURL(r *http.Request) string {
+	if u := s.agentConfigURL(); u != "" {
+		return u
+	}
+	if r == nil {
+		return ""
+	}
+	scheme := "http"
+	if auth.IsSecureRequest(r) {
+		scheme = "https"
+	}
+	u := scheme + "://" + r.Host
+	// #2310: recordar la URL por la que un operador alcanza el panel. El
+	// auto-upgrade y el upgrade por SSH no tienen petición y, sin config,
+	// necesitan una URL a la que mandar al router a descargar el binario.
+	s.rememberAgentBaseURL(u)
+	return u
+}
+
+// agentBaseURLKey guarda en kv la última URL base buena vista (#2310).
+const agentBaseURLKey = "agents.baseurl"
+
+// agentConfigURL devuelve la URL base de los agentes sin petición:
+// AGENT_URL > PUBLIC_URL > última URL buena vista en kv.
+func (s *server) agentConfigURL() string {
 	if s.cfg != nil {
 		if s.cfg.AgentURL != "" {
 			return s.cfg.AgentURL
@@ -701,11 +737,46 @@ func (s *server) agentBaseURL(r *http.Request) string {
 			return s.cfg.PublicURL
 		}
 	}
-	scheme := "http"
-	if auth.IsSecureRequest(r) {
-		scheme = "https"
+	if s.db != nil {
+		if u := kvGet(s.db.DB, agentBaseURLKey); u != "" {
+			return u
+		}
 	}
-	return scheme + "://" + r.Host
+	return ""
+}
+
+// usableAgentBaseURL filtra lo que no sirve para que un router descargue: solo
+// http/https, con IP no loopback o un nombre con dominio. Un host de una sola
+// etiqueta (el hostname del contenedor, "webs") lo resuelve el panel, no el
+// router, así que no se guarda.
+func usableAgentBaseURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	host := u.Hostname()
+	if host == "" || strings.EqualFold(host, "localhost") {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return !ip.IsLoopback() && !ip.IsUnspecified()
+	}
+	return strings.Contains(host, ".")
+}
+
+// rememberAgentBaseURL persiste la URL si sirve y cambió (best-effort: un
+// fallo de kv no rompe la petición que la descubrió).
+func (s *server) rememberAgentBaseURL(raw string) {
+	if s.db == nil || !usableAgentBaseURL(raw) {
+		return
+	}
+	if kvGet(s.db.DB, agentBaseURLKey) == raw {
+		return
+	}
+	_ = kvSetString(s.db.DB, agentBaseURLKey, raw)
 }
 
 // handleAgentInstallScript sirve el instalador desde el propio servidor
@@ -901,8 +972,25 @@ func (s *server) routerUpgradeable(slug string) bool {
 	return agentUpgradeable(typ)
 }
 
+// sshHostFor devuelve el destino SSH (host:port) de un slug desde la tabla de
+// routers, o "" si el slug no tiene fila.
+func (s *server) sshHostFor(slug string) string {
+	if s.db == nil {
+		return ""
+	}
+	for _, rc := range routerstore.ListRouters(s.db.DB) {
+		if rc.ID == slug {
+			return rc.SSHAddr()
+		}
+	}
+	return ""
+}
+
 // handleAgentsList: slugs con token + last_seen + versión.
-func (s *server) handleAgentsList(w http.ResponseWriter, _ *http.Request) {
+func (s *server) handleAgentsList(w http.ResponseWriter, r *http.Request) {
+	// #2310: sembrar la última URL base buena vista (el panel pide esta lista
+	// al abrir la flota). Sin config, es la que usa el auto-upgrade.
+	_ = s.agentBaseURL(r)
 	out := []agentListItem{}
 	// Routers precargados en UNA consulta: con SetMaxOpenConns(1) un QueryRow
 	// dentro del bucle de rows de abajo esperaría la conexión que el rows
@@ -1221,51 +1309,60 @@ type reinstallResponse struct {
 	Output string `json:"output,omitempty"`
 }
 
-func (s *server) handleAgentReinstall(w http.ResponseWriter, r *http.Request) {
-	// #2112: el handler espera al script y al primer push antes de responder.
-	setLongWriteDeadline(w, reinstallWriteCeiling)
-	slug := r.PathValue("slug")
-	if !agentSlugRe.MatchString(slug) {
-		writeError(w, http.StatusNotFound, "not_found")
-		return
-	}
+// Errores de gate de reinstallAgentSSH, mapeados a códigos HTTP por
+// handleAgentReinstall. Compartidos con el camino de upgrade por SSH (#2310).
+var (
+	errReinstallNoSSH      = errors.New("ssh_unavailable")
+	errReinstallNetgrip    = errors.New("netgrip_managed")
+	errReinstallNoRouter   = errors.New("router_unknown")
+	errReinstallNotOpenWrt = errors.New("not_openwrt")
+	// errReinstallNotRecovered: el script salió bien pero el agente no volvió a
+	// empujar en la ventana. Para el upgrade por SSH es un fallo, no un éxito
+	// silencioso: el operador tiene que verlo.
+	errReinstallNotRecovered = errors.New("agent did not push after reinstall")
+)
+
+// reinstallDowngradeError lleva la versión reportada para el mensaje 409 de
+// downgrade. Es un tipo aparte para que el camino de upgrade por SSH distinga
+// "no hagas nada" (agente más nuevo) de un fallo real del SSH.
+type reinstallDowngradeError struct{ reported string }
+
+func (e reinstallDowngradeError) Error() string { return "agent downgrade refused" }
+
+// reinstallAgentSSH ejecuta el camino completo de reinstalación por SSH que
+// antes vivía entero en handleAgentReinstall: lookup de host, gates de tipo
+// (netgrip) y downgrade, targets de sonda, rotación atómica del token,
+// runScript con reinstall.ScriptWithTargets, log del output y espera del
+// primer push. serverURL vacío → se resuelve desde la config (AGENT_URL >
+// PUBLIC_URL). Devuelve el token en claro (la única vez que viaja), la salida
+// del script y si el agente volvió a empujar.
+func (s *server) reinstallAgentSSH(slug, serverURL string, force bool) (token, output string, recovered bool, err error) {
 	if s.db == nil || s.pool == nil {
-		writeError(w, http.StatusServiceUnavailable, "ssh_unavailable", "el servidor no tiene pool SSH")
-		return
+		return "", "", false, errReinstallNoSSH
 	}
 	// #363: jamás desplegar el binario standalone sobre un router cuyo
 	// agente es el NetGrip embebido (lo destrozaría: duplicado + token roto).
 	if s.agentKindOf(slug) == "netgrip" {
-		writeError(w, http.StatusConflict, "netgrip_managed", "agente embebido en NetGrip: actualiza o reinstala el panel NetGrip en el propio router")
-		return
+		return "", "", false, errReinstallNetgrip
 	}
 	// #1840: no reinstalar un agente que ya va por delante del binario
 	// embebido. El script le dejaría una versión más vieja y perdería fixes
-	// sin avisar; ?force=1 es la confirmación explícita del operador.
-	if reported, blocked := s.agentDowngradeBlocked(slug, r); blocked {
-		writeError(w, http.StatusConflict, "agent_downgrade_refused",
-			"el router corre el agente "+reported+" y este servidor embebe "+agentbin.EmbeddedAgentVersion+"; repite con ?force=1 para forzar")
-		return
+	// sin avisar; force es la confirmación explícita del operador.
+	if reported, blocked := s.agentDowngradeBlockedFor(slug, force); blocked {
+		return "", "", false, reinstallDowngradeError{reported: reported}
 	}
-
 	// Router del slug (tabla routers; mismo host que usa el rearm).
-	host := ""
-	for _, rc := range routerstore.ListRouters(s.db.DB) {
-		if rc.ID == slug {
-			host = rc.SSHAddr()
-			break
-		}
-	}
+	host := s.sshHostFor(slug)
 	if host == "" {
-		writeError(w, http.StatusConflict, "router_unknown", "no router with that slug in the routers table")
-		return
+		return "", "", false, errReinstallNoRouter
 	}
 	// Solo agentes nativos OpenWrt: un dispositivo managed-switch/external es
 	// un scraper que no usa el binario netpulse-agent → no se reinstala así.
 	if !s.routerUpgradeable(slug) {
-		writeError(w, http.StatusConflict, "not_openwrt",
-			"este dispositivo no usa el agente nativo OpenWrt (scraper); reinstálalo con su propio mecanismo")
-		return
+		return "", "", false, errReinstallNotOpenWrt
+	}
+	if serverURL == "" {
+		serverURL = s.agentConfigURL()
 	}
 	// #1204: el env del agente lleva la sonda de latencia ACTIVA (WAN en el
 	// gateway, ping al gateway en los APs): el server resuelve el rol desde
@@ -1280,12 +1377,6 @@ func (s *server) handleAgentReinstall(w http.ResponseWriter, r *http.Request) {
 		targets = reinstall.TargetsFor(trows, slug)
 	}
 
-	// URL base del server (para que el router descargue el binario).
-	// Cadena #1335: NETPULSE_AGENT_URL > NETPULSE_PUBLIC_URL (#457) > Host de
-	// la petición; sin las variables, llamar al endpoint vía localhost haría
-	// que el router descargue de localhost.
-	serverURL := s.agentBaseURL(r)
-
 	before := time.Now()
 	var prevSeen time.Time
 	if s.agents != nil {
@@ -1298,10 +1389,9 @@ func (s *server) handleAgentReinstall(w http.ResponseWriter, r *http.Request) {
 	// y, si el SSH falla, se restaura el hash previo en kv — así el agente no
 	// se queda empujando un token que el servidor ya no acepta (401 eterno).
 	// #1894: la salida del script se captura, no se descarta. Es la única
-	// evidencia de qué pasó dentro del router: antes el handler la tiraba con
-	// `_` y el operador recibía un "exit status 1" sin contexto.
+	// evidencia de qué pasó dentro del router.
 	scriptOut := ""
-	token, err := s.rotateAgentTokenAtomic(slug, func(t string) error {
+	tok, err := s.rotateAgentTokenAtomic(slug, func(t string) error {
 		// FORK: with HTTPS on, the agent moves to it and pins the root.
 		trust := tlsmode.AgentTrust(s.tlsMgr, s.fingerprint, serverURL)
 		out, runErr := runScript(s.pool, host, reinstall.ScriptWithTargets(slug, t, serverURL, reinstall.ServerFP(serverURL), reinstall.Digests(), targets, trust), 300*time.Second)
@@ -1314,14 +1404,11 @@ func (s *server) handleAgentReinstall(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[netpulse:agent] reinstall %s: installation script output:\n%s", slug, tail)
 	}
 	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{
-			"error": "ssh_failed", "message": err.Error(), "output": outputTail(scriptOut, 8000),
-		})
-		return
+		return tok, scriptOut, false, err
 	}
 
 	// Esperar a que el agente vuelva a empujar (poll 2s hasta 40s).
-	recovered := false
+	recovered = false
 	deadline := time.Now().Add(40 * time.Second)
 	for time.Now().Before(deadline) {
 		time.Sleep(2 * time.Second)
@@ -1333,11 +1420,48 @@ func (s *server) handleAgentReinstall(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	return tok, scriptOut, recovered, nil
+}
 
+func (s *server) handleAgentReinstall(w http.ResponseWriter, r *http.Request) {
+	// #2112: el handler espera al script y al primer push antes de responder.
+	setLongWriteDeadline(w, reinstallWriteCeiling)
+	slug := r.PathValue("slug")
+	if !agentSlugRe.MatchString(slug) {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if s.db == nil || s.pool == nil {
+		writeError(w, http.StatusServiceUnavailable, "ssh_unavailable", "el servidor no tiene pool SSH")
+		return
+	}
+	token, output, recovered, err := s.reinstallAgentSSH(slug, s.agentBaseURL(r), r.URL.Query().Get("force") == "1")
+	if err != nil {
+		var dg reinstallDowngradeError
+		switch {
+		case errors.Is(err, errReinstallNetgrip):
+			writeError(w, http.StatusConflict, "netgrip_managed", "agente embebido en NetGrip: actualiza o reinstala el panel NetGrip en el propio router")
+		case errors.As(err, &dg):
+			writeError(w, http.StatusConflict, "agent_downgrade_refused",
+				"el router corre el agente "+dg.reported+" y este servidor embebe "+agentbin.EmbeddedAgentVersion+"; repite con ?force=1 para forzar")
+		case errors.Is(err, errReinstallNoRouter):
+			writeError(w, http.StatusConflict, "router_unknown", "no router with that slug in the routers table")
+		case errors.Is(err, errReinstallNotOpenWrt):
+			writeError(w, http.StatusConflict, "not_openwrt",
+				"este dispositivo no usa el agente nativo OpenWrt (scraper); reinstálalo con su propio mecanismo")
+		case errors.Is(err, errReinstallNoSSH):
+			writeError(w, http.StatusServiceUnavailable, "ssh_unavailable", "el servidor no tiene pool SSH")
+		default:
+			writeJSON(w, http.StatusBadGateway, map[string]any{
+				"error": "ssh_failed", "message": err.Error(), "output": outputTail(output, 8000),
+			})
+		}
+		return
+	}
 	writeJSON(w, http.StatusOK, reinstallResponse{
 		Slug: slug, Token: token, Installed: true, Recovered: recovered,
 		Message: map[bool]string{true: "agente instalado y empujando", false: "agente instalado; aún no ha empujado en 40 s"}[recovered],
-		Output:  outputTail(scriptOut, 8000),
+		Output:  outputTail(output, 8000),
 	})
 }
 

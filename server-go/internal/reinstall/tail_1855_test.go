@@ -35,7 +35,10 @@ func TestScriptSurvivesAFailedConfigStep(t *testing.T) {
 		}
 	}
 
-	swap := strings.Index(s, `mv -f /tmp/netpulse-agent.new "$BIN"`)
+	// #2310: el swap del binario pasa por rename atómico o copia destructiva y
+	// termina validando con -version; ese hito va antes de enable/restart, de
+	// modo que la config posterior no pueda dejar el servicio parado.
+	swap := strings.Index(s, `"$BIN" -version`)
 	enable := strings.Index(s, `"$INIT" enable`)
 	restart := strings.Index(s, `if ! "$INIT" restart`)
 	if swap < 0 || enable < 0 || restart < 0 || !(swap < enable && enable < restart) {

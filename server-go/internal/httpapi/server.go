@@ -169,11 +169,11 @@ type server struct {
 	pushTestAt map[int64]time.Time
 	// pushNotif: notificador Web Push para el boton de prueba (nil en demo).
 	pushNotif PushTester
-	pool    SSHRunner
-	rearmer *rearmer.Rearmer
-	lastOv  func() *adapters.Overview
-	pollNow func()
-	started time.Time
+	pool      SSHRunner
+	rearmer   *rearmer.Rearmer
+	lastOv    func() *adapters.Overview
+	pollNow   func()
+	started   time.Time
 
 	// MQTT publisher (#838): lo usa también el endpoint de integraciones
 	// (#968) para el toggle enabled sin tocar el resto de la config.
@@ -312,6 +312,15 @@ type server struct {
 
 // NewHandler ensambla el handler HTTP completo (API + estáticos + SPA).
 func NewHandler(d Deps) http.Handler {
+	h, _ := NewHandlerWithBoot(d)
+	return h
+}
+
+// NewHandlerWithBoot es NewHandler devolviendo además un arrancador de la
+// auto-actualización de la flota (#2310). El arrancador es nil-safe: sin pool
+// SSH y AgentHub (demo o tests) no lanza nada. main.go lo llama tras servir;
+// NewHandler (tests) no lanza ninguna goroutine.
+func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	s := &server{
 		cfg: d.Config, db: d.DB, adapter: d.Adapter, hub: d.Hub,
 		secret: d.Secret, agents: d.Agents, pool: d.Pool, pushNotif: d.Push,
@@ -711,7 +720,15 @@ func NewHandler(d Deps) http.Handler {
 		outer.Handle("/", h)
 		h = outer
 	}
-	return requestID(security.Middleware(s.hsts, h))
+	// #2310: arrancador de la auto-actualización de la flota (una vez por
+	// versión embebida). Solo con pool SSH y AgentHub: en demo o sin clave SSH
+	// no hay agentes nativos SSH-reachables que actualizar.
+	startAutoUpgrade := func() {
+		if s.pool != nil && s.agentHub != nil {
+			go s.autoUpgradeAgentsOnBoot()
+		}
+	}
+	return requestID(security.Middleware(s.hsts, h)), startAutoUpgrade
 }
 
 // mcpIntegrationGate deja pasar /mcp solo con la integración activada en

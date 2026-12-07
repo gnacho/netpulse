@@ -47,14 +47,30 @@ export default function Login() {
   const inputRef = useRef<HTMLInputElement>(null)
   const timerRef = useRef<number | undefined>(undefined)
 
-  // Modo demo (sin backend) o sesión ya activa → directo al dashboard
+  // Modo demo (sin backend) o sesión ya activa → directo al dashboard.
+  // #2309: además se lee el modo del servidor. El botón "Entrar como demo"
+  // solo se ofrece cuando el servidor está en modo demo (o cuando no hay
+  // backend, que redirige aquí abajo). En un servidor en vivo se oculta y se
+  // retira el flag de demo que pudiera haber quedado de antes.
+  const [demoAvailable, setDemoAvailable] = useState(false)
   useEffect(() => {
     let cancelled = false
     void (async () => {
       try {
         const res = await fetch('/api/health', { signal: AbortSignal.timeout(2000) })
         const isApi = res.ok && (res.headers.get('content-type') ?? '').includes('application/json')
-        if (!cancelled && !isApi) navigate('/', { replace: true })
+        if (!isApi) {
+          if (!cancelled) navigate('/', { replace: true })
+          return
+        }
+        const health = (await res.json()) as { mode?: string }
+        if (cancelled) return
+        if (health.mode === 'demo') {
+          setDemoAvailable(true)
+          return
+        }
+        sessionStorage.removeItem('netpulse-demo')
+        setDemoAvailable(false)
       } catch {
         if (!cancelled) navigate('/', { replace: true })
       }
@@ -262,17 +278,20 @@ export default function Login() {
             {t('login.localSession')}
           </p>
 
-          {/* Entrar como demo: dataset simulado local, sin contraseña */}
-          <button
-            type="button"
-            onClick={() => {
-              sessionStorage.setItem('netpulse-demo', '1')
-              navigate('/', { replace: true })
-            }}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-border py-2.5 text-sm font-medium text-text-secondary transition-colors hover:border-accent/40 hover:text-accent"
-          >
-            {t('login.demoEnter')}
-          </button>
+          {/* Entrar como demo: dataset simulado local, sin contraseña. Solo en
+              un servidor en modo demo (#2309). */}
+          {demoAvailable && (
+            <button
+              type="button"
+              onClick={() => {
+                sessionStorage.setItem('netpulse-demo', '1')
+                navigate('/', { replace: true })
+              }}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-border py-2.5 text-sm font-medium text-text-secondary transition-colors hover:border-accent/40 hover:text-accent"
+            >
+              {t('login.demoEnter')}
+            </button>
+          )}
         </div>
       </motion.main>
     </div>

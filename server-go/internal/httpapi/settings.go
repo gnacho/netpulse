@@ -414,14 +414,20 @@ func (s *server) registerKnownMacsRoutes(mux *http.ServeMux) {
 }
 
 // handleSettingsNameOrderGet devuelve la preferencia global de fuentes de
-// nombre (#2163). Lista vacía = precedencia automática del servidor.
-func (s *server) handleSettingsNameOrderGet(w http.ResponseWriter, _ *http.Request) {
+// nombre (#2163) y las fuentes que esta flota puede producir (#2307). Lista
+// vacía = precedencia automática del servidor.
+func (s *server) handleSettingsNameOrderGet(w http.ResponseWriter, r *http.Request) {
 	// Siempre un array: null obligaria al cliente a distinguir dos vacios.
 	sources := adapters.PreferredNameSources(kvGet(s.db.DB, adapters.NameOrderKey))
 	if sources == nil {
 		sources = []string{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sources": sources})
+	// El adapter puede faltar en tests; en produccion siempre esta.
+	var available []string
+	if s.adapter != nil {
+		available = adapters.AvailableNameSources(s.adapter.GetRouters(r.Context()))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sources": sources, "available": available})
 }
 
 // handleSettingsNameOrderPut guarda la preferencia global. Solo admite las

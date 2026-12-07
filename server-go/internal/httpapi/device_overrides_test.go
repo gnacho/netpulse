@@ -394,7 +394,6 @@ func TestDeviceOverrideNameSource(t *testing.T) {
 	}
 }
 
-
 // #2163: la preferencia global de fuentes se guarda en orden, se valida y se
 // devuelve tal cual. Lista vacía = automática.
 func TestSettingsNameOrderRoundtrip(t *testing.T) {
@@ -424,6 +423,12 @@ func TestSettingsNameOrderRoundtrip(t *testing.T) {
 	got := get()["sources"].([]any)
 	if len(got) != 2 || got[0] != "mdns" || got[1] != "dhcp" {
 		t.Fatalf("orden guardado = %v", got)
+	}
+	// #2307: el GET informa tambien de las fuentes que la flota puede
+	// producir. Este servidor de test no tiene adapter, asi que la clave
+	// existe pero vacia y el panel cae a la lista completa.
+	if _, ok := get()["available"]; !ok {
+		t.Fatal("el GET debe incluir available (#2307)")
 	}
 
 	// Las fuentes fijadas no se pueden reordenar y lo repetido es un error.

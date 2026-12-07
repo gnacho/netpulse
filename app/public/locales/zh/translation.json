@@ -735,6 +735,7 @@
     "gatewayLatency": "网关延迟",
     "highTemp": "温度过高：{{temp}} · 建议加强散热",
     "mainGateway": "主网关",
+    "securityAdvisory": "内核安全公告",
     "sortBy": "按 {{column}} 排序",
     "statusAria": "{{online}} 台设备在线，{{warnings}} 台有警告",
     "summary": "{{total}} 台设备 · {{online}} 在线 · {{warnings}} 有警告",
@@ -930,6 +931,8 @@
     "hostKeyForgetError": "无法遗忘密钥（{{status}}）",
     "lldpBridgeOnlyTitle": "lldpd 看不到邻居：它只监听网桥",
     "lldpBridgeOnlyBody": "lldpd 已安装但绑定在 br-lan 上，而在此硬件上 LLDP 帧从不到达网桥主接口：拓扑会静默丢失其直接证据。用以下命令修复：uci set lldpd.config.interface='lan*,wan' && uci commit lldpd && /etc/init.d/lldpd restart",
+    "securityAdvisoriesTitle": "安全公告",
+    "securityAdvisoriesApplies": "适用于 WAN 具有全局 IPv6 地址的设备。",
     "perf": {
       "chartAria": "{{name}} 的 {{label}}，范围 {{range}}。当前值 {{value}} {{unit}}。",
       "maxTemp": "最高 {{temp}}",
@@ -3058,6 +3061,29 @@
     "docsFooter": "本指南内置于应用中，并引用真实的界面标签，因此始终与你正在使用的版本一致。",
     "docsLink": "GitHub 上的完整文档",
     "flows": {
+      "deviceNames": {
+        "title": "选择哪个名称优先",
+        "subtitle": "整个舰队的统一顺序",
+        "intro": "一个客户端可能同时有多个名称：DHCP 保留、租约、mDNS、反向 DNS，以及 GL.iNet 路由器上固件自己的列表。面板取第一个有内容的来源。",
+        "steps": [
+          "打开 ⟦设置⟧，找到 ⟦设备名称⟧。",
+          "列表只显示这个舰队能产生的来源。只有舰队中有该品牌路由器时才会出现 GL.iNet。",
+          "用箭头移动来源。多个来源都有名称时第一个优先，手写的名称和已知 MAC 的别名除外，它们始终优先。",
+          "⟦保存顺序⟧ 对所有客户端生效。⟦自动⟧ 回到出厂顺序。",
+          "客户端可以在自己的编辑页选择来源，该选择优先于舰队顺序。"
+        ]
+      },
+      "securityAdvisories": {
+        "title": "阅读安全公告",
+        "subtitle": "当路由器内核存在风险",
+        "intro": "面板将每台路由器报告的内核与已知修复列表比较。设备低于修复版本时，其页面会提示。",
+        "steps": [
+          "打开 ⟦设备组⟧ 并选择一台设备。公告显示在摘要上方，包含 CVE、影响说明和链接。",
+          "它针对内核，而不是固件版本。只有设备报告内核时面板才提示，因此旧版代理不会显示公告，也不会给出错误的「一切正常」。",
+          "有些公告只在特定条件下适用，例如 WAN 上有全局 IPv6 地址。公告会说明条件，而不是假设条件成立。",
+          "更新内核就是更新固件。公告链接到 CVE，方便你确认哪个版本包含修复。"
+        ]
+      },
       "whatsNew": {
         "title": "查看有什么变化",
         "subtitle": "更新说明就在应用里",
