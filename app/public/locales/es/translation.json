@@ -1,4 +1,15 @@
 {
+  "agents": {
+    "state": {
+      "online": "En línea",
+      "pending": "Pendiente",
+      "reconnecting": "Reconectando",
+      "rejected": "Rechazado",
+      "stale": "Sin datos",
+      "never_seen": "Nunca visto",
+      "since": "{{state}} · {{time}}"
+    }
+  },
   "alerts": {
     "allRead": "Todo leído — la red está tranquila",
     "chipCritical": "críticos",

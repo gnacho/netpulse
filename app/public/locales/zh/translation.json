@@ -1,4 +1,15 @@
 {
+  "agents": {
+    "state": {
+      "online": "在线",
+      "pending": "待接入",
+      "reconnecting": "重连中",
+      "rejected": "已拒绝",
+      "stale": "无数据",
+      "never_seen": "未连接",
+      "since": "{{state}} · {{time}}"
+    }
+  },
   "nav": {
     "alerts": "告警",
     "devices": "客户端",
