@@ -647,16 +647,15 @@ func (s *server) autoUpgradeAgents() {
 	if v := agentbin.EmbeddedAgentVersion; v == "" || v == "0.1.0" {
 		return
 	}
-	// Sin URL base no hay nada que hacer: el script del router necesita de
-	// dónde descargar. No se persiste la versión, porque el pase no ha
-	// propagado nada y el siguiente arranque debe reintentarlo (si no, una
-	// sola pasada sin URL quemaría la versión y la flota se quedaría sin
-	// actualizar hasta la siguiente release).
-	if s.agentConfigURL() == "" {
-		log.Printf("[netpulse] agent auto-upgrade: no base URL yet (AGENT_URL, PUBLIC_URL or a panel visit); retrying on the next boot")
+	// Sin URL base el camino SSH no puede descargar, pero el comando SSE
+	// sigue sirviendo para las unidades conectadas. El gate por URL vive en
+	// upgradeViaSSH, dentro de sendOrQueueUpgrade.
+	if kvGet(s.db.DB, agentAutoUpgradeVersionKey) == agentbin.EmbeddedAgentVersion {
 		return
 	}
-	if kvGet(s.db.DB, agentAutoUpgradeVersionKey) == agentbin.EmbeddedAgentVersion {
+	// Sin registro de agentes no hay versiones que comparar: no se persiste
+	// nada, que el siguiente arranque decida.
+	if s.agents == nil {
 		return
 	}
 	// La persistencia se hace AL FINAL y solo si no hubo fallos: el pase es
@@ -668,9 +667,11 @@ func (s *server) autoUpgradeAgents() {
 		log.Printf("[netpulse] agent auto-upgrade: could not list agents: %v", err)
 		return
 	}
-	upgraded, failed, skipped := 0, 0, 0
+	upgraded, failed, queued, skipped, pending := 0, 0, 0, 0, 0
 	for _, slug := range slugs {
-		if !s.upgradeViaSSH(slug) {
+		// NetGrip se actualiza por su propio panel y un scraper no entiende el
+		// comando. Sin AgentHub tampoco hay camino SSE que ofrecer.
+		if s.agentKindOf(slug) == "netgrip" || !s.upgradeAllEligible(slug) {
 			skipped++
 			continue
 		}
@@ -684,20 +685,41 @@ func (s *server) autoUpgradeAgents() {
 		if version == "" || vercmp.CmpBuild(version, agentbin.EmbeddedAgentVersion) >= 0 {
 			continue
 		}
-		if _, _, recovered, err := s.reinstallAgentSSH(slug, "", false); err != nil || !recovered {
-			if err == nil {
-				err = errReinstallNotRecovered
-			}
-			log.Printf("[netpulse] agent auto-upgrade: %s failed: %v", slug, err)
-			failed++
+		pending++
+		// Atrasado pero sin ningún camino para tocarlo: no se aplica, y por eso
+		// el pase no persistirá la versión.
+		if !s.upgradeViaSSH(slug) && s.agentHub == nil {
+			skipped++
 			continue
 		}
-		upgraded++
+		// SSH cuando la unidad se alcanza y el server sabe a qué URL mandarla
+		// descargar. Si no, el comando SSE de siempre: el agente se baja el
+		// binario y hace su swap local (con su limitación de espacio, pero es
+		// el único camino en un equipo sin SSH).
+		status, err := s.sendOrQueueUpgrade(slug)
+		switch {
+		case status == "reinstalled" || status == "sent":
+			upgraded++
+		case status == "queued":
+			// Encolado hasta que conecte: no cuenta como aplicado, así que no
+			// se persiste la versión y el pase se reintenta.
+			queued++
+		case status == "up_to_date":
+			skipped++
+		default:
+			failed++
+			if err != nil {
+				log.Printf("[netpulse] agent auto-upgrade: %s failed (%s): %v", slug, status, err)
+			} else {
+				log.Printf("[netpulse] agent auto-upgrade: %s failed (%s)", slug, status)
+			}
+		}
 	}
-	log.Printf("[netpulse] agent auto-upgrade: %d reinstalados, %d fallos, %d omitidos de %d agentes (versión %s)",
-		upgraded, failed, skipped, len(slugs), agentbin.EmbeddedAgentVersion)
-	if failed > 0 {
-		// No se persiste: el próximo arranque reintenta los que faltan.
+	log.Printf("[netpulse] agent auto-upgrade: %d actualizados, %d fallos, %d en cola, %d omitidos de %d agentes (versión %s)",
+		upgraded, failed, queued, skipped, len(slugs), agentbin.EmbeddedAgentVersion)
+	if failed > 0 || queued > 0 || upgraded < pending {
+		// No se persiste: algo quedó sin aplicar (fallo, en cola o un agente
+		// atrasado que no se pudo tocar), y el próximo arranque lo reintenta.
 		return
 	}
 	if _, err := s.db.Exec(
