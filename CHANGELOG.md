@@ -9,11 +9,17 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Added
 
+- A unit is flagged when it runs more than one tunnel stack (WireGuard, Tailscale, ZeroTier, OpenVPN, Tor), with the stack that owns the default route. The agent reads interfaces and processes from `/proc`, and `tun`/`tap` only count as OpenVPN when an `openvpn` process is running (#2271).
+- Every agent has a state of its own, not just online or offline: `rejected`, `online`, `reconnecting`, `stale`, `pending` and `never_seen`, with the time it changed. `fresh` stays for old clients (#2267).
+- A unit can be labelled with a site. The fleet groups by site when there is one, inter-site links are drawn apart in the topology, two units of different sites on the same LAN subnet are flagged, and the unit page says which interface carries its default route, so it is clear which unit is the Internet exit of its site (#2269, #2270).
+- Read-only share links to show the fleet without an account: expiring, revocable, hashed at rest, with a closed allowlist of GET routes, a management card in Settings, and a unit scope that renders a read-only view of that unit (#2266 phase 1 and management UI).
+- Enrolling an agent with a short code instead of a token: 8 characters, 10 minutes, single use, redeemed atomically at `POST /api/agents/enroll`. `install-agent.sh` accepts `--code` and installs with the returned slug and token (#2268).
 - The agent reports the kernel it runs (`/proc/sys/kernel/osrelease`) and the panel warns when it is below the version that fixes a known CVE. The first advisory is CVE-2026-139281, in IPv6 fragment reassembly, and it says it only applies with a global IPv6 address on the WAN. A router whose kernel is fixed shows nothing and an agent that reports no kernel is treated as unknown, never as safe (#2314).
 
 ### Changed
 
 - Updating an agent goes over SSH when the server can reach the unit and knows its base URL, using the reinstall path: one copy in the overlay (an atomic rename when there is room, removing the old binary first when there is not), the previous binary kept in `/tmp` as a fallback, a `-version` check before starting and a restore if it fails. The in-app SSE command stays for units without SSH (#2310).
+- The agent reports the interface that carries its default route (`Route` in the unit), independent of tunnels, so the panel can name the Internet exit of a site (#2269 phase 2).
 - The boot pass that propagates a new agent version also uses that path, remembers the last base URL an operator used when `AGENT_URL` and `PUBLIC_URL` are unset, falls back to SSE where SSH is not available, and only records the version as done when every outdated unit was actually applied (#2315, #2319, #2321).
 - Settings > Device names lists only the name sources the fleet can produce, so GL.iNet no longer appears without a GL.iNet router, and the saved order is partial: a source missing from it comes back at the end instead of staying off (#2307).
 - Five-minute series and the purge are unchanged, but the manual now documents what is stored and for how long (#2293).
