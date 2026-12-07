@@ -347,6 +347,10 @@ type Router struct {
 	// SubnetShared (#2270): nombres de OTRAS unidades de sitio distinto que
 	// comparten esa misma subred LAN. Vacío = sin conflicto.
 	SubnetShared []string `json:"subnetShared,omitempty"`
+	// DefaultRoute (#2269 fase 2): interfaz que lleva la ruta por defecto en la
+	// unidad. Con esto se puede decir que unidad es la salida a Internet de su
+	// sitio. Vacío con agentes que no lo reportan.
+	DefaultRoute string `json:"defaultRoute,omitempty"`
 }
 
 // DeviceTotals del overview. NewToday: clientes cuyo alta en device_seen

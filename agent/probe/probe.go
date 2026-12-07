@@ -315,6 +315,10 @@ type SysInfo struct {
 	// /etc/localtime (o /etc/timezone, /etc/TZ). ubus nunca lo da, así que
 	// sin este campo la ficha mostraba "—" incluso en equipos con ubus.
 	Timezone string `json:"timezone,omitempty"`
+	// DefaultRoute (#2269 fase 2): interfaz que lleva la ruta por defecto
+	// (0.0.0.0/0), sea o no de túnel. Permite decir que unidad es la salida a
+	// Internet de su sitio. Vacío si no se conoce.
+	DefaultRoute string `json:"defaultRoute,omitempty"`
 	// Kernel (#2314): versión del kernel en ejecución, leída de
 	// /proc/sys/kernel/osrelease y recortada ("6.12.112"). El server la usa
 	// para avisar de CVEs corregidas en series posteriores. Vacío si no se

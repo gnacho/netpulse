@@ -2026,6 +2026,10 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 		r.Kernel = p.sysInfo.Kernel
 		r.SecurityAdvisory = bptr(len(security.AdvisoriesForKernel(p.sysInfo.Kernel)) > 0)
 	}
+	// #2269 fase 2: interfaz que lleva la ruta por defecto (salida a Internet).
+	if p.sysInfo != nil && p.sysInfo.DefaultRoute != "" {
+		r.DefaultRoute = p.sysInfo.DefaultRoute
+	}
 	// #2271: pilas de túnel activas y dueña de la ruta por defecto. Solo
 	// cuando la fuente las reporta: un agente antiguo deja el slice nil y el
 	// campo vacío, y la UI no pinta aviso (decide con len(tunnels) > 1).
