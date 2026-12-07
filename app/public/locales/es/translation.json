@@ -1236,6 +1236,8 @@
     "hostKeyForgetError": "No se pudo olvidar la clave ({{status}})",
     "lldpBridgeOnlyTitle": "lldpd no ve vecinos: escucha solo en el bridge",
     "lldpBridgeOnlyBody": "lldpd está instalado pero configurado para escuchar en br-lan, y en este hardware los mensajes LLDP no llegan al bridge: la topología se queda sin evidencia directa. Arréglalo con: uci set lldpd.config.interface='lan*,wan' && uci commit lldpd && /etc/init.d/lldpd restart",
+    "securityAdvisoriesTitle": "Aviso de seguridad",
+    "securityAdvisoriesApplies": "Aplica si el equipo tiene una dirección IPv6 global en la WAN.",
     "perf": {
       "chartAria": "{{label}} de {{name}}, rango {{range}}. Valor actual {{value}} {{unit}}.",
       "maxTemp": "máx {{temp}}",
@@ -1506,6 +1508,7 @@
     "gatewayLatency": "Latencia a la puerta de enlace",
     "highTemp": "Temperatura alta: {{temp}} · ventilación recomendada",
     "mainGateway": "Puerta de enlace",
+    "securityAdvisory": "Aviso de seguridad del kernel",
     "sortBy": "Ordenar por {{column}}",
     "statusAria": "{{online}} equipos online, {{warnings}} con aviso",
     "summary": "{{total}} equipos · {{online}} online · {{warnings}} con aviso",

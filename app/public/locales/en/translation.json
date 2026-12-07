@@ -1236,6 +1236,8 @@
     "hostKeyForgetError": "Could not forget the key ({{status}})",
     "lldpBridgeOnlyTitle": "lldpd sees no neighbors: it listens on the bridge only",
     "lldpBridgeOnlyBody": "lldpd is installed but bound to br-lan, and on this hardware LLDP frames never reach the bridge master: topology loses its direct evidence silently. Fix it with: uci set lldpd.config.interface='lan*,wan' && uci commit lldpd && /etc/init.d/lldpd restart",
+    "securityAdvisoriesTitle": "Security advisory",
+    "securityAdvisoriesApplies": "Applies if the device has a global IPv6 address on the WAN.",
     "perf": {
       "chartAria": "{{label}} of {{name}}, range {{range}}. Current value {{value}} {{unit}}.",
       "maxTemp": "max {{temp}}",
@@ -1506,6 +1508,7 @@
     "gatewayLatency": "Gateway latency",
     "highTemp": "High temperature: {{temp}} · ventilation recommended",
     "mainGateway": "Main gateway",
+    "securityAdvisory": "Kernel security advisory",
     "sortBy": "Sort by {{column}}",
     "statusAria": "{{online}} units online, {{warnings}} with warnings",
     "summary": "{{total}} units · {{online}} online · {{warnings}} with warnings",

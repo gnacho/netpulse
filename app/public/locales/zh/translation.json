@@ -735,6 +735,7 @@
     "gatewayLatency": "网关延迟",
     "highTemp": "温度过高：{{temp}} · 建议加强散热",
     "mainGateway": "主网关",
+    "securityAdvisory": "内核安全公告",
     "sortBy": "按 {{column}} 排序",
     "statusAria": "{{online}} 台设备在线，{{warnings}} 台有警告",
     "summary": "{{total}} 台设备 · {{online}} 在线 · {{warnings}} 有警告",
@@ -930,6 +931,8 @@
     "hostKeyForgetError": "无法遗忘密钥（{{status}}）",
     "lldpBridgeOnlyTitle": "lldpd 看不到邻居：它只监听网桥",
     "lldpBridgeOnlyBody": "lldpd 已安装但绑定在 br-lan 上，而在此硬件上 LLDP 帧从不到达网桥主接口：拓扑会静默丢失其直接证据。用以下命令修复：uci set lldpd.config.interface='lan*,wan' && uci commit lldpd && /etc/init.d/lldpd restart",
+    "securityAdvisoriesTitle": "安全公告",
+    "securityAdvisoriesApplies": "适用于 WAN 具有全局 IPv6 地址的设备。",
     "perf": {
       "chartAria": "{{name}} 的 {{label}}，范围 {{range}}。当前值 {{value}} {{unit}}。",
       "maxTemp": "最高 {{temp}}",

@@ -198,6 +198,40 @@ export default function RouterDetail() {
         </motion.div>
       )}
 
+      {/* #2314: CVEs que aplican al kernel de la unidad. */}
+      {detail?.securityAdvisories && detail.securityAdvisories.length > 0 && (
+        <motion.div
+          initial={reduce ? false : { opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: 'easeOut', delay: 0.4 }}
+          className="lg:col-span-12"
+        >
+          <div role="alert" className="flex items-start gap-3 rounded-2xl border border-warn/50 bg-warn/10 px-5 py-4">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warn" strokeWidth={1.75} />
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-warn">{t('routerDetail.securityAdvisoriesTitle')}</div>
+              {detail.securityAdvisories.map((a) => (
+                <div key={a.id} className="mt-2">
+                  <p className="text-sm text-text-secondary">
+                    <a
+                      href={a.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-warn underline underline-offset-2 hover:text-warn/80"
+                    >
+                      {a.id}
+                    </a>
+                    {a.title ? <span className="ml-1.5">{a.title}</span> : null}
+                  </p>
+                  <p className="mt-0.5 text-sm text-text-secondary">{a.description}</p>
+                </div>
+              ))}
+              <p className="mt-2 text-caption text-text-muted">{t('routerDetail.securityAdvisoriesApplies')}</p>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
       {/* Banner contextual (Patio) */}
       {router.status === 'warn' && router.hotMetric === 'temp' && (
         <motion.div

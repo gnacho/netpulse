@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
-import { ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, Router as RouterIcon } from 'lucide-react'
+import { ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, Router as RouterIcon, ShieldAlert } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { fmtUptime, numLocale } from '@/i18n'
 import type { Router } from '@/data/mock'
@@ -192,6 +192,15 @@ export function FleetTable({ refreshKey = 0 }: { refreshKey?: number }) {
                       <span>
                         <span className="flex items-center gap-2">
                           <span className="font-medium text-text-primary">{r.name}</span>
+                          {r.securityAdvisory && (
+                            <span
+                              title={t('routers.securityAdvisory')}
+                              className="inline-flex items-center gap-1 rounded-full bg-warn/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warn"
+                            >
+                              <ShieldAlert className="h-3 w-3" strokeWidth={1.75} />
+                              CVE
+                            </span>
+                          )}
                           <AgentBadge agent={agentByRouter.get(r.id)} agentOnly={r.agentOnly} deviceType={r.type} />
                         </span>
                         <span className="block text-caption text-text-muted">{r.modelShort}</span>

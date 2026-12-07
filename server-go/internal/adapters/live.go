@@ -31,6 +31,7 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/oui"
 	"github.com/gnacho/netpulse/server-go/internal/portseries"
 	"github.com/gnacho/netpulse/server-go/internal/roamevents"
+	"github.com/gnacho/netpulse/server-go/internal/security"
 )
 
 // uptimeLabel: "—" cuando ninguna fuente declaró uptime (#55). Un pusher que
@@ -2011,6 +2012,13 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 		r.VitalsAvailable = bptr(v.available)
 	}
 	r.SnmpEnabled = p.cfg.SnmpEnabled
+	// #2314: kernel en ejecución y su estado de aviso CVE. Solo con kernel
+	// conocido; un agente antiguo (o una fuente que no lo reporta) lo deja
+	// ausente, nunca "no afectado".
+	if p.sysInfo != nil && p.sysInfo.Kernel != "" {
+		r.Kernel = p.sysInfo.Kernel
+		r.SecurityAdvisory = bptr(len(security.AdvisoriesForKernel(p.sysInfo.Kernel)) > 0)
+	}
 	// #1917: de dónde salió este inventario y de cuándo es. Se calcula aquí,
 	// donde ya se conoce el agentKind, para no exponer ese detalle interno.
 	r.InventorySource = p.inventorySource()
@@ -5695,6 +5703,9 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 		Discovery: buildDiscoveryIfaces(p),
 		Workloads: workloads,
 	}
+	// #2314: CVEs que aplican al kernel de la unidad (lista vacía/ausente
+	// cuando no hay ninguna o el kernel se desconoce).
+	detail.SecurityAdvisories = security.AdvisoriesForKernel(router.Kernel)
 	// #930: contadores de salud SNMP del router (solo si se sondea por SNMP).
 	if cfg.SnmpEnabled {
 		l.mu.Lock()

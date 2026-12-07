@@ -117,6 +117,25 @@ export interface Router {
    * Ausente = sin aviso.
    */
   lldpHint?: string
+  /**
+   * #2314: versión del kernel en ejecución (osrelease leído por el agente).
+   * Ausente cuando la fuente no lo reporta (desconocido).
+   */
+  kernel?: string
+  /**
+   * #2314: true si el kernel de la unidad queda por debajo del fix de alguna
+   * CVE conocida (badge en la flota). Ausente cuando el kernel se desconoce.
+   */
+  securityAdvisory?: boolean
+}
+
+/** #2314: una CVE conocida cuyo fix el kernel de la unidad aún no alcanza.
+ *  La sirve el backend en `GET /api/routers/{id}` (securityAdvisories). */
+export interface SecurityAdvisory {
+  id: string
+  title: string
+  url: string
+  description: string
 }
 
 export interface WanInfo {
