@@ -331,6 +331,13 @@ type Router struct {
 	// el agente (#1369). Código estable (p. ej. "lldpd-bridge-only"); la UI
 	// lo traduce. Ausente = sin aviso.
 	LldpHint string `json:"lldpHint,omitempty"`
+	// Tunnels (#2271): pilas de túnel activas detectadas en la unidad
+	// (wireguard|tailscale|zerotier|openvpn|tor). Ausente/vacío con agentes
+	// antiguos que no reportan el campo o sin pilas detectadas.
+	Tunnels []string `json:"tunnels,omitempty"`
+	// TunnelDefault (#2271): pila dueña de la ruta por defecto cuando sale por
+	// una interfaz de túnel. Vacío si no la hay o no es de túnel.
+	TunnelDefault string `json:"tunnelDefault,omitempty"`
 }
 
 // DeviceTotals del overview. NewToday: clientes cuyo alta en device_seen

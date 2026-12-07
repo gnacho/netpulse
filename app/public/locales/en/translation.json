@@ -1242,6 +1242,9 @@
     "lldpBridgeOnlyBody": "lldpd is installed but bound to br-lan, and on this hardware LLDP frames never reach the bridge master: topology loses its direct evidence silently. Fix it with: uci set lldpd.config.interface='lan*,wan' && uci commit lldpd && /etc/init.d/lldpd restart",
     "securityAdvisoriesTitle": "Security advisory",
     "securityAdvisoriesApplies": "Applies if the device has a global IPv6 address on the WAN.",
+    "tunnelsTitle": "Multiple tunnel stacks active",
+    "tunnelsBody": "More than one tunnel stack is active at once, so the route owner is ambiguous. At least these are active:",
+    "tunnelsDefault": "The default route (0.0.0.0/0) goes through {{stack}}.",
     "perf": {
       "chartAria": "{{label}} of {{name}}, range {{range}}. Current value {{value}} {{unit}}.",
       "maxTemp": "max {{temp}}",

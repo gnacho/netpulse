@@ -876,6 +876,9 @@ func (l *Live) polledFromAgent(cfg RouterConfig, p *probe.Payload) *routerPolled
 		out.selfMacs = sd.IfaceMACs
 		out.flash = sd.Flash
 		out.firmwareAvailable = sd.FirmwareAvailable
+		// #2271: pilas de túnel activas y dueña de la ruta por defecto.
+		out.tunnels = sd.Tunnels
+		out.tunnelDefault = sd.TunnelDefault
 	} else if cached != nil && cached.system != nil && cached.systemKind == agentSourceClass(p.Kind) {
 		// #441: push event-driven (wireless-only) sin system → conserva las
 		// últimas vitals buenas cacheadas en vez de pintar ceros falsos.

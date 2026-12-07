@@ -138,7 +138,12 @@ type routerPolled struct {
 	snmpSoC           string
 	flash             string
 	firmwareAvailable string
-	uptimeSec         float64
+	// tunnels/tunnelDefault (#2271): pilas de túnel activas y dueña de la ruta
+	// por defecto, copiadas del SystemData del payload del agente. Vacías con
+	// agentes antiguos o fuentes que no reportan la sección.
+	tunnels       []string
+	tunnelDefault string
+	uptimeSec     float64
 	// hasUptime: alguna fuente declaró el uptime. Sin este flag, un payload sin
 	// system.sysinfo (un pusher que no lo recoge) deja uptimeSec en 0 y la
 	// tarjeta pinta "0d 0h", que es un dato falso, no "sin dato" (#55).
@@ -2018,6 +2023,15 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 	if p.sysInfo != nil && p.sysInfo.Kernel != "" {
 		r.Kernel = p.sysInfo.Kernel
 		r.SecurityAdvisory = bptr(len(security.AdvisoriesForKernel(p.sysInfo.Kernel)) > 0)
+	}
+	// #2271: pilas de túnel activas y dueña de la ruta por defecto. Solo
+	// cuando la fuente las reporta: un agente antiguo deja el slice nil y el
+	// campo vacío, y la UI no pinta aviso (decide con len(tunnels) > 1).
+	if len(p.tunnels) > 0 {
+		r.Tunnels = p.tunnels
+	}
+	if p.tunnelDefault != "" {
+		r.TunnelDefault = p.tunnelDefault
 	}
 	// #1917: de dónde salió este inventario y de cuándo es. Se calcula aquí,
 	// donde ya se conoce el agentKind, para no exponer ese detalle interno.

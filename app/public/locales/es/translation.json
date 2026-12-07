@@ -1242,6 +1242,9 @@
     "lldpBridgeOnlyBody": "lldpd está instalado pero configurado para escuchar en br-lan, y en este hardware los mensajes LLDP no llegan al bridge: la topología se queda sin evidencia directa. Arréglalo con: uci set lldpd.config.interface='lan*,wan' && uci commit lldpd && /etc/init.d/lldpd restart",
     "securityAdvisoriesTitle": "Aviso de seguridad",
     "securityAdvisoriesApplies": "Aplica si el equipo tiene una dirección IPv6 global en la WAN.",
+    "tunnelsTitle": "Varias pilas de túnel activas",
+    "tunnelsBody": "Hay más de una pila de túnel activa a la vez y el dueño de las rutas es ambiguo. Al menos estas están activas:",
+    "tunnelsDefault": "La ruta por defecto (0.0.0.0/0) sale por {{stack}}.",
     "perf": {
       "chartAria": "{{label}} de {{name}}, rango {{range}}. Valor actual {{value}} {{unit}}.",
       "maxTemp": "máx {{temp}}",

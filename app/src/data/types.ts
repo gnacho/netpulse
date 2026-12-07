@@ -127,6 +127,17 @@ export interface Router {
    * CVE conocida (badge en la flota). Ausente cuando el kernel se desconoce.
    */
   securityAdvisory?: boolean
+  /**
+   * #2271: pilas de túnel activas detectadas en la unidad
+   * (wireguard|tailscale|zerotier|openvpn|tor). Ausente con agentes antiguos
+   * o sin pilas. La UI avisa solo con más de una.
+   */
+  tunnels?: string[]
+  /**
+   * #2271: pila dueña de la ruta por defecto cuando sale por una interfaz de
+   * túnel. Vacía/ausente si no la hay o no es de túnel.
+   */
+  tunnelDefault?: string
 }
 
 /** #2314: una CVE conocida cuyo fix el kernel de la unidad aún no alcanza.

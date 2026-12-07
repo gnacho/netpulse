@@ -26,6 +26,15 @@ import { ClientDiscoveryPanel } from '@/components/routers/ClientDiscoveryPanel'
 import { WireGuardPanel } from '@/components/routers/WireGuardPanel'
 
 /** Página `/routers/:id` — plantilla de detalle (router-detail.md) */
+/** #2271: nombre legible de cada pila de túnel (valores cerrados del contrato). */
+const TUNNEL_LABELS: Record<string, string> = {
+  wireguard: 'WireGuard',
+  tailscale: 'Tailscale',
+  zerotier: 'ZeroTier',
+  openvpn: 'OpenVPN',
+  tor: 'Tor',
+}
+
 export default function RouterDetail() {
   const { t } = useTranslation()
   const { id = '' } = useParams()
@@ -227,6 +236,36 @@ export default function RouterDetail() {
                 </div>
               ))}
               <p className="mt-2 text-caption text-text-muted">{t('routerDetail.securityAdvisoriesApplies')}</p>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* #2271: varias pilas de túnel activas a la vez → el dueño de las rutas
+          es ambiguo. Solo se pinta con más de una; la dueña de la ruta por
+          defecto es la única que se puede leer con certeza. */}
+      {router.tunnels && router.tunnels.length > 1 && (
+        <motion.div
+          initial={reduce ? false : { opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: 'easeOut', delay: 0.42 }}
+          className="lg:col-span-12"
+        >
+          <div role="alert" className="flex items-start gap-3 rounded-2xl border border-warn/50 bg-warn/10 px-5 py-4">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warn" strokeWidth={1.75} />
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-warn">{t('routerDetail.tunnelsTitle')}</div>
+              <p className="mt-0.5 text-sm text-text-secondary">{t('routerDetail.tunnelsBody')}</p>
+              <ul className="mt-1.5 list-inside list-disc text-sm text-text-secondary">
+                {router.tunnels.map((s) => (
+                  <li key={s}>{TUNNEL_LABELS[s] ?? s}</li>
+                ))}
+              </ul>
+              {router.tunnelDefault && (
+                <p className="mt-1.5 text-sm font-medium text-text-primary">
+                  {t('routerDetail.tunnelsDefault', { stack: TUNNEL_LABELS[router.tunnelDefault] ?? router.tunnelDefault })}
+                </p>
+              )}
             </div>
           </div>
         </motion.div>
