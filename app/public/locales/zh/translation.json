@@ -681,6 +681,7 @@
     }
   },
   "routers": {
+    "subnetShared": "与以下设备共享 LAN 子网",
     "agent": {
       "badge": "探针",
       "freshTip": "netpulse-agent v{{version}} · 每 15 秒推送一次",
@@ -876,6 +877,8 @@
     }
   },
   "routerDetail": {
+    "subnetSharedTitle": "共享 LAN 子网",
+    "subnetSharedBody": "这些其他站点的设备使用同一网络：{{list}}。",
     "enrollTitle": "使用代码接入",
     "enrollHint": "生成 8 位代码，有效 10 分钟且只能使用一次。在路由器上执行命令。",
     "enrollButton": "生成代码",

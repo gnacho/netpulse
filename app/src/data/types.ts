@@ -129,6 +129,10 @@ export interface Router {
    * CVE conocida (badge en la flota). Ausente cuando el kernel se desconoce.
    */
   securityAdvisory?: boolean
+  /** #2270: subred LAN normalizada ("192.168.1.0/24"), vacia si no se conoce. */
+  lanSubnet?: string
+  /** #2270: otras unidades de sitio distinto que comparten esa subred. */
+  subnetShared?: string[]
   /**
    * #2271: pilas de túnel activas detectadas en la unidad
    * (wireguard|tailscale|zerotier|openvpn|tor). Ausente con agentes antiguos

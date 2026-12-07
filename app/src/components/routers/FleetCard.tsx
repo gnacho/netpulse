@@ -187,6 +187,16 @@ export function FleetCard({ router, index = 0, refreshKey = 0 }: FleetCardProps)
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h3 className="truncate font-display text-h2 text-text-primary">{router.name}</h3>
                 {isPrimary && <StatusPill tone="ok" label={t('routers.mainGateway')} />}
+                {router.subnetShared && router.subnetShared.length > 0 && (
+                  <span
+                    title={`${t('routers.subnetShared')}: ${router.subnetShared.join(', ')}`}
+                    className="inline-flex items-center gap-1 rounded-full bg-warn/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warn"
+                  >
+                    <ShieldAlert className="h-3 w-3" strokeWidth={1.75} />
+                    LAN
+                  </span>
+                )}
+                
                 {router.securityAdvisory && (
                   <span
                     title={t('routers.securityAdvisory')}

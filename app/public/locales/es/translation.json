@@ -1180,6 +1180,8 @@
     "construction": "Esta página está en construcción. El mockup la completará en la siguiente iteración."
   },
   "routerDetail": {
+    "subnetSharedTitle": "Subred LAN compartida",
+    "subnetSharedBody": "Estas unidades de otro sitio usan la misma red: {{list}}.",
     "enrollTitle": "Enrolar con un código",
     "enrollHint": "Genera un código de 8 caracteres, válido 10 minutos y de un solo uso. Ejecuta el comando en el router.",
     "enrollButton": "Generar código",
@@ -1462,6 +1464,7 @@
     "statusReasonTitle": "Por qué está caída esta unidad"
   },
   "routers": {
+    "subnetShared": "Comparte subred LAN con",
     "agent": {
       "badge": "Agente",
       "freshTip": "netpulse-agent v{{version}} · empuja cada 15 s",

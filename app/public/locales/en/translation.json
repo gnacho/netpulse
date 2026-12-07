@@ -1180,6 +1180,8 @@
     "construction": "This page is under construction. The mockup will complete it in the next iteration."
   },
   "routerDetail": {
+    "subnetSharedTitle": "Shared LAN subnet",
+    "subnetSharedBody": "These units from another site use the same network: {{list}}.",
     "enrollTitle": "Enroll with a code",
     "enrollHint": "Generates an 8 character code, valid for 10 minutes and single use. Run the command on the router.",
     "enrollButton": "Generate code",
@@ -1462,6 +1464,7 @@
     "statusReasonTitle": "Why this unit is down"
   },
   "routers": {
+    "subnetShared": "Shares the LAN subnet with",
     "agent": {
       "badge": "Agent",
       "freshTip": "netpulse-agent v{{version}} · pushes every 15 s",
