@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { AlertTriangle, Cable, Clock, Cpu, MemoryStick, Router as RouterIcon, Thermometer, Users, Wifi } from 'lucide-react'
+import { AlertTriangle, Cable, Clock, Cpu, MemoryStick, Router as RouterIcon, ShieldAlert, Thermometer, Users, Wifi } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Area, AreaChart, ResponsiveContainer, Tooltip } from 'recharts'
@@ -187,6 +187,15 @@ export function FleetCard({ router, index = 0, refreshKey = 0 }: FleetCardProps)
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h3 className="truncate font-display text-h2 text-text-primary">{router.name}</h3>
                 {isPrimary && <StatusPill tone="ok" label={t('routers.mainGateway')} />}
+                {router.securityAdvisory && (
+                  <span
+                    title={t('routers.securityAdvisory')}
+                    className="inline-flex items-center gap-1 rounded-full bg-warn/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warn"
+                  >
+                    <ShieldAlert className="h-3 w-3" strokeWidth={1.75} />
+                    CVE
+                  </span>
+                )}
                 <AgentBadge agent={agent} agentOnly={router.agentOnly} deviceType={router.type} />
               </div>
               <div className="truncate text-caption text-text-muted">

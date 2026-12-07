@@ -751,6 +751,37 @@ func TestProberBuild(t *testing.T) {
 	}
 }
 
+// TestProberKernel (#2314): el agente lee /proc/sys/kernel/osrelease y lo
+// viaja recortado en system.sysinfo.kernel. Un agente sin ese fichero (o que
+// no ejecuta el comando) deja el campo vacío sin romper el payload.
+func TestProberKernel(t *testing.T) {
+	run := fakeRunner{outs: map[string]string{
+		CmdProcUptime: "1234.56 8765.43\n",
+		CmdKernel:     "6.12.112-r1\n",
+	}}
+	p := NewProber(run, Options{})
+	pl := p.Build(context.Background(), "patio", "3.0.55")
+	sd := pl.Data.System
+	if sd == nil || sd.SysInfo == nil {
+		t.Fatalf("system.sysinfo ausente: %+v", sd)
+	}
+	if sd.SysInfo.Kernel != "6.12.112-r1" {
+		t.Fatalf("kernel esperado %q, tengo %q", "6.12.112-r1", sd.SysInfo.Kernel)
+	}
+
+	// Sin CmdKernel en el runner: campo vacío, sin romper.
+	runNoKernel := fakeRunner{outs: map[string]string{
+		CmdProcUptime: "1234.56 8765.43\n",
+	}}
+	pl2 := NewProber(runNoKernel, Options{}).Build(context.Background(), "patio", "3.0.55")
+	if pl2.Data.System == nil || pl2.Data.System.SysInfo == nil {
+		t.Fatalf("system.sysinfo ausente sin kernel: %+v", pl2.Data.System)
+	}
+	if pl2.Data.System.SysInfo.Kernel != "" {
+		t.Fatalf("kernel debería quedar vacío: %q", pl2.Data.System.SysInfo.Kernel)
+	}
+}
+
 func TestProberNetIfOmittedWhenCmdNetDevFails(t *testing.T) {
 	// Issue #408: si /proc/net/dev no se refresca en un ciclo, NetIf no debe
 	// enviarse para que el servidor no calcule deltas 0 con contadores viejos.

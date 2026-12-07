@@ -1261,6 +1261,8 @@
     "hostKeyForgetError": "Не удалось забыть ключ ({{status}})",
     "lldpBridgeOnlyTitle": "lldpd не видит соседей: он слушает только на мосту",
     "lldpBridgeOnlyBody": "lldpd установлен, но привязан к br-lan, и на этом железе LLDP-кадры не доходят до мастер-интерфейса моста: топология молча теряет прямые данные. Исправляется так: uci set lldpd.config.interface='lan*,wan' && uci commit lldpd && /etc/init.d/lldpd restart",
+    "securityAdvisoriesTitle": "Предупреждение безопасности",
+    "securityAdvisoriesApplies": "Применимо, если у устройства есть глобальный IPv6-адрес на WAN.",
     "perf": {
       "chartAria": "{{label}} устройства {{name}}, диапазон {{range}}. Текущее значение {{value}} {{unit}}.",
       "maxTemp": "макс. {{temp}}",
@@ -1526,6 +1528,7 @@
     "gatewayLatency": "Задержка до шлюза",
     "highTemp": "Высокая температура: {{temp}} · рекомендуется улучшить охлаждение",
     "mainGateway": "Главный шлюз",
+    "securityAdvisory": "Предупреждение безопасности ядра",
     "sortBy": "Сортировать по {{column}}",
     "statusAria": "{{online}} устройств в сети, {{warnings}} с предупреждениями",
     "summary": "{{total}} устройств · {{online}} в сети · {{warnings}} с предупреждениями",

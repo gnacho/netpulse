@@ -17,6 +17,7 @@ import (
 	"strconv"
 
 	"github.com/gnacho/netpulse/server-go/internal/alerts"
+	"github.com/gnacho/netpulse/server-go/internal/security"
 )
 
 // ---------------------------------------------------------------------------
@@ -218,6 +219,15 @@ type Router struct {
 	// FirmwareOutdated: true si hay target y el firmware instalado no lo
 	// cumple (live buildRouter). Ausente en el resto de casos.
 	FirmwareOutdated bool `json:"firmwareOutdated,omitempty"`
+	// Kernel (#2314): versión del kernel en ejecución (osrelease leído por el
+	// agente). Ausente cuando la fuente no lo reporta (agente antiguo o
+	// sondeo SSH sin ese dato), que el servidor trata como desconocido.
+	Kernel string `json:"kernel,omitempty"`
+	// SecurityAdvisory (#2314): true si el kernel de la unidad queda por
+	// debajo del fix de alguna CVE conocida (badge en la flota); false si el
+	// kernel se conoce y está al día. nil (ausente) cuando el kernel se
+	// desconoce: un agente antiguo nunca se marca como "no afectado".
+	SecurityAdvisory *bool `json:"securityAdvisory,omitempty"`
 	// AgentOnly: el router está configurado para funcionar SOLO con agente
 	// (sin SSH). El frontend lo usa para marcar "agente no instalado" cuando
 	// no hay agente registrado (certeza: el router no es sondeable por SSH).
@@ -915,6 +925,10 @@ type RouterDetail struct {
 	SnmpFail       int64  `json:"snmpFail,omitempty"`
 	SnmpConsecFail int64  `json:"snmpConsecFail,omitempty"`
 	LastSnmpErr    string `json:"lastSnmpErr,omitempty"`
+	// SecurityAdvisories (#2314): CVEs cuyo fix el kernel de la unidad aún no
+	// alcanza (visto en el detalle). Ausente cuando no aplica ninguna o el
+	// kernel se desconoce; la UI lo trata como "sin aviso".
+	SecurityAdvisories []security.Advisory `json:"securityAdvisories,omitempty"`
 	// --- solo gateway (demo: solo flint2; live: solo el gateway) ---
 	Adguard          *AdGuardStats   `json:"adguard,omitempty"`
 	Wireguard        *WireGuardStats `json:"wireguard,omitempty"`

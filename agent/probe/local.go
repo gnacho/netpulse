@@ -520,6 +520,15 @@ func (p *Prober) probeSystem(ctx context.Context) *SystemData {
 			sd.SysInfo.Timezone = tz
 		}
 	}
+	// #2314: kernel en ejecución, para el aviso de CVEs. Igual que la zona
+	// horaria: no marca `any` por sí solo (no es una vital). Si no se puede
+	// leer queda vacío y el server lo trata como desconocido.
+	if out := p.runBest(ctx, CmdKernel, 0); out != "" {
+		if sd.SysInfo == nil {
+			sd.SysInfo = &SysInfo{}
+		}
+		sd.SysInfo.Kernel = strings.TrimSpace(out)
+	}
 	if out := p.runBest(ctx, CmdUbusSystemBoard, 0); out != "" {
 		var b BoardInfo
 		if err := json.Unmarshal([]byte(out), &b); err == nil {
