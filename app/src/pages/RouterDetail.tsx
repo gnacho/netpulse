@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useParams } from 'react-router'
-import { AlertTriangle, ArrowLeft, Gauge, Router as RouterIcon, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Gauge, Globe, Router as RouterIcon, ShieldAlert } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { alertRelTime } from '@/i18n'
 import { fmtTemp, useTempUnit } from '@/lib/temperature'
@@ -256,6 +256,21 @@ export default function RouterDetail() {
               </div>
             )}
             {enrollErr && <p className="mt-2 text-caption text-danger">{enrollErr}</p>}
+          </div>
+        </div>
+      )}
+
+      {/* #2269 fase 2: que interfaz lleva la ruta por defecto (salida a Internet). */}
+      {router?.defaultRoute && (
+        <div className="lg:col-span-12">
+          <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface px-5 py-4">
+            <Globe className="h-5 w-5 shrink-0 text-ok" strokeWidth={1.75} aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-text-primary">{t('routerDetail.internetExit')}</div>
+              <p className="mt-0.5 text-sm text-text-secondary">
+                {t('routerDetail.internetExitBody', { iface: router.defaultRoute })}
+              </p>
+            </div>
           </div>
         </div>
       )}

@@ -124,6 +124,8 @@ export interface Router {
    * Ausente cuando la fuente no lo reporta (desconocido).
    */
   kernel?: string
+  /** #2269 fase 2: interfaz que lleva la ruta por defecto (salida a Internet). */
+  defaultRoute?: string
   /**
    * #2314: true si el kernel de la unidad queda por debajo del fix de alguna
    * CVE conocida (badge en la flota). Ausente cuando el kernel se desconoce.

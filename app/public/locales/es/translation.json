@@ -1180,6 +1180,8 @@
     "construction": "Esta página está en construcción. El mockup la completará en la siguiente iteración."
   },
   "routerDetail": {
+    "internetExit": "Salida a Internet",
+    "internetExitBody": "Esta unidad lleva la ruta por defecto por {{iface}}, así que es la salida a Internet de su sitio.",
     "subnetSharedTitle": "Subred LAN compartida",
     "subnetSharedBody": "Estas unidades de otro sitio usan la misma red: {{list}}.",
     "enrollTitle": "Enrolar con un código",
@@ -1464,6 +1466,7 @@
     "statusReasonTitle": "Por qué está caída esta unidad"
   },
   "routers": {
+    "internetExit": "Salida a Internet",
     "subnetShared": "Comparte subred LAN con",
     "agent": {
       "badge": "Agente",
