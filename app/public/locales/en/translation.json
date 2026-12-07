@@ -1,4 +1,15 @@
 {
+  "agents": {
+    "state": {
+      "online": "Online",
+      "pending": "Pending",
+      "reconnecting": "Reconnecting",
+      "rejected": "Rejected",
+      "stale": "Stale",
+      "never_seen": "Never seen",
+      "since": "{{state}} · {{time}}"
+    }
+  },
   "alerts": {
     "allRead": "All read — the network is quiet",
     "chipCritical": "critical",

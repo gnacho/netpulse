@@ -65,6 +65,11 @@ const (
 	// no se arregla reiniciando nada) parece un agente muerto. Se guarda con
 	// la misma vida que el timestamp: el primer push válido borra los dos.
 	agentRejectReasonKeyPrefix = "agent.reject_reason."
+	// agentEnrolledKeyPrefix: kv agent.enrolled.<slug> = unix SECONDS de
+	// cuándo se creó el agente (#2267). No hay fecha de enrolamiento
+	// histórica: los agentes registrados antes de este cambio no la tienen,
+	// y la máquina de estados usa enrolledAt solo cuando existe.
+	agentEnrolledKeyPrefix = "agent.enrolled."
 	// maxTsDrift: ventana de frescura del `ts` del agente (anti-replay,
 	// auditoría de seguridad #2). Payloads con ts fuera de |±maxTsDrift|
 	// respecto al reloj del servidor se rechazan con 401 (evita reinyectar
@@ -161,6 +166,8 @@ func (l *ipRateLimit) allow(ip string) (bool, int) {
 // ---------------------------------------------------------------------------
 
 func agentTokenKey(slug string) string { return agentTokenKeyPrefix + slug }
+
+func agentEnrolledKey(slug string) string { return agentEnrolledKeyPrefix + slug }
 
 func agentRejectKey(slug string) string { return agentRejectKeyPrefix + slug }
 
@@ -649,6 +656,15 @@ func (s *server) handleAgentsCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "token_error")
 		return
 	}
+	// #2267: fecha de enrolamiento, solo la primera vez. Rotar el token (este
+	// mismo handler) no la resetea; los agentes registrados antes de este
+	// cambio no la tienen y el estado cae a never_seen hasta su primer push.
+	// Best-effort: un fallo de kv no rompe la creación del agente.
+	if _, err := s.db.Exec(
+		"INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING",
+		agentEnrolledKey(body.Slug), strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
+		log.Printf("[netpulse] warning: could not persist enrollment for %s: %v", body.Slug, err)
+	}
 	method := "manual"
 	reason := ""
 	if body.Hot {
@@ -867,6 +883,61 @@ func (s *server) agentInstallLine(r *http.Request, slug, token string) string {
 		caArg, download, dest, host, server, slug, token, caFileArg, fpArg, sshKeyArg)
 }
 
+// ---------------------------------------------------------------------------
+// Máquina de estados por agente (#2267)
+// ---------------------------------------------------------------------------
+
+// Estados posibles de un agente. La prioridad la fija la función agentState y
+// es la que ve la UI: rejected > online > reconnecting > stale > pending >
+// never_seen.
+const (
+	agentStateRejected     = "rejected"
+	agentStateOnline       = "online"
+	agentStateReconnecting = "reconnecting"
+	agentStateStale        = "stale"
+	agentStatePending      = "pending"
+	agentStateNeverSeen    = "never_seen"
+)
+
+// agentStateFreshWindow es la antigüedad (en segundos) bajo la que un agente
+// sin conexión se considera "reconnecting" (tiene lastSeen) o "pending" (solo
+// enrolado) en vez de "stale"/"never_seen".
+const agentStateFreshWindow = 15 * 60
+
+// agentState decide el estado de un agente a partir de datos que ya existen.
+// Es una función PURA (misma entrada, misma salida) para poder probarla en
+// tabla. Los punteros son nil cuando el dato no existe; fresh es el pulso del
+// registry y connected el stream SSE abierto. Devuelve el estado y desde
+// cuándo (unix SECONDS, 0 si no se conoce).
+func agentState(lastSeen, rejectedAt, enrolledAt *int64, fresh, connected bool, now int64) (state string, since int64) {
+	// 1. rejected: hay un rechazo de autenticación posterior al último push
+	//    (o sin push nunca). Un rechazo anterior a lastSeen ya fue superado
+	//    por un push válido y no cuenta.
+	if rejectedAt != nil && *rejectedAt > 0 && (lastSeen == nil || *rejectedAt > *lastSeen) {
+		return agentStateRejected, *rejectedAt
+	}
+	// 2. online: pulso fresco o stream SSE abierto.
+	if fresh || connected {
+		if lastSeen != nil {
+			return agentStateOnline, *lastSeen
+		}
+		return agentStateOnline, 0
+	}
+	// 3-4. con lastSeen: reciente → reconnecting; si no, stale.
+	if lastSeen != nil {
+		if now-*lastSeen < agentStateFreshWindow {
+			return agentStateReconnecting, *lastSeen
+		}
+		return agentStateStale, *lastSeen
+	}
+	// 5-6. sin lastSeen: enrolado hace poco → pending; si no (o sin fecha de
+	//      enrolamiento), never_seen.
+	if enrolledAt != nil && *enrolledAt > 0 && now-*enrolledAt < agentStateFreshWindow {
+		return agentStatePending, *enrolledAt
+	}
+	return agentStateNeverSeen, 0
+}
+
 // agentListItem: lo que ve la UI — NUNCA el token ni su hash.
 type agentListItem struct {
 	Slug     string `json:"slug"`
@@ -879,6 +950,14 @@ type agentListItem struct {
 	LastSeen *int64 `json:"lastSeen"` // unix SEGUNDOS; null si nunca empujó
 	Version  string `json:"version,omitempty"`
 	Fresh    bool   `json:"fresh"`
+	// State: estado del agente calculado por la máquina de estados (#2267):
+	// rejected/online/reconnecting/stale/pending/never_seen. Se mantiene
+	// `fresh` por compatibilidad con clientes viejos que solo leen eso.
+	State string `json:"state"`
+	// StateSince: unix SEGUNDOS desde cuándo vale el estado (0 si no se
+	// conoce): LastSeen en online/reconnecting/stale, RejectedAt en rejected
+	// y enrolledAt en pending.
+	StateSince int64 `json:"stateSince,omitempty"`
 	// UpdateAvailable: true si el agente reportó una versión distinta de la
 	// del binario embebido (agentbin.EmbeddedAgentVersion) → hay upgrade
 	// disponible vía POST /api/agents/{slug}/upgrade (Fase 6.3, issue #243).
@@ -1036,6 +1115,21 @@ func (s *server) handleAgentsList(w http.ResponseWriter, r *http.Request) {
 			}
 			qrows.Close()
 		}
+		// #2267: fechas de enrolamiento, en su propia consulta por la misma
+		// razón que las anteriores (una sola conexión).
+		enrolled := map[string]int64{}
+		if erows, eerr := s.db.Query("SELECT key, value FROM kv WHERE key LIKE ?", agentEnrolledKeyPrefix+"%"); eerr == nil {
+			for erows.Next() {
+				var k, v string
+				if erows.Scan(&k, &v) == nil {
+					if sec, perr := strconv.ParseInt(v, 10, 64); perr == nil {
+						enrolled[strings.TrimPrefix(k, agentEnrolledKeyPrefix)] = sec
+					}
+				}
+			}
+			erows.Close()
+		}
+		nowUnix := time.Now().Unix()
 		rows, err := s.db.Query("SELECT key FROM kv WHERE key LIKE ? ORDER BY key", agentTokenKeyPrefix+"%")
 		if err == nil {
 			defer rows.Close()
@@ -1069,6 +1163,19 @@ func (s *server) handleAgentsList(w http.ResponseWriter, r *http.Request) {
 				}
 				item.RejectedAt = rejects[slug]
 				item.RejectedReason = rejectReasons[slug]
+				// #2267: estado calculado de datos ya existentes (máquina de
+				// estados pura). EnrolledAt viene del kv agent.enrolled.<slug>;
+				// RejectedAt solo cuenta si > 0 (0 = sin rechazos pendientes).
+				var enrolledAt *int64
+				if v, ok := enrolled[slug]; ok {
+					enrolledAt = &v
+				}
+				var rejectedAt *int64
+				if item.RejectedAt > 0 {
+					rejectedAt = &item.RejectedAt
+				}
+				connected := s.agentHub != nil && s.agentHub.Connected(slug)
+				item.State, item.StateSince = agentState(item.LastSeen, rejectedAt, enrolledAt, item.Fresh, connected, nowUnix)
 				if payload != nil {
 					item.PanelPort = payload.PanelPort
 				}
@@ -1209,6 +1316,11 @@ func (s *server) forgetAgent(slug string) (tokenRevoked bool) {
 	s.clearAgentReject(slug)
 	if _, err := s.db.Exec("DELETE FROM kv WHERE key = ?", agentStateKey(slug)); err != nil {
 		log.Printf("[netpulse] warning: could not purge agent state for %s: %v", slug, err)
+	}
+	// #2267: la fecha de enrolamiento se borra con el agente; si se re-enrola,
+	// la nueva alta graba una fecha fresca (no la vieja).
+	if _, err := s.db.Exec("DELETE FROM kv WHERE key = ?", agentEnrolledKey(slug)); err != nil {
+		log.Printf("[netpulse] warning: could not purge enrollment for %s: %v", slug, err)
 	}
 	if s.agents != nil {
 		s.agents.Forget(slug)

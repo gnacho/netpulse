@@ -1,4 +1,15 @@
 {
+  "agents": {
+    "state": {
+      "online": "В сети",
+      "pending": "Ожидание",
+      "reconnecting": "Переподключение",
+      "rejected": "Отклонён",
+      "stale": "Нет данных",
+      "never_seen": "Не подключался",
+      "since": "{{state}} · {{time}}"
+    }
+  },
   "alerts": {
     "allRead": "Всё прочитано, сеть спокойна",
     "chipCritical": "критическое",

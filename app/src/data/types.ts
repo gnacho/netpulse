@@ -746,6 +746,12 @@ export interface OverviewBundle {
 }
 
 /**
+ * Estado de un agente calculado por el server (#2267): un único estado por
+ * agente derivado de lastSeen, rechazo, enrolamiento y conexión SSE.
+ */
+export type AgentState = 'rejected' | 'online' | 'reconnecting' | 'stale' | 'pending' | 'never_seen'
+
+/**
  * Item de `GET /api/agents` (Fase 3): agente nativo registrado en un router.
  * `slug` coincide con el `id` del router (mismo alfabeto que routerstore).
  * `fresh` = el agente empujó dentro del TTL (~90 s); false → caído, el
@@ -770,6 +776,14 @@ export interface AgentInfo {
    *  reporta su agente. Ausente = no lo reporta (agente antiguo). */
   panelPort?: number
   fresh: boolean
+  /**
+   * Estado calculado por el server (#2267): rejected/online/reconnecting/
+   * stale/pending/never_seen. Ausente en servidores viejos (la UI cae al
+   * comportamiento binario fresh/caído).
+   */
+  state?: AgentState
+  /** Unix SEGUNDOS desde cuándo vale `state` (0 = desconocido). */
+  stateSince?: number
   /**
    * Unix SEGUNDOS del último push rechazado por autenticación (401, #1717).
    * Ausente/0 = sin rechazos pendientes: el primer push válido lo limpia, así
