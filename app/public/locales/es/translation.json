@@ -371,7 +371,10 @@
   },
   "auth": {
     "checking": "Comprobando sesión",
-    "connecting": "Conectando…"
+    "connecting": "Conectando…",
+    "offlineBody": "No se puede conectar con el servidor. Comprueba tu red e inténtalo de nuevo.",
+    "offlineTitle": "No se alcanza el servidor",
+    "retry": "Reintentar"
   },
   "command": {
     "empty": "Sin resultados.",
@@ -861,7 +864,8 @@
     "wrongPassword": "Usuario o contraseña incorrectos",
     "username": "Usuario",
     "usernamePlaceholder": "tu usuario",
-    "demoEnter": "Entrar como demo"
+    "demoEnter": "Entrar como demo",
+    "unreachable": "No se alcanza el servidor. Comprueba tu conexión."
   },
   "nav": {
     "alerts": "Alertas",

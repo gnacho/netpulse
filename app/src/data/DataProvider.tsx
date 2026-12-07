@@ -4,14 +4,16 @@
  * Los componentes NUNCA ven HTTP: leen el bundle de dominio del contexto
  * (`useNetPulse()`). Internamente:
  * - Boot con el mock canónico → el primer paint es idéntico al mockup.
- * - Probe `GET /api/health` (timeout 2 s):
- *   - OK  → modo live: `GET /api/overview` + SSE `/api/stream`
+ * - Probe `GET /api/health` (timeout 2 s, vía `lib/backend`):
+ *   - `live`  → `GET /api/overview` + SSE `/api/stream`
  *     (`snapshot` reemplaza el bundle, `alert` añade alerta). onerror →
  *     `reconnecting` con backoff 2s→5s→15s y polling de `/api/overview`
  *     a la cadencia del ajuste "Intervalo de refresco" hasta reconectar.
  *     Cualquier 401 → redirect `/login`.
- *   - Fallo → modo demo: `isDemo=true`, tick local cada 3 s con random walk
+ *   - `demo`  → dataset local: `isDemo=true`, tick cada 3 s con random walk
  *     suave (cpu/ram/temp ±2, tráfico ±5 %, latencia WAN 6–11 ms).
+ *   - `unreachable` → sin mock: estado "reconectando" y reintento del probe
+ *     cada 3 s hasta resolver a `live` o `demo`.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type {
@@ -45,6 +47,7 @@ import type {
 import { VM_SUPPORTED } from '@/data/types'
 import { snoozeUntil } from '@/lib/snooze'
 import type { SnoozeWhen } from '@/lib/snooze'
+import { probeHealth } from '@/lib/backend'
 import {
   adguard as mockAdGuard,
   alerts as mockAlerts,
@@ -428,20 +431,6 @@ export function redirectLogin(): never {
   throw new Error('unauthorized')
 }
 
-/** Probe del backend: OK solo si responde JSON `{ ok: true }` (evita falsos
- * positivos del fallback SPA de la preview estática, que devuelve HTML 200). */
-async function probeBackend(): Promise<boolean> {
-  try {
-    const res = await fetch('/api/health', { signal: AbortSignal.timeout(2000) })
-    if (!res.ok) return false
-    if (!(res.headers.get('content-type') ?? '').includes('application/json')) return false
-    const data = (await res.json()) as { ok?: boolean }
-    return data?.ok === true
-  } catch {
-    return false
-  }
-}
-
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 const walkInt = (v: number, step: number, min: number, max: number) =>
   clamp(Math.round(v + (Math.random() * 2 - 1) * step), min, max)
@@ -616,6 +605,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     let reconnectId: number | undefined
     let tickId: number | undefined
     let agentsPollId: number | undefined
+    let probeId: number | undefined
     let backoffIdx = 0
 
     const fetchJson = async (url: string): Promise<Response> => {
@@ -857,10 +847,35 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         startDemo()
         return
       }
-      const hasBackend = await probeBackend()
+      const mode = await probeHealth()
       if (disposed) return
-      if (hasBackend) await startLive()
-      else startDemo()
+      if (mode === 'live') {
+        await startLive()
+      } else if (mode === 'demo') {
+        startDemo()
+      } else {
+        // unreachable: ni live ni demo. Sin bundle mock: se queda en
+        // "reconectando" y reintenta el probe hasta saber si hay API o no.
+        setConnectionStatusTracked('reconnecting')
+        let probing = false
+        probeId = window.setInterval(async () => {
+          // Sin solapar: la sonda puede tardar (enlace lento) mas que el tick.
+          if (disposed || probing) return
+          probing = true
+          const m = await probeHealth()
+          probing = false
+          if (disposed) return
+          if (m === 'live') {
+            window.clearInterval(probeId)
+            probeId = undefined
+            await startLive()
+          } else if (m === 'demo') {
+            window.clearInterval(probeId)
+            probeId = undefined
+            startDemo()
+          }
+        }, 3000)
+      }
     })()
 
     // Si el usuario cambia el ajuste "Intervalo de refresco" en Ajustes, se
@@ -882,6 +897,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       window.clearTimeout(reconnectId)
       window.clearInterval(tickId)
       window.clearTimeout(agentsPollId)
+      window.clearInterval(probeId)
       clearReconnectTimer()
     }
   }, [applyOverview, setConnectionStatusTracked])

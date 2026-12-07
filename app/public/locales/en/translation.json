@@ -371,7 +371,10 @@
   },
   "auth": {
     "checking": "Checking session",
-    "connecting": "Connecting…"
+    "connecting": "Connecting…",
+    "offlineBody": "Cannot reach the server. Check your connection and try again.",
+    "offlineTitle": "Server unreachable",
+    "retry": "Retry"
   },
   "command": {
     "empty": "No results.",
@@ -861,7 +864,8 @@
     "wrongPassword": "Wrong username or password",
     "username": "Username",
     "usernamePlaceholder": "your username",
-    "demoEnter": "Enter as demo"
+    "demoEnter": "Enter as demo",
+    "unreachable": "Server unreachable. Check your connection."
   },
   "nav": {
     "alerts": "Alerts",

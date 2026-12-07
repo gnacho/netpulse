@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, Lock, ShieldCheck, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { probeHealthRaw } from '@/lib/backend'
 
 /**
  * Fuerza el prompt "guardar contraseña" del navegador tras un login OK
@@ -53,32 +54,41 @@ export default function Login() {
   // backend, que redirige aquí abajo). En un servidor en vivo se oculta y se
   // retira el flag de demo que pudiera haber quedado de antes.
   const [demoAvailable, setDemoAvailable] = useState(false)
+  const [unreachable, setUnreachable] = useState(false)
+  const [probing, setProbing] = useState(false)
+  const [probeAttempt, setProbeAttempt] = useState(0)
   useEffect(() => {
     let cancelled = false
+    setProbing(true)
     void (async () => {
-      try {
-        const res = await fetch('/api/health', { signal: AbortSignal.timeout(2000) })
-        const isApi = res.ok && (res.headers.get('content-type') ?? '').includes('application/json')
-        if (!isApi) {
-          if (!cancelled) navigate('/', { replace: true })
-          return
-        }
-        const health = (await res.json()) as { mode?: string }
-        if (cancelled) return
-        if (health.mode === 'demo') {
-          setDemoAvailable(true)
-          return
-        }
+      const mode = await probeHealthRaw()
+      if (cancelled) return
+      setProbing(false)
+      if (mode === 'static') {
+        // SPA estática (sin backend): demo público, directo al dashboard.
+        navigate('/', { replace: true })
+        return
+      }
+      if (mode === 'demo') {
+        setDemoAvailable(true)
+        setUnreachable(false)
+        return
+      }
+      if (mode === 'live') {
         sessionStorage.removeItem('netpulse-demo')
         setDemoAvailable(false)
-      } catch {
-        if (!cancelled) navigate('/', { replace: true })
+        setUnreachable(false)
+        return
       }
+      // unreachable: ni live ni demo. Sin navegar, para no tratar un enlace
+      // lento como "sin backend".
+      setDemoAvailable(false)
+      setUnreachable(true)
     })()
     return () => {
       cancelled = true
     }
-  }, [navigate])
+  }, [navigate, probeAttempt])
 
   // Cuenta atrás del rate-limit (429)
   useEffect(() => {
@@ -160,6 +170,22 @@ export default function Login() {
               <p className="mt-1 text-caption text-text-muted">{t('login.tagline')}</p>
             </div>
           </div>
+
+          {/* Sin conexión con el servidor (#2325): el formulario sigue visible
+              y se puede reintentar la sonda sin caer en demo. */}
+          {unreachable && (
+            <div className="mt-6 rounded-lg border border-warn/40 bg-warn/10 p-3" role="alert">
+              <p className="text-caption text-warn">{t('login.unreachable')}</p>
+              <button
+                type="button"
+                onClick={() => setProbeAttempt((n) => n + 1)}
+                disabled={probing}
+                className="mt-2 text-caption font-semibold text-accent transition-colors hover:text-accent/80 disabled:opacity-50"
+              >
+                {t('auth.retry')}
+              </button>
+            </div>
+          )}
 
           {/* Formulario */}
           <motion.form
