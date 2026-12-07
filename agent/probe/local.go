@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path"
 	"sort"
 	"strings"
 	"sync"
@@ -575,6 +576,13 @@ func (p *Prober) probeSystem(ctx context.Context) *SystemData {
 		p.lastNetRaw = out
 		p.netIfUpdated = true
 		any = true
+		// #2271: pilas de túnel activas + dueña de la ruta por defecto. Se
+		// deriva del output de /proc/net/dev ya leído (sin un segundo cat) y
+		// de /proc directo (procesos y tabla de rutas).
+		if tunnels, def := detectTunnels(out); len(tunnels) > 0 || def != "" {
+			sd.Tunnels = tunnels
+			sd.TunnelDefault = def
+		}
 	}
 
 	if p.opts.WanPingTarget != "" {
@@ -611,6 +619,72 @@ func (p *Prober) probeSystem(ctx context.Context) *SystemData {
 		return nil
 	}
 	return sd
+}
+
+// detectTunnels (#2271) deriva las pilas de túnel activas y la dueña de la
+// ruta por defecto a partir del output crudo de /proc/net/dev. No añade
+// shell-outs: /proc/net/route y /proc/<pid>/comm se leen directo del sistema.
+func detectTunnels(netdevOut string) (tunnels []string, def string) {
+	procs := readProcNames()
+	ifaces := make([]string, 0, 8)
+	for name := range ParseNetDevIfaces(netdevOut) {
+		ifaces = append(ifaces, name)
+	}
+	tunnels = tunnelStacks(ifaces, procs)
+	if iface := defaultRouteIface(); iface != "" {
+		def = ifaceTunnelStack(iface, procHasPrefix(procs, "openvpn"))
+	}
+	return tunnels, def
+}
+
+// readProcNames recorre /proc/<pid> y devuelve el comm de cada proceso, con
+// fallback al basename del primer argumento de cmdline. Ignora los errores
+// por proceso (permisos, procesos que mueren entre medias): no deben tumbar
+// la sonda. Se pierde el vínculo pid↔nombre a propósito, solo interesa el
+// conjunto de nombres presentes.
+func readProcNames() []string {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !allDigits(e.Name()) {
+			continue
+		}
+		name := readProcComm(e.Name())
+		if name == "" {
+			name = readProcCmdlineName(e.Name())
+		}
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// readProcComm lee /proc/<pid>/comm (nombre recortado por el kernel a 15
+// bytes). "" si no se puede leer.
+func readProcComm(pid string) string {
+	b, err := os.ReadFile("/proc/" + pid + "/comm")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// readProcCmdlineName lee /proc/<pid>/cmdline y devuelve el basename del
+// primer argumento (el ejecutable). "" si no se puede leer o está vacío.
+func readProcCmdlineName(pid string) string {
+	b, err := os.ReadFile("/proc/" + pid + "/cmdline")
+	if err != nil || len(b) == 0 {
+		return ""
+	}
+	parts := strings.Split(string(b), "\x00")
+	if len(parts) == 0 || parts[0] == "" {
+		return ""
+	}
+	return path.Base(parts[0])
 }
 
 // probeWireless: clientes asociados + radios por banda (#368: ubus primero,

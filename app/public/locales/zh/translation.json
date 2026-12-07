@@ -937,6 +937,9 @@
     "lldpBridgeOnlyBody": "lldpd 已安装但绑定在 br-lan 上，而在此硬件上 LLDP 帧从不到达网桥主接口：拓扑会静默丢失其直接证据。用以下命令修复：uci set lldpd.config.interface='lan*,wan' && uci commit lldpd && /etc/init.d/lldpd restart",
     "securityAdvisoriesTitle": "安全公告",
     "securityAdvisoriesApplies": "适用于 WAN 具有全局 IPv6 地址的设备。",
+    "tunnelsTitle": "多个隧道协议栈处于活动状态",
+    "tunnelsBody": "同时激活了多个隧道协议栈，路由的归属不明确。至少以下处于活动状态：",
+    "tunnelsDefault": "默认路由 (0.0.0.0/0) 经由 {{stack}}。",
     "perf": {
       "chartAria": "{{name}} 的 {{label}}，范围 {{range}}。当前值 {{value}} {{unit}}。",
       "maxTemp": "最高 {{temp}}",

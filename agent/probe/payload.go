@@ -138,6 +138,16 @@ type SystemData struct {
 	// optional and remain empty when the source does not expose them.
 	Flash             string `json:"flash,omitempty"`
 	FirmwareAvailable string `json:"firmwareAvailable,omitempty"`
+	// Tunnels (#2271): pilas de túnel activas detectadas en esta unidad, del
+	// conjunto cerrado wireguard|tailscale|zerotier|openvpn|tor, en orden
+	// estable y sin duplicados. Vacío/ausente = ninguna detectada, o agente
+	// antiguo que no reporta el campo.
+	Tunnels []string `json:"tunnels,omitempty"`
+	// TunnelDefault (#2271): pila dueña de la ruta por defecto (0.0.0.0/0)
+	// cuando esa ruta sale por una interfaz de túnel. Vacío si no hay ruta
+	// por defecto o su interfaz no es de túnel. Con varias pilas activas es
+	// la única afirmación que se puede leer con certeza.
+	TunnelDefault string `json:"tunnelDefault,omitempty"`
 }
 
 // ScanOutcome (#1839) is the result of the neighbour scan on one radio: the

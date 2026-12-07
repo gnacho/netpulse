@@ -652,6 +652,83 @@ func ParseNetDevIfaces(out string) map[string]IfCounters {
 	return res
 }
 
+// ---------------------------------------------------------------------------
+// Pilas de túnel activas (#2271)
+// ---------------------------------------------------------------------------
+
+// tunnelStackOrder es el orden estable de publicación del conjunto cerrado de
+// pilas. No es un ranking: la primera no "gana" a la última.
+var tunnelStackOrder = []string{"wireguard", "tailscale", "zerotier", "openvpn", "tor"}
+
+// ifaceTunnelStack devuelve la pila a la que pertenece una interfaz, o "" si
+// no es de túnel. `tun`/`tap` son dispositivos genéricos que también crean
+// otros usuarios de TUN/TAP (ocserv, strongSwan, VPNs de usuario, etc.), así
+// que solo cuentan como openvpn cuando el proceso openvpn está corriendo: así
+// un `tun0` de otra VPN no se etiqueta como OpenVPN por error.
+func ifaceTunnelStack(iface string, hasOpenvpnProc bool) string {
+	switch {
+	case strings.HasPrefix(iface, "wg"):
+		return "wireguard"
+	case strings.HasPrefix(iface, "tailscale"):
+		return "tailscale"
+	case strings.HasPrefix(iface, "zt"):
+		return "zerotier"
+	case strings.HasPrefix(iface, "ovpn"):
+		return "openvpn"
+	case strings.HasPrefix(iface, "tun") || strings.HasPrefix(iface, "tap"):
+		if hasOpenvpnProc {
+			return "openvpn"
+		}
+	}
+	return ""
+}
+
+// procHasPrefix informa si algún nombre de proceso empieza por `prefix`.
+// Sirve para casar `tailscaled`/`zerotier-one` con su prefijo estable.
+func procHasPrefix(procs []string, prefix string) bool {
+	for _, p := range procs {
+		if strings.HasPrefix(p, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// tunnelStacks detecta las pilas de túnel activas a partir de los nombres de
+// interfaz y de los nombres de proceso (comm/cmdline ya normalizados a su
+// basename). Devuelve un slice en tunnelStackOrder, sin duplicados.
+func tunnelStacks(ifaces []string, procs []string) []string {
+	hasOpenvpn := procHasPrefix(procs, "openvpn")
+	set := map[string]bool{}
+	for _, iface := range ifaces {
+		if s := ifaceTunnelStack(iface, hasOpenvpn); s != "" {
+			set[s] = true
+		}
+	}
+	for _, p := range procs {
+		switch {
+		case strings.HasPrefix(p, "tailscale"):
+			set["tailscale"] = true
+		case strings.HasPrefix(p, "zerotier"):
+			set["zerotier"] = true
+		case strings.HasPrefix(p, "openvpn"):
+			set["openvpn"] = true
+		case p == "tor":
+			set["tor"] = true
+		}
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(set))
+	for _, k := range tunnelStackOrder {
+		if set[k] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // IfRates calcula los rates por interfaz con el delta de contadores entre
 // dos muestras separadas dt segundos. Ifaces nuevas o dt <= 0 → nil rates.
 // Contadores reseteados (reboot) → max0 dentro de NetDevBps da 0, no negativos.
