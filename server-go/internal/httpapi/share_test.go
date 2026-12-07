@@ -167,18 +167,18 @@ func TestShareRevoked401(t *testing.T) {
 	}
 }
 
-func TestShareSingleUse401(t *testing.T) {
+// Fase 1: la API no ofrece single use; el flag se ignora y el enlace se puede
+// reutilizar hasta caducar. El single use real (y su atomicidad) se prueba en
+// el paquete sharelink.
+func TestShareSingleUseNotOffered(t *testing.T) {
 	srv := makeShareTestServer(t)
 	_, token := createShare(t, srv, 24, true)
-	r1 := shareReq(t, srv.URL, http.MethodGet, "/api/overview", token)
-	r1.Body.Close()
-	if r1.StatusCode != http.StatusOK {
-		t.Fatalf("first use: got %d want 200", r1.StatusCode)
-	}
-	r2 := shareReq(t, srv.URL, http.MethodGet, "/api/overview", token)
-	r2.Body.Close()
-	if r2.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("second use: got %d want 401", r2.StatusCode)
+	for i := 1; i <= 2; i++ {
+		res := shareReq(t, srv.URL, http.MethodGet, "/api/overview", token)
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("uso %d: got %d want 200 (single use no debe ofrecerse)", i, res.StatusCode)
+		}
 	}
 }
 

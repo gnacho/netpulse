@@ -32,9 +32,11 @@ func (s *server) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "share_disabled")
 		return
 	}
+	// Fase 1: sin single use. El panel hace polling y cada GET consume un uso,
+	// asi que un enlace de un solo uso moriria al segundo refresco. La columna
+	// y la validacion del store se quedan para la fase 2 (cookie de canje).
 	var body struct {
-		Hours     int  `json:"hours"`
-		SingleUse bool `json:"singleUse"`
+		Hours int `json:"hours"`
 	}
 	if status := readJSONBody(w, r, &body); status != 0 {
 		writeBodyError(w, status, "invalid_body", "")
@@ -44,7 +46,7 @@ func (s *server) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_input", "hours must be 1, 24 or 168")
 		return
 	}
-	id, raw, expiresAt, err := s.shareStore.Create(body.Hours, body.SingleUse)
+	id, raw, expiresAt, err := s.shareStore.Create(body.Hours, false)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
 		return
