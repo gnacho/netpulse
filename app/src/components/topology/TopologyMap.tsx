@@ -1190,6 +1190,8 @@ export function TopologyMap({
             const drawDelay = link.kind === 'wan' ? 0.25 : link.kind === 'uplink' ? 0.8 + i * 0.12 : 1.5
             const stroke = linkColor(link)
             const baseOpacity = link.kind === 'wired' ? 0.45 : link.kind === 'dist' ? 0.55 : isWifiUp ? 0.8 : link.kind === 'uplink' ? 0.55 : 0.9
+            // #2269: enlace entre sitios distintos se dibuja discontinuo.
+            const dash = isWg ? '7 7' : isWifiUp ? '8 6' : link.interSite ? '10 6' : undefined
             return (
               <g key={link.id}>
                 {/* base */}
@@ -1200,7 +1202,7 @@ export function TopologyMap({
                   stroke={stroke}
                   strokeWidth={link.width}
                   strokeLinecap="round"
-                  strokeDasharray={isWg ? '7 7' : isWifiUp ? '8 6' : undefined}
+                  strokeDasharray={dash}
                   opacity={baseOpacity}
                   filter={isWg ? 'url(#glow-tunnel)' : undefined}
                   initial={reduce ? { pathLength: 1 } : { pathLength: 0 }}
@@ -1330,6 +1332,9 @@ export function TopologyMap({
           const glowFilter = isOffline ? 'url(#glow-danger)' : isWarn ? 'url(#glow-warn)' : undefined
           const delay = isGw ? 0.55 : 1.0 + (i - 1) * 0.15
           const Icon = RouterIcon
+          // #2269: el anillo de una unidad no-gateway lleva el color de su
+          // sitio (si lo tiene); el estado y el gateway mandan por encima.
+          const siteStroke = !isGw && !isOffline && !isWarn && node.siteColor ? node.siteColor : undefined
           return (
             <motion.g
               key={node.id}
@@ -1392,8 +1397,8 @@ export function TopologyMap({
                 <circle
                   r={node.r}
                   fill={isGw ? 'url(#topo-gw-grad)' : 'rgb(var(--elevated))'}
-                  stroke={isOffline ? COLOR.danger : isWarn ? COLOR.warn : isGw ? COLOR.accent : 'rgb(var(--border-strong))'}
-                  strokeWidth={isGw || isWarn || isOffline ? 2 : 1.5}
+                  stroke={isOffline ? COLOR.danger : isWarn ? COLOR.warn : isGw ? COLOR.accent : siteStroke ?? 'rgb(var(--border-strong))'}
+                  strokeWidth={isGw || isWarn || isOffline || siteStroke ? 2 : 1.5}
                   filter={glowFilter}
                 />
                 <StatusRing node={node} delay={(delay + 0.2) * T} reduce={reduce ?? false} />

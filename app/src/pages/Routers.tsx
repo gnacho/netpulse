@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ChevronRight, RefreshCw, Rocket } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { useNetPulse } from '@/data/DataProvider'
+import { numLocale } from '@/i18n'
 import { AgentsSection } from '@/components/routers/AgentsSection'
 import { FleetCard } from '@/components/routers/FleetCard'
 import { FleetTable } from '@/components/routers/FleetTable'
@@ -136,6 +137,23 @@ export default function Routers() {
 
   const online = routers.filter((r) => r.status === 'online').length
   const warned = routers.filter((r) => r.status === 'warn').length
+
+  // #2269: agrupación visual por sitio. Solo cuando alguna unidad tiene sitio;
+  // si todas están sin sitio el aspecto no cambia. Sitios en orden alfabético,
+  // "Sin sitio" al final.
+  const siteGroups = useMemo(() => {
+    if (!routers.some((r) => r.site && r.site.trim() !== '')) return null
+    const map = new Map<string, typeof routers>()
+    for (const r of routers) {
+      const site = r.site?.trim() || ''
+      const key = site || '\u0000' // centinela: va al final
+      if (!map.has(key)) map.set(key, [])
+      map.get(key)!.push(r)
+    }
+    return [...map.entries()]
+      .sort(([a], [b]) => (a === '\u0000' ? 1 : b === '\u0000' ? -1 : a.localeCompare(b, numLocale())))
+      .map(([key, list]) => ({ site: key === '\u0000' ? '' : key, routers: list }))
+  }, [routers])
 
   // Deep-link #agentes: el botón "Actualizar agente" de las alertas navega a
   // /routers#agentes; al montar, bajamos hasta la sección de la flota.
@@ -282,11 +300,30 @@ export default function Routers() {
       )}
 
       {/* ② Fleet cards 2×2 */}
-      <div className="grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-2">
-        {routers.map((r, i) => (
-          <FleetCard key={r.id} router={r} index={i} refreshKey={refreshKey} />
-        ))}
-      </div>
+      {siteGroups ? (
+        <div className="space-y-5">
+          {siteGroups.map((group) => (
+            <section key={group.site || '\u0000'}>
+              <h2 className="mb-3 flex items-center gap-2 text-label font-semibold uppercase tracking-[0.06em] text-text-muted">
+                <span className="h-px flex-1 bg-border" />
+                {group.site || t('routers.noSite')}
+                <span className="h-px flex-1 bg-border" />
+              </h2>
+              <div className="grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-2">
+                {group.routers.map((r, i) => (
+                  <FleetCard key={r.id} router={r} index={i} refreshKey={refreshKey} />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-2">
+          {routers.map((r, i) => (
+            <FleetCard key={r.id} router={r} index={i} refreshKey={refreshKey} />
+          ))}
+        </div>
+      )}
 
       {/* ③ Tabla comparativa */}
       <FleetTable refreshKey={refreshKey} />

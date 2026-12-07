@@ -711,6 +711,8 @@ func Open(dir string, opts ...OpenOption) (*DB, error) {
 	// SPEC-65 D65-5: nombre visible por usuario ("" = usar el username).
 	migrate(sqldb, "users", "display_name", "ALTER TABLE users ADD COLUMN display_name TEXT DEFAULT ''")
 	migrate(sqldb, "routers", "agent_only", "ALTER TABLE routers ADD COLUMN agent_only INTEGER NOT NULL DEFAULT 0")
+	// #2269: sitio de la unidad (etiqueta libre). "" = sin sitio.
+	migrate(sqldb, "routers", "site", "ALTER TABLE routers ADD COLUMN site TEXT NOT NULL DEFAULT ''")
 	// #1917: modo de inventario por unidad. ""/"auto" = comportamiento de
 	// siempre (agente si lo hay, SSH si no), "agent" = solo agente (el antiguo
 	// agent_only), "ssh" = nunca esperar agente: se inventaria por SSH y no

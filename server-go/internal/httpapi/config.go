@@ -99,6 +99,7 @@ type routerListItem struct {
 	Name      string `json:"name"`
 	Host      string `json:"host"`
 	Type      string `json:"type"`
+	Site      string `json:"site,omitempty"`
 	IsGateway bool   `json:"is_gateway"`
 	AgentOnly bool   `json:"agent_only"`
 	// InventoryMode (#1917): "auto" | "agent" | "ssh".
@@ -130,6 +131,7 @@ func newRouterListItem(rt adapters.RouterConfig) routerListItem {
 		Name:               rt.Name,
 		Host:               rt.Host,
 		Type:               rt.Type,
+		Site:               rt.Site,
 		IsGateway:          rt.IsGateway,
 		AgentOnly:          rt.AgentOnly,
 		InventoryMode:      rt.InventoryMode,
@@ -196,6 +198,8 @@ type routerInput struct {
 	Name *string `json:"name"`
 	Host *string `json:"host"`
 	Type string  `json:"type"`
+	// Site (#2269): sitio de la unidad. nil = no tocar; "" = limpiar (sin sitio).
+	Site *string `json:"site"`
 	// Gateway y AgentOnly son punteros por el mismo motivo que el resto:
 	// ausente significa "no lo toques". Con bool a secas, un PUT parcial
 	// (por ejemplo el que solo cambia inventory_mode) los reiniciaba a
@@ -494,6 +498,8 @@ func (s *server) handleAddConfigRouter(w http.ResponseWriter, r *http.Request) {
 	if in.FirmwareTarget != nil {
 		firmwareTarget = strings.TrimSpace(*in.FirmwareTarget)
 	}
+	// #2269: sitio libre, opcional. Se guarda trimmeado; "" = sin sitio.
+	site := strings.TrimSpace(derefStr(in.Site))
 	snmpEnabled := false
 	if in.SnmpEnabled != nil {
 		snmpEnabled = *in.SnmpEnabled
@@ -565,7 +571,7 @@ func (s *server) handleAddConfigRouter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	created, err := routerstore.AddRouter(s.db.DB, routerstore.AddInput{
-		Name: name, Host: host, Type: typ,
+		Name: name, Host: host, Type: typ, Site: site,
 		IsGateway: in.Gateway != nil && *in.Gateway, AgentOnly: in.AgentOnly != nil && *in.AgentOnly,
 		InventoryMode:  invMode,
 		FirmwareTarget: firmwareTarget,
@@ -667,6 +673,12 @@ func (s *server) handleUpdateConfigRouter(w http.ResponseWriter, r *http.Request
 		}
 		typ = &t
 	}
+	// #2269: sitio libre y opcional. nil = no tocar; "" = limpiar (sin sitio).
+	var site *string
+	if in.Site != nil {
+		s := strings.TrimSpace(*in.Site)
+		site = &s
+	}
 	var invMode *string
 	if in.InventoryMode != nil {
 		m, msg := validateInventoryMode(in.InventoryMode)
@@ -738,7 +750,7 @@ func (s *server) handleUpdateConfigRouter(w http.ResponseWriter, r *http.Request
 		tempThreshold = &v
 	}
 	updated, ok := routerstore.UpdateRouter(s.db.DB, id, routerstore.UpdateInput{
-		Name: name, Host: host, Type: typ,
+		Name: name, Host: host, Type: typ, Site: site,
 		IsGateway: in.Gateway, AgentOnly: in.AgentOnly,
 		InventoryMode:      invMode,
 		DiscoveryOverrides: discOverrides,

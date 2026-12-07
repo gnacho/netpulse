@@ -353,6 +353,8 @@ interface ConfigRouter {
   ssh_port?: number
   temp_threshold?: number | null
   console_polling?: boolean
+  /** #2269: sitio de la unidad (etiqueta libre). Vacío = sin sitio. */
+  site?: string
 }
 
 interface DiscoverCandidate {
@@ -557,6 +559,7 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
   const [editing, setEditing] = useState<ConfigRouter | null>(null)
   const [editHost, setEditHost] = useState('')
   const [editName, setEditName] = useState('')
+  const [editSite, setEditSite] = useState('')
   const [editType, setEditType] = useState<RouterType>('openwrt')
   const [editGateway, setEditGateway] = useState(false)
   const [editInventoryMode, setEditInventoryMode] = useState('auto')
@@ -779,6 +782,7 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
     setEditing(r)
     setEditHost(r.host)
     setEditName(r.name ?? '')
+    setEditSite(r.site ?? '')
     setEditType(r.type)
     setEditGateway(r.is_gateway)
     setEditInventoryMode(r.inventory_mode ?? (r.agent_only ? 'agent' : 'auto'))
@@ -820,6 +824,7 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
           host: editHost.trim(),
           name: editName.trim() || undefined,
           type: editType,
+          site: editSite.trim(),
           gateway: editGateway,
           inventory_mode: editInventoryMode,
           disabled: editDisabled,
@@ -1259,6 +1264,21 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
                     className="w-full rounded-lg border border-border bg-elevated px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
                   />
                 </div>
+              </div>
+              <div>
+                <label htmlFor="edit-site" className="mb-1 flex items-center gap-1 text-caption font-medium uppercase tracking-[0.06em] text-text-muted">
+                  {t('settings.routers.site')}
+                  <InfoTip text={t('settings.routers.siteHint')} />
+                </label>
+                <input
+                  id="edit-site"
+                  type="text"
+                  value={editSite}
+                  onChange={(e) => setEditSite(e.target.value)}
+                  placeholder={t('settings.routers.site')}
+                  aria-label={t('settings.routers.site')}
+                  className="w-full rounded-lg border border-border bg-elevated px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+                />
               </div>
               <div>
                 <label htmlFor="ssh-port" className="mb-1 block text-caption font-medium uppercase tracking-[0.06em] text-text-muted">
