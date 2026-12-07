@@ -14,6 +14,7 @@ import (
 	"log"
 	"maps"
 	"math"
+	"net"
 	"runtime/debug"
 	"slices"
 	"sort"
@@ -2033,6 +2034,10 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 	}
 	if p.tunnelDefault != "" {
 		r.TunnelDefault = p.tunnelDefault
+	}
+	// #2270: subred LAN de la unidad, para detectar sitios con la misma red.
+	if p != nil {
+		r.LanSubnet = lanSubnetOf(p.networks)
 	}
 	// #1917: de dónde salió este inventario y de cuándo es. Se calcula aquí,
 	// donde ya se conoce el agentKind, para no exponer ese detalle interno.
@@ -5425,7 +5430,68 @@ func (l *Live) routerRows() []Router {
 // (NETPULSE-ONE-LEGION): una fila de agente declarada facet de un device
 // es un panel de su anfitrión, no una tarjeta en la lista.
 func (l *Live) GetRouters(context.Context) []Router {
-	return l.foldFacetedRouters(l.routerRows())
+	routers := l.foldFacetedRouters(l.routerRows())
+	markSharedSubnets(routers)
+	return routers
+}
+
+// lanSubnetOf (#2270) devuelve la subred normalizada de la red LAN: prioriza
+// la red llamada `lan` y, si no, el device `br-lan`. Vacio si no hay dato o el
+// CIDR no parsea.
+func lanSubnetOf(nets []probe.UciNetwork) string {
+	fallback := ""
+	for _, n := range nets {
+		if strings.EqualFold(n.Name, "lan") {
+			if s := normalizeCIDR(n.Subnet); s != "" {
+				return s
+			}
+		}
+		if fallback == "" && strings.EqualFold(n.Device, "br-lan") {
+			fallback = normalizeCIDR(n.Subnet)
+		}
+	}
+	return fallback
+}
+
+func normalizeCIDR(raw string) string {
+	_, ipnet, err := net.ParseCIDR(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	return ipnet.String()
+}
+
+// markSharedSubnets (#2270) marca las unidades que comparten subred LAN con
+// otra de sitio distinto. Dos unidades del mismo sitio no son conflicto, y una
+// sin sitio tampoco (no se puede afirmar que sea otro sitio).
+func markSharedSubnets(routers []Router) {
+	bySubnet := map[string][]int{}
+	for i := range routers {
+		if s := routers[i].LanSubnet; s != "" {
+			bySubnet[s] = append(bySubnet[s], i)
+		}
+	}
+	for _, idxs := range bySubnet {
+		if len(idxs) < 2 {
+			continue
+		}
+		for _, i := range idxs {
+			for _, j := range idxs {
+				if i == j {
+					continue
+				}
+				a, b := routers[i], routers[j]
+				if a.Site == "" || b.Site == "" || a.Site == b.Site {
+					continue
+				}
+				label := b.Name
+				if b.Site != "" {
+					label += " (" + b.Site + ")"
+				}
+				routers[i].SubnetShared = append(routers[i].SubnetShared, label)
+			}
+		}
+	}
 }
 
 // countClientsPerRouter sets each router's client count and band split to

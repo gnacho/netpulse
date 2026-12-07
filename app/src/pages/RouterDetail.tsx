@@ -260,6 +260,21 @@ export default function RouterDetail() {
         </div>
       )}
 
+      {/* #2270: otra unidad de sitio distinto usa la misma subred LAN. */}
+      {router?.subnetShared && router.subnetShared.length > 0 && (
+        <div className="lg:col-span-12">
+          <div role="alert" className="flex items-start gap-3 rounded-2xl border border-warn/50 bg-warn/10 px-5 py-4">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warn" strokeWidth={1.75} />
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-warn">{t('routerDetail.subnetSharedTitle')}</div>
+              <p className="mt-0.5 text-sm text-text-secondary">
+                {t('routerDetail.subnetSharedBody', { list: router.subnetShared.join(', ') })}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* #2314: CVEs que aplican al kernel de la unidad. */}
       {detail?.securityAdvisories && detail.securityAdvisories.length > 0 && (
         <motion.div

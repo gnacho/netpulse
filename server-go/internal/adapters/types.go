@@ -340,6 +340,13 @@ type Router struct {
 	// TunnelDefault (#2271): pila dueña de la ruta por defecto cuando sale por
 	// una interfaz de túnel. Vacío si no la hay o no es de túnel.
 	TunnelDefault string `json:"tunnelDefault,omitempty"`
+	// LanSubnet (#2270): subred de la LAN de la unidad, normalizada
+	// ("192.168.1.0/24"), tomada de la red `lan` o de `br-lan`. Vacío si no se
+	// conoce.
+	LanSubnet string `json:"lanSubnet,omitempty"`
+	// SubnetShared (#2270): nombres de OTRAS unidades de sitio distinto que
+	// comparten esa misma subred LAN. Vacío = sin conflicto.
+	SubnetShared []string `json:"subnetShared,omitempty"`
 }
 
 // DeviceTotals del overview. NewToday: clientes cuyo alta en device_seen
