@@ -79,12 +79,12 @@ func (l *Live) recordClientBwSamples(routerID string, now time.Time, samples []c
 		l.lastClientBw[routerID] = last
 	}
 	for _, s := range samples {
-		mac := canonBWMac(s.mac)
-		if mac == "" {
-			// Avisa (una sola vez) del valor descartado; no hay MAC que usar.
-			macaddr.ParseOrWarn(bwWarn, "clientbw source="+source+" router="+routerID, s.mac)
+		parsed, ok := macaddr.ParseOrWarn(bwWarn, "clientbw source="+source+" router="+routerID, s.mac)
+		if !ok {
+			// Sin MAC válida no hay contador que llevar (el aviso sale una sola vez).
 			continue
 		}
+		mac := parsed.String()
 		prev := last[mac]
 		if prev == nil {
 			// Primera observación: solo se siembra el contador; no hay
@@ -109,13 +109,11 @@ func (l *Live) recordClientBwSamples(routerID string, now time.Time, samples []c
 		txDelta := s.tx - prev.tx
 		prev.rxBps = float64(rxDelta) * 8 / dt
 		prev.txBps = float64(txDelta) * 8 / dt
-		if parsed, ok := macaddr.ParseOrWarn(bwWarn, "clientbw.insert", mac); ok {
-			_ = l.db.ClientBW.Insert(clientbw.Sample{
-				MAC: parsed, RouterID: routerID, TS: now,
-				RxBytes: rxDelta, TxBytes: txDelta,
-				RxBps: prev.rxBps, TxBps: prev.txBps,
-			})
-		}
+		_ = l.db.ClientBW.Insert(clientbw.Sample{
+			MAC: parsed, RouterID: routerID, TS: now,
+			RxBytes: rxDelta, TxBytes: txDelta,
+			RxBps: prev.rxBps, TxBps: prev.txBps,
+		})
 		prev.at = now
 		prev.rx = s.rx
 		prev.tx = s.tx
