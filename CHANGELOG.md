@@ -23,6 +23,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - The login page no longer offers "Enter as demo" on a live server. The button follows `mode: demo` from the public health endpoint, and a stale demo flag in `sessionStorage` is cleared on a live server (#2309).
 - `luci-app-netpulse` declares `ucode` and `ucode-mod-fs`. Its rpcd plugin is a ucode script that loads `fs`, and on vendor firmware without ucode in LuCI the page installed and the plugin could not run (#2316).
 
+- A slow link no longer turns a live server into the demo. The client read a timeout on `/api/health` or `/api/auth/me` as "there is no backend", which is the demo signal, so a 3-5 s round trip showed the simulated dataset while pages that fetch on their own showed real data. Demo now requires a response that proves there is no API (a non-JSON body or `mode: "demo"`), and a timeout, network error or 5xx is an unreachable state with a retry: the auth gate has its own screen, the data provider stays reconnecting without mock data, and the login keeps the form (#2325).
+
 ## [2.57.0] - 2026-12-06
 
 ### Added
