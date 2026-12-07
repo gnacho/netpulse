@@ -647,6 +647,15 @@ func (s *server) autoUpgradeAgents() {
 	if v := agentbin.EmbeddedAgentVersion; v == "" || v == "0.1.0" {
 		return
 	}
+	// Sin URL base no hay nada que hacer: el script del router necesita de
+	// dónde descargar. No se persiste la versión, porque el pase no ha
+	// propagado nada y el siguiente arranque debe reintentarlo (si no, una
+	// sola pasada sin URL quemaría la versión y la flota se quedaría sin
+	// actualizar hasta la siguiente release).
+	if s.agentConfigURL() == "" {
+		log.Printf("[netpulse] agent auto-upgrade: no base URL yet (AGENT_URL, PUBLIC_URL or a panel visit); retrying on the next boot")
+		return
+	}
 	if kvGet(s.db.DB, agentAutoUpgradeVersionKey) == agentbin.EmbeddedAgentVersion {
 		return
 	}
