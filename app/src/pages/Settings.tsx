@@ -11,6 +11,7 @@ import { HealthRing } from '@/components/HealthRing'
 import { KnownMacsManager } from '@/components/KnownMacsManager'
 import { SegmentedControl } from '@/components/SegmentedControl'
 import { TokensManager } from '@/components/TokensManager'
+import { ShareLinksCard } from '@/components/ShareLinksCard'
 import { TopologyOverridesManager } from '@/components/topology/TopologyOverridesManager'
 import { ReadinessPanel, type UpdateReadiness } from '@/components/UpdateReadiness'
 import { UpdateDialog } from '@/components/UpdateDialog'
@@ -6645,6 +6646,7 @@ export default function Settings() {
           <div className="order-205">
             <Card title={t('tokens.title')} index={6} reduce={reduce}>
               <TokensManager />
+              <ShareLinksCard />
             </Card>
           </div>
         )}

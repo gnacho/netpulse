@@ -1531,6 +1531,17 @@
     }
   },
   "settings": {
+    "share": {
+      "title": "共享链接",
+      "intro": "只读且会过期的链接，无需创建账户即可展示设备组。",
+      "hoursLabel": "有效期",
+      "create": "创建链接",
+      "createdHint": "请立即复制链接：它不会再次显示。",
+      "empty": "没有活动链接。",
+      "usesLabel": "使用次数：{{count}}",
+      "revoke": "撤销",
+      "error": "无法完成操作。"
+    },
     "accent": "强调色",
     "accentAmber": "琥珀",
     "accentAria": "{{label}} 强调色",
