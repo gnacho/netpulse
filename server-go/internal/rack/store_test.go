@@ -380,3 +380,43 @@ func TestListProfilesAndMountsSkipCorruptLegacyMAC(t *testing.T) {
 		t.Fatalf("esperaba montaje m-corrupt con MAC vacía, obtuve %+v", mounts)
 	}
 }
+
+// TestSaveLayoutAccessoryStoresNullMAC comprueba contra SQLite que un montaje
+// sin dispositivo guarda device_mac como NULL (NULLIF sobre el '' del valor
+// cero) y se relee como accesorio, y que uno con dispositivo guarda su MAC.
+func TestSaveLayoutAccessoryStoresNullMAC(t *testing.T) {
+	db := openTestDB(t)
+	rack := createTestRack(t, db)
+	devMAC := macaddr.MustParse("02:00:00:00:00:01")
+
+	accessory := Mount{FaceplateID: "blank-half-1u", UStart: 1, ColStart: 0}
+	device := Mount{DeviceMAC: devMAC, UStart: 3, ColStart: 0}
+	if err := SaveLayout(db, LayoutChange{RackID: rack.ID, Upsert: []Mount{accessory, device}}); err != nil {
+		t.Fatalf("SaveLayout: %v", err)
+	}
+
+	var nulls, withMAC int
+	if err := db.QueryRow(`SELECT COUNT(*) FILTER (WHERE device_mac IS NULL), COUNT(*) FILTER (WHERE device_mac = ?) FROM rack_mounts`, devMAC.String()).Scan(&nulls, &withMAC); err != nil {
+		t.Fatalf("contar device_mac: %v", err)
+	}
+	if nulls != 1 || withMAC != 1 {
+		t.Fatalf("device_mac: %d NULL y %d con MAC, esperaba 1 y 1", nulls, withMAC)
+	}
+
+	rows, err := ListMountRows(db)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("ListMountRows: %+v err=%v", rows, err)
+	}
+	for _, r := range rows {
+		switch r.UStart {
+		case 1:
+			if r.DeviceMAC.IsValid() {
+				t.Errorf("el accesorio se releyó con MAC %v", r.DeviceMAC)
+			}
+		case 3:
+			if r.DeviceMAC != devMAC {
+				t.Errorf("el dispositivo se releyó con MAC %v, esperaba %v", r.DeviceMAC, devMAC)
+			}
+		}
+	}
+}
