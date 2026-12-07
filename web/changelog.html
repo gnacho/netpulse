@@ -72,6 +72,39 @@
       <p class="caption text-muted" data-i18n="changelogPage.note" style="margin-bottom:1.5rem;">Las notas de release están escritas en inglés. La página está traducida.</p>
       <div class="changelog">
         <details class="changelog-entry" open>
+  <summary><span class="changelog-tag">v2.58.0</span><span class="changelog-arrow" aria-hidden="true">▾</span></summary>
+  <div class="changelog-body">
+<h3>NetPulse 2.58.0</h3>
+<p>This release is about the routers at the edge of the fleet: how their agent gets updated, what the panel can tell you when their kernel is exposed, and a few places where the app was saying more than it knew.</p>
+<h4>Updating the fleet without running out of space</h4>
+<p>Until now, updating an agent made the agent replace itself: it downloaded the new binary to <code>/tmp</code> and wrote a second copy beside the old one. On a small router that is fatal. A TP-Link Archer C7 v2 with a 5.6 MB overlay failed about 1.5 KB short, because the overlay had to hold two copies of the binary while the swap ran.</p>
+<p>Updates now go over SSH when the server can reach the unit, using the same path as a reinstall: the binary is downloaded and checked against its SHA-256, the service stops, the old binary is copied to <code>/tmp</code> as a fallback in RAM, and the new one takes its place. If there is room for a copy beside the target the change is an atomic rename and the interruption is only the stop and start. If there is not, the old binary is removed first, so the overlay never needs two copies. The new binary has to answer <code>-version</code> before the service starts, and a failure restores the previous one from <code>/tmp</code>.</p>
+<p>The boot pass that propagates a new agent version also changed. It walks the fleet once per version, updates only units reporting something older, uses SSH where it can and the existing in-app command elsewhere, and only records the version as done when everything outdated was actually applied. A unit that could not be reached keeps the pass alive for the next boot instead of being silently skipped. If the server has no base URL configured, it now remembers the last address an operator used to open the panel, so the pass can still tell the router where to download from.</p>
+<h4>Telling you when a kernel is exposed</h4>
+<p>The panel knew each router's firmware but not its kernel, so it could not warn about a CVE that only needs a kernel update. Agents now report the kernel they run, and the router page shows a security advisory when the kernel is below the version that fixes a known flaw.</p>
+<p>The first one is CVE-2026-139281, a 21-year-old bug in IPv6 fragment reassembly in <code>nf_conntrack_reasm.c</code>. It only applies when the device has a global IPv6 address on the WAN, and the advisory says so rather than guessing. A fixed kernel shows nothing, and an agent that does not report a kernel is treated as unknown, never as safe.</p>
+<h4>Device names that only offer what your network can produce</h4>
+<p>Settings listed every possible source of a device name, including GL.iNet, on a fleet with no GL.iNet router. That source can never contribute a name there, so the list now shows only the sources the fleet can actually produce, and the saved order behaves as a partial order: a source you could not see today comes back at the end when the hardware that provides it appears, without touching the preference again.</p>
+<h4>The login stops offering the demo on a live server</h4>
+<p>The login page showed <strong>Enter as demo</strong> even with <code>DEMO_MODE=0</code>. The demo is client-side only and the API still answers 401, but on a private instance it invited anyone on the network into a dashboard that looked real and was not. The button now appears only when the server reports <code>mode: demo</code>, and opening the login on a live server clears a stale demo flag from the browser. The public demo and a <code>DEMO_MODE=1</code> first look keep it.</p>
+<p class="changelog-figure"><img src="/assets/releases/2.58.0/login-demo-live.gif" alt="The same login page on a live server, without the demo button, and with the server in demo mode" loading="lazy" decoding="async" /></p>
+<h4>The LuCI package asks for its interpreter</h4>
+<p><code>luci-app-netpulse</code> ships an rpcd plugin that is a ucode script and loads <code>fs</code>, but the package only depended on <code>luci-base</code> and the agent. On stock OpenWrt <code>luci-base</code> pulls ucode in, so it worked by accident. On a vendor firmware whose LuCI does not, the page installed and the plugin could not run until both were installed by hand. The package now declares <code>ucode</code> and <code>ucode-mod-fs</code>.</p>
+<h4>Also in this release</h4>
+<ul><li>Five-minute series and the purge tests are unchanged, but the manual now documents exactly what is stored and for how long.</li><li>The public health endpoint keeps reporting the server mode, which the login uses now.</li></ul>
+<h4>Thanks</h4>
+<ul><li><strong>@mgrupenhoff</strong> for the Archer C7 measurement in #2306. &quot;About 1.5 KB short&quot; is what made the two-copy problem obvious, and the SSH path exists because of that number.</li><li><strong>@jannylund</strong> for #2309, with the proposal and the acceptance criteria that the login fix follows almost verbatim.</li><li><strong>@4R3B3LatH34R7</strong> for the two vendor-firmware units in #2306 that showed the LuCI package was missing its interpreter.</li></ul>
+<p>The complete list of changes is in the <a href="https://netpulse.cloudless.club/changelog">changelog</a>.</p>
+  </div>
+</details>
+<details class="changelog-entry">
+  <summary><span class="changelog-tag">v2.57.0</span><span class="changelog-arrow" aria-hidden="true">▾</span></summary>
+  <div class="changelog-body">
+<h4>Changelog</h4>
+<ul><li>105f910139b184dc1bb0ec555d11b38c47159d08 docs(changelog): cut 2.57.0</li><li>cd36c605453548fbe263bfe23e362d4d48af816b docs(manual): document stored data and retention (#2304)</li><li>29165d0afe78c802e04ba064707eeca88533a2d2 docs(roadmap): note NetFlow/IPFIX as the light path to per-client conversations (#2294)</li><li>aa8ef0d257c9e02dba56f8affcc2defcac920c42 feat(alerts): add expiring exceptions with hit counters (#2301)</li><li>67a7bbbe3bb22f32857af6741557deb4dfc089c5 feat(app): refresh app icons and add a dedicated maskable icon (#2290)</li><li>44a76ea78f6cb430a6d1f0f5516ec35c9c0913b3 feat(baselines): wire the store and detect factors, floors and drift (#2296)</li><li>db693a7f653bc753e3d977f3a25f79cb0ac6d057 feat(devices): let a client use the name of a chosen source (#2163) (#2283)</li><li>3ebfafdf53c656bd93f74f0d876cb3f97fddedbe feat(settings): choose the fleet-wide order of name sources (#2163) (#2284)</li><li>2a1e796beb5c5cb7ad30c93cf8de55f891d93b5a feat(web): promo below the hero, new master and muted play fallback (#2303)</li><li>4ef4555f0aaba4c8e9c533dc6ae627f882b27957 fix(agent): adopt the global IPv6 from a PPPoE child (#2305)</li><li>bb8c968fc9add047e4eb0cff4c7233b9c4f4f60c fix(baselines): flush before closing the database on shutdown (#2300)</li><li>2096b5f62125e4cf02893cb12d952c18df7a7b66 fix(db): run the nightly VACUUM with the temp store on disk (#2285)</li><li>fcfda2e620d5c7f814a036036c01586b262fc585 fix(i18n): complete zh for the facet badges, discovery count and workloads panel (#2289)</li><li>e9cc749a29cf544e57f06161089ed994134fb61f perf(retention): keep five-minute series 40 days instead of 90 (#2298)</li></ul>
+  </div>
+</details>
+<details class="changelog-entry">
   <summary><span class="changelog-tag">v2.56.1</span><span class="changelog-arrow" aria-hidden="true">▾</span></summary>
   <div class="changelog-body">
 <h3>NetPulse 2.56.1</h3>
