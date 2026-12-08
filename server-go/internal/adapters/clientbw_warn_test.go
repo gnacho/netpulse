@@ -32,7 +32,7 @@ func TestRecordClientBwSamplesWarnsOncePerInvalidMAC(t *testing.T) {
 		l.recordClientBwSamples("gw", t0.Add(time.Duration(i)*time.Second), samples, "hostapd")
 	}
 	if len(lines) != 1 || !strings.HasPrefix(lines[0], "[netpulse:clientbw] ") ||
-		!strings.Contains(lines[0], `"xyz"`) || !strings.Contains(lines[0], "router=gw") {
+		!strings.Contains(lines[0], `ignoring invalid MAC "xyz"`) || !strings.Contains(lines[0], "router=gw") {
 		t.Fatalf("avisos: %q (want uno con prefijo, el valor y el router)", lines)
 	}
 	if got := l.lastClientBw["gw"]; len(got) != 1 || got["AA:BB:CC:DD:EE:01"] == nil {

@@ -16,6 +16,7 @@ import (
 	"fmt"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
+	"github.com/gnacho/netpulse/server-go/internal/logonce"
 )
 
 // ErrOverlap indica que el estado final del layout tiene dos montajes
@@ -33,6 +34,10 @@ var ErrInvalidMAC = errors.New("rack: invalid device MAC")
 
 // ErrUnknownPort indica un puerto que el dispositivo no declara en su perfil.
 var ErrUnknownPort = errors.New("rack: port not declared by the device")
+
+// macWarn avisa una sola vez por fila heredada con MAC corrupta: la fila sigue
+// en la tabla y se relee en cada GET /api/racks.
+var macWarn = logonce.New("[netpulse:rack] ")
 
 func newID() string {
 	b := make([]byte, 8)
@@ -140,7 +145,17 @@ func ListProfiles(db *sql.DB) ([]DeviceProfile, error) {
 		var p DeviceProfile
 		var ports string
 		if err := rows.Scan(&p.MAC, &p.FaceplateID, &p.UHeight, &p.ColSpan, &p.Color, &ports); err != nil {
+			// Tolerante con filas legadas corruptas: un perfil con MAC inválida se
+			// registra y se omite en vez de tumbar GET /api/racks con 500.
+			if errors.Is(err, macaddr.ErrSyntax) {
+				macWarn.Printf("profile\x00"+err.Error(), "skipping profile: %v", err)
+				continue
+			}
 			return nil, err
+		}
+		// MAC.Scan devuelve MAC{} sin error para NULL/""; un perfil requiere MAC.
+		if !p.MAC.IsValid() {
+			continue
 		}
 		p.Ports = parsePorts(ports)
 		out = append(out, p)
@@ -149,8 +164,10 @@ func ListProfiles(db *sql.DB) ([]DeviceProfile, error) {
 }
 
 // GetProfile devuelve el perfil de una MAC; sql.ErrNoRows si no existe.
-func GetProfile(db *sql.DB, mac string) (DeviceProfile, error) {
-	mac = macaddr.Normalize(mac)
+func GetProfile(db *sql.DB, mac macaddr.MAC) (DeviceProfile, error) {
+	if !mac.IsValid() {
+		return DeviceProfile{}, sql.ErrNoRows
+	}
 	var p DeviceProfile
 	var ports string
 	err := db.QueryRow(`SELECT mac, faceplate_id, u_height, col_span, color, ports_json FROM device_rack_profile WHERE mac = ?`, mac).
@@ -164,8 +181,7 @@ func GetProfile(db *sql.DB, mac string) (DeviceProfile, error) {
 
 // UpsertProfile crea o actualiza el modelo físico del dispositivo.
 func UpsertProfile(db *sql.DB, p DeviceProfile) error {
-	p.MAC = macaddr.Normalize(p.MAC)
-	if p.MAC == "" {
+	if !p.MAC.IsValid() {
 		return fmt.Errorf("rack: mac requerida")
 	}
 	if p.UHeight < 1 {
@@ -251,9 +267,17 @@ func scanMountRows(rows *sql.Rows) ([]MountRow, error) {
 		if err := rows.Scan(&m.ID, &m.RackID, &devMAC, &m.FaceplateID, &m.UStart, &m.ColStart, &label, &m.StatusPin, &m.PortVisibility, &profU, &profC); err != nil {
 			return nil, err
 		}
-		m.DeviceMAC = devMAC.String
+		if devMAC.Valid && devMAC.String != "" {
+			if parsed, err := macaddr.Parse(devMAC.String); err != nil {
+				// Una fila legada corrupta se degrada a montaje sin MAC antes
+				// que tumbar la vista entera del rack.
+				macWarn.Printf("mount\x00"+m.ID+"\x00"+devMAC.String, "mount %s has invalid device_mac %q: %v", m.ID, devMAC.String, err)
+			} else {
+				m.DeviceMAC = parsed
+			}
+		}
 		m.Label = label.String
-		if m.DeviceMAC != "" {
+		if m.DeviceMAC.IsValid() {
 			// Dispositivo: la huella la pone su perfil (la FK garantiza la
 			// fila; el COALESCE es defensa ante bajas directas).
 			m.UHeight, m.ColSpan = 1, RackColumns
@@ -315,11 +339,7 @@ func SaveLayout(db *sql.DB, change LayoutChange) error {
 		if m.PortVisibility == "" {
 			m.PortVisibility = "auto"
 		}
-		if m.DeviceMAC != "" {
-			m.DeviceMAC = macaddr.Normalize(m.DeviceMAC)
-			if m.DeviceMAC == "" {
-				return ErrInvalidMAC
-			}
+		if m.DeviceMAC.IsValid() {
 			// Perfil por defecto si el dispositivo aún no tiene: la FK lo exige.
 			if _, err := tx.Exec(`INSERT INTO device_rack_profile (mac) VALUES (?) ON CONFLICT(mac) DO NOTHING`, m.DeviceMAC); err != nil {
 				return err

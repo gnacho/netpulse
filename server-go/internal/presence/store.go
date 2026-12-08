@@ -13,17 +13,17 @@ import (
 const peopleKey = "presence.people.v1"
 
 type Person struct {
-	ID    string   `json:"id"`
-	Name  string   `json:"name"`
-	MACs  []string `json:"macs"`
-	Color string   `json:"color"`
+	ID    string        `json:"id"`
+	Name  string        `json:"name"`
+	MACs  []macaddr.MAC `json:"macs"`
+	Color string        `json:"color"`
 }
 
 type PresenceEvent struct {
-	Ts     int64  `json:"ts"`
-	MAC    string `json:"mac"`
-	State  string `json:"state"`
-	Person string `json:"person"`
+	Ts     int64       `json:"ts"`
+	MAC    macaddr.MAC `json:"mac"`
+	State  string      `json:"state"`
+	Person string      `json:"person"`
 }
 
 type Status struct {
@@ -37,37 +37,32 @@ type Store struct {
 	mu          sync.RWMutex
 	db          *db.DB
 	people      []Person
-	macToPerson map[string]string
+	macToPerson map[macaddr.MAC]string
 }
 
 func NewStore(d *db.DB) *Store {
 	s := &Store{
 		db:          d,
-		macToPerson: map[string]string{},
+		macToPerson: map[macaddr.MAC]string{},
 	}
 	s.load()
 	return s
 }
 
-// normalizeMACs normaliza las MACs de una persona, descarta las que no
-// normalizan y elimina duplicados conservando el orden. Si logInvalid es true,
-// registra cada valor no vacío descartado.
-func normalizeMACs(raw []string, personID string, logInvalid bool) []string {
-	clean := make([]string, 0, len(raw))
-	seen := make(map[string]struct{}, len(raw))
-	for _, r := range raw {
-		norm := macaddr.Normalize(r)
-		if norm == "" {
-			if logInvalid && r != "" {
-				log.Printf("[netpulse:presence] skipping invalid MAC %q for person %q", r, personID)
-			}
+// cleanMACs descarta las MACs inválidas (valor cero) y elimina duplicados
+// conservando el orden.
+func cleanMACs(macs []macaddr.MAC) []macaddr.MAC {
+	clean := make([]macaddr.MAC, 0, len(macs))
+	seen := make(map[macaddr.MAC]struct{}, len(macs))
+	for _, m := range macs {
+		if !m.IsValid() {
 			continue
 		}
-		if _, dup := seen[norm]; dup {
+		if _, dup := seen[m]; dup {
 			continue
 		}
-		seen[norm] = struct{}{}
-		clean = append(clean, norm)
+		seen[m] = struct{}{}
+		clean = append(clean, m)
 	}
 	return clean
 }
@@ -80,21 +75,45 @@ func (s *Store) load() {
 	if err := s.db.QueryRow("SELECT value FROM kv WHERE key = ?", peopleKey).Scan(&raw); err != nil {
 		return
 	}
-	var people []Person
-	if json.Unmarshal([]byte(raw), &people) == nil {
-		for i := range people {
-			people[i].MACs = normalizeMACs(people[i].MACs, people[i].ID, true)
-		}
-		s.people = people
-		s.rebuildIndex()
+	type personDTO struct {
+		ID    string   `json:"id"`
+		Name  string   `json:"name"`
+		MACs  []string `json:"macs"`
+		Color string   `json:"color"`
 	}
+	var dtos []personDTO
+	if json.Unmarshal([]byte(raw), &dtos) != nil {
+		return
+	}
+	people := make([]Person, 0, len(dtos))
+	for _, d := range dtos {
+		parsed := make([]macaddr.MAC, 0, len(d.MACs))
+		for _, rawMAC := range d.MACs {
+			m, err := macaddr.Parse(rawMAC)
+			if err != nil {
+				if rawMAC != "" {
+					log.Printf("[netpulse:presence] skipping invalid MAC %q for person %q", rawMAC, d.ID)
+				}
+				continue
+			}
+			parsed = append(parsed, m)
+		}
+		people = append(people, Person{
+			ID:    d.ID,
+			Name:  d.Name,
+			MACs:  cleanMACs(parsed),
+			Color: d.Color,
+		})
+	}
+	s.people = people
+	s.rebuildIndex()
 }
 
 func (s *Store) rebuildIndex() {
-	s.macToPerson = map[string]string{}
+	s.macToPerson = map[macaddr.MAC]string{}
 	for _, p := range s.people {
 		for _, mac := range p.MACs {
-			if mac == "" {
+			if !mac.IsValid() {
 				continue
 			}
 			s.macToPerson[mac] = p.ID
@@ -126,7 +145,7 @@ func (s *Store) AddPerson(p Person) error {
 	if p.ID == "" {
 		p.ID = time.Now().Format("20060102150405")
 	}
-	p.MACs = normalizeMACs(p.MACs, p.ID, false)
+	p.MACs = cleanMACs(p.MACs)
 	s.people = append(s.people, p)
 	s.rebuildIndex()
 	s.save()
@@ -138,7 +157,7 @@ func (s *Store) UpdatePerson(p Person) error {
 	defer s.mu.Unlock()
 	for i, existing := range s.people {
 		if existing.ID == p.ID {
-			p.MACs = normalizeMACs(p.MACs, p.ID, false)
+			p.MACs = cleanMACs(p.MACs)
 			s.people[i] = p
 			s.rebuildIndex()
 			s.save()
@@ -161,14 +180,13 @@ func (s *Store) DeletePerson(id string) {
 	}
 }
 
-func (s *Store) PersonForMAC(mac string) string {
-	norm := macaddr.Normalize(mac)
-	if norm == "" {
+func (s *Store) PersonForMAC(mac macaddr.MAC) string {
+	if !mac.IsValid() {
 		return ""
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.macToPerson[norm]
+	return s.macToPerson[mac]
 }
 
 func (s *Store) CurrentStatus() []Status {
