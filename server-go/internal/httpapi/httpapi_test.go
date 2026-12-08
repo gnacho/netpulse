@@ -202,7 +202,7 @@ func TestLoginCorrectoYMe(t *testing.T) {
 		t.Fatalf("me: got %d want 200", res.StatusCode)
 	}
 	body := readJSON(t, res)
-	want := map[string]any{"user": "admin", "role": "admin", "language": "auto", "displayName": "", "mode": "demo"}
+	want := map[string]any{"user": "admin", "role": "admin", "language": "auto", "displayName": "", "mode": "demo", "scopeKind": "", "scopeId": ""}
 	for k, v := range want {
 		if body[k] != v {
 			t.Fatalf("me[%s]: got %v want %v (body=%v)", k, body[k], v, body)

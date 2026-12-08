@@ -36,7 +36,9 @@ func (s *server) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 	// asi que un enlace de un solo uso moriria al segundo refresco. La columna
 	// y la validacion del store se quedan para la fase 2 (cookie de canje).
 	var body struct {
-		Hours int `json:"hours"`
+		Hours     int    `json:"hours"`
+		ScopeKind string `json:"scopeKind"`
+		ScopeID   string `json:"scopeId"`
 	}
 	if status := readJSONBody(w, r, &body); status != 0 {
 		writeBodyError(w, status, "invalid_body", "")
@@ -46,7 +48,24 @@ func (s *server) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_input", "hours must be 1, 24 or 168")
 		return
 	}
-	id, raw, expiresAt, err := s.shareStore.Create(body.Hours, false)
+	scopeKind := body.ScopeKind
+	if scopeKind == "" {
+		scopeKind = "fleet"
+	}
+	scopeID := ""
+	switch scopeKind {
+	case "fleet":
+	case "unit":
+		scopeID = body.ScopeID
+		if scopeID == "" || !s.agentTokenExists(scopeID) {
+			writeError(w, http.StatusBadRequest, "invalid_input", "scopeId must be an enrolled unit")
+			return
+		}
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_input", "scopeKind must be fleet or unit")
+		return
+	}
+	id, raw, expiresAt, err := s.shareStore.Create(body.Hours, false, scopeKind, scopeID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
 		return
@@ -56,6 +75,8 @@ func (s *server) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 		"url":       s.shareBaseURL(r) + "/?share=" + raw,
 		"token":     raw,
 		"expiresAt": expiresAt,
+		"scopeKind": scopeKind,
+		"scopeId":   scopeID,
 	})
 }
 

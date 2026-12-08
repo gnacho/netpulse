@@ -28,3 +28,11 @@ func (v *shareTokenValidator) ValidateShareBearer(raw string) (*auth.User, strin
 	}
 	return v.share.ValidateShareBearer(raw)
 }
+
+// ShareGrant delega el alcance del enlace (#2266 fase 2) en el store.
+func (v *shareTokenValidator) ShareGrant(linkID string) (kind, id string) {
+	if v.share == nil {
+		return "", ""
+	}
+	return v.share.ShareGrant(linkID)
+}

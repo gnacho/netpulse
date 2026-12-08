@@ -14,6 +14,7 @@ import (
 	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/adapters"
 	"github.com/gnacho/netpulse/server-go/internal/alerts"
+	"github.com/gnacho/netpulse/server-go/internal/auth"
 	"github.com/gnacho/netpulse/server-go/internal/clientbw"
 	"github.com/gnacho/netpulse/server-go/internal/db"
 	"github.com/gnacho/netpulse/server-go/internal/deviceevents"
@@ -258,6 +259,16 @@ func fmtContractPlan(down, up float64) string {
 // handleRouters: {routers: [Router…]}.
 func (s *server) handleRouters(w http.ResponseWriter, r *http.Request) {
 	routers := s.adapter.GetRouters(r.Context())
+	// #2266 fase 2: un enlace de alcance "unit" solo ve su unidad.
+	if kind, id := auth.ShareScopeFromContext(r.Context()); kind == "unit" {
+		only := make([]adapters.Router, 0, 1)
+		for _, rt := range routers {
+			if rt.ID == id {
+				only = append(only, rt)
+			}
+		}
+		routers = only
+	}
 	if routers == nil {
 		routers = []adapters.Router{}
 	}
@@ -294,6 +305,15 @@ func (s *server) handleDevices(w http.ResponseWriter, r *http.Request) {
 		query = string([]rune(query)[:100])
 	}
 	routerID := q.Get("routerId")
+	// #2266 fase 2: con alcance "unit" solo se pueden ver los dispositivos de
+	// esa unidad; pedir otra es 403, no una lista vacia silenciosa.
+	if kind, id := auth.ShareScopeFromContext(r.Context()); kind == "unit" {
+		if routerID != "" && routerID != id {
+			writeError(w, http.StatusForbidden, "forbidden_share_scope")
+			return
+		}
+		routerID = id
+	}
 	band := q.Get("band")
 	typ := q.Get("type")
 	status := q.Get("status")

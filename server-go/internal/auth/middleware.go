@@ -19,6 +19,8 @@ const (
 	ctxAPIToken
 	ctxShareToken
 	ctxShareLinkID
+	ctxShareScopeKind
+	ctxShareScopeID
 )
 
 // UserFromContext devuelve el usuario autenticado (nil si no hay).
@@ -45,6 +47,9 @@ type TokenValidator interface {
 // el id del enlace (id "" = no es un enlace compartido válido).
 type ShareBearerValidator interface {
 	ValidateShareBearer(raw string) (*User, string)
+	// ShareGrant devuelve el alcance del enlace: "fleet" o "unit" con el id de
+	// la unidad. Vacio si no se conoce (#2266 fase 2).
+	ShareGrant(linkID string) (kind, id string)
 }
 
 // Scopes de los API tokens. Un token read solo puede usar métodos seguros,
@@ -72,6 +77,14 @@ func ShareTokenFromContext(ctx context.Context) bool {
 func ShareLinkIDFromContext(ctx context.Context) string {
 	s, _ := ctx.Value(ctxShareLinkID).(string)
 	return s
+}
+
+// ShareScopeFromContext devuelve el alcance del enlace compartido (#2266 fase
+// 2): "fleet" o "unit" con el id de la unidad. ("", "") si no es un share.
+func ShareScopeFromContext(ctx context.Context) (kind, id string) {
+	k, _ := ctx.Value(ctxShareScopeKind).(string)
+	i, _ := ctx.Value(ctxShareScopeID).(string)
+	return k, i
 }
 
 // WriteError escribe el envelope de error {error, message?} con el status dado.
@@ -164,13 +177,16 @@ func RequireAuth(d *db.DB, secret string, tv TokenValidator, next http.Handler) 
 				// compartido de solo lectura. La lista blanca manda sobre el scope.
 				if sv, ok := tv.(ShareBearerValidator); ok {
 					if user, linkID := sv.ValidateShareBearer(raw); user != nil {
-						if !sharePathAllowed(path, r.Method) {
+						scopeKind, scopeID := sv.ShareGrant(linkID)
+						if !sharePathAllowed(path, r.Method, scopeKind, scopeID) {
 							WriteError(w, http.StatusForbidden, "forbidden_share_scope")
 							return
 						}
 						ctx := context.WithValue(r.Context(), ctxUser, user)
 						ctx = context.WithValue(ctx, ctxShareToken, true)
 						ctx = context.WithValue(ctx, ctxShareLinkID, linkID)
+						ctx = context.WithValue(ctx, ctxShareScopeKind, scopeKind)
+						ctx = context.WithValue(ctx, ctxShareScopeID, scopeID)
 						next.ServeHTTP(w, r.WithContext(ctx))
 						return
 					}
@@ -191,13 +207,32 @@ func RequireAuth(d *db.DB, secret string, tv TokenValidator, next http.Handler) 
 // sharePathAllowed es la lista blanca de rutas para un enlace compartido
 // (issue #2266): solo lectura (GET/HEAD/OPTIONS) sobre un subconjunto cerrado
 // de endpoints. Cualquier otra ruta o método devuelve 403 forbidden_share_scope.
-func sharePathAllowed(path, method string) bool {
+func sharePathAllowed(path, method, scopeKind, scopeID string) bool {
 	if method != http.MethodGet && method != http.MethodHead && method != http.MethodOptions {
+		return false
+	}
+	// Comun a cualquier alcance: identidad y salud.
+	switch path {
+	case "/api/health", "/api/auth/me":
+		return true
+	}
+	if scopeKind == "unit" {
+		// Solo la unidad del enlace. La lista de routers y los dispositivos se
+		// filtran en sus handlers; el detalle de OTRA unidad se corta aqui.
+		switch path {
+		case "/api/routers", "/api/devices":
+			return true
+		}
+		if rest, ok := strings.CutPrefix(path, "/api/routers/"); ok {
+			return scopeID != "" && rest == scopeID
+		}
+		// overview, topology, alerts y agents agregados quedan fuera: no se
+		// pueden filtrar sin tocar cada handler.
 		return false
 	}
 	switch path {
 	case "/api/overview", "/api/routers", "/api/agents", "/api/devices",
-		"/api/topology", "/api/alerts", "/api/health", "/api/auth/me":
+		"/api/topology", "/api/alerts":
 		return true
 	}
 	// /api/routers/{id}: exactamente un segmento tras el prefijo.

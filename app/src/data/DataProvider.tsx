@@ -48,6 +48,7 @@ import { VM_SUPPORTED } from '@/data/types'
 import { snoozeUntil } from '@/lib/snooze'
 import type { SnoozeWhen } from '@/lib/snooze'
 import { probeHealth } from '@/lib/backend'
+import { isShareUnit } from '@/lib/share'
 import { hasShare } from '@/lib/share'
 import {
   adguard as mockAdGuard,
@@ -860,6 +861,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // enlace compartido (#2266) nunca entra en demo: es una sesión live.
       if (!isShare && sessionStorage.getItem('netpulse-demo') === '1') {
         startDemo()
+        return
+      }
+      // #2266 fase 2: un enlace de unidad no puede pedir /api/overview. La
+      // vista (ShareUnitPage) carga su unidad y sus dispositivos por su cuenta.
+      if (isShare && isShareUnit()) {
+        setConnectionStatusTracked('connected')
         return
       }
       const mode = await probeHealth()

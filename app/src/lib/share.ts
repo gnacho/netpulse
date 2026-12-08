@@ -88,3 +88,28 @@ export function installShareFetch(): void {
     return native(input, init)
   }
 }
+
+/** Alcance del enlace compartido (#2266 fase 2), tal como lo dice /api/auth/me. */
+export interface ShareScope {
+  kind: string
+  id: string
+}
+
+const SCOPE_KEY = 'netpulse-share-scope'
+
+export function setShareScope(kind: string, id: string): void {
+  if (!kind) return
+  sessionStorage.setItem(SCOPE_KEY, kind + ':' + id)
+}
+
+export function getShareScope(): ShareScope | null {
+  const raw = sessionStorage.getItem(SCOPE_KEY)
+  if (!raw) return null
+  const i = raw.indexOf(':')
+  if (i < 0) return { kind: raw, id: '' }
+  return { kind: raw.slice(0, i), id: raw.slice(i + 1) }
+}
+
+export function isShareUnit(): boolean {
+  return hasShare() && getShareScope()?.kind === 'unit' && (getShareScope()?.id ?? '') !== ''
+}

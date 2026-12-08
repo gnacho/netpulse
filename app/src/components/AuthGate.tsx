@@ -14,6 +14,7 @@ import { Navigate } from 'react-router'
 import { motion } from 'framer-motion'
 import { AuthProvider } from '@/data/AuthContext'
 import type { AuthUser } from '@/data/AuthContext'
+import { setShareScope } from '@/lib/share'
 import { clearShare, hasShare } from '@/lib/share'
 
 type GateState = 'loading' | 'authed' | 'login' | 'demo' | 'offline' | 'share-invalid'
@@ -36,8 +37,12 @@ async function checkSession(): Promise<{ state: GateState; auth: AuthUser | null
       role?: 'admin' | 'user'
       language?: 'auto' | 'es' | 'en' | 'zh' | 'ru'
       displayName?: string
+      scopeKind?: string
+      scopeId?: string
     }
     if (!data?.user) return { state: 'demo', auth: null }
+    // #2266 fase 2: el alcance del enlace compartido guia la vista.
+    if (data.scopeKind) setShareScope(data.scopeKind, data.scopeId ?? '')
     return {
       state: 'authed',
       auth: { user: data.user, role: data.role ?? 'user', language: data.language ?? 'auto', displayName: data.displayName ?? '' },

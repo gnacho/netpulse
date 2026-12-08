@@ -31,7 +31,7 @@ func TestSharePathAllowlist(t *testing.T) {
 		{"/api/alerts/read", http.MethodPost, false},
 		{"/api/overview", http.MethodOptions, true},
 	} {
-		if got := sharePathAllowed(tc.path, tc.method); got != tc.want {
+		if got := sharePathAllowed(tc.path, tc.method, "fleet", ""); got != tc.want {
 			t.Errorf("sharePathAllowed(%q, %s) = %v, want %v", tc.path, tc.method, got, tc.want)
 		}
 	}
@@ -43,6 +43,10 @@ type fakeShareValidator struct {
 }
 
 func (f fakeShareValidator) ValidateBearer(string) (*User, string) { return nil, "" }
+func (f fakeShareValidator) ShareGrant(string) (string, string) {
+	return "fleet", ""
+}
+
 func (f fakeShareValidator) ValidateShareBearer(string) (*User, string) {
 	return f.user, f.linkID
 }
