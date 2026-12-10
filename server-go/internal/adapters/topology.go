@@ -108,20 +108,47 @@ func keptMacsForPort(portMACs []string, routerID string, byMAC map[string]int, d
 	return kept
 }
 
+// portHasForeignUnit: el puerto aprende equipos que ya estan atribuidos a OTRA
+// unidad de flota (distinta del propio switch y del gateway). Eso solo pasa en
+// un enlace entre unidades (el uplink de un switch aprende toda la red del otro
+// lado), asi que el puerto no es una rama local y no debe generar hoja #2348.
+func portHasForeignUnit(portMACs []string, byMAC map[string]int, devices []Device, switchID, gatewayID string) bool {
+	for _, mac := range portMACs {
+		idx, ok := byMAC[mac]
+		if !ok {
+			continue
+		}
+		rid := devices[idx].RouterID
+		if rid != switchID && rid != gatewayID && rid != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // leafSwitchClients (#1325): MACs de un puerto del FDB de un SWITCH gestionado
 // que cuentan como clientes para el umbral de switch hoja (>= 2). Excluye las
 // bridge-MACs de la flota y los clientes wifi conocidos (los de un AP que
-// transitan por el switch). A diferencia de keptMacsForPort, NO filtra por
+// transitan por el switch). A diferencia de keptMacsForPort, no filtra por
 // RouterID: los clientes cableados de un switch se atribuyen al DHCP server
 // (casi siempre el gateway), no al switch, y aquí importa el enlace físico.
-func leafSwitchClients(portMACs []string, byMAC map[string]int, devices []Device, routerMACs map[string]bool) []string {
+//
+// #2348: la excepción son los equipos que YA estan atribuidos a otra unidad de
+// flota por su propia FDB. Esos estan al otro lado del puerto (un uplink entre
+// switches aprende toda la red remota) y reclamarlos aquí pintaba el uplink
+// como switch hoja y colgaba hipervisores del switch equivocado.
+func leafSwitchClients(portMACs []string, byMAC map[string]int, devices []Device, routerMACs map[string]bool, switchID, gatewayID string) []string {
 	kept := make([]string, 0, len(portMACs))
 	for _, mac := range portMACs {
 		if routerMACs[mac] {
 			continue
 		}
 		if idx, ok := byMAC[mac]; ok {
-			if devices[idx].Band != "cable" && devices[idx].Band != "—" {
+			d := devices[idx]
+			if d.RouterID != switchID && d.RouterID != gatewayID {
+				continue
+			}
+			if d.Band != "cable" && d.Band != "—" {
 				continue
 			}
 		}
@@ -536,8 +563,21 @@ func inferTopology(polled map[string]*routerPolled, devices []Device) ([]Device,
 			}
 			// LLDP: los switches gestionados se resolvieron ya en la fase
 			// LLDP-first (inferLldpLinks); este puerto solo llega aquí sin
-			// evidencia LLDP, así que sigue el flujo FDB (hipervisor ya
-			// descartado arriba).
+			// evidencia LLDP, así que sigue el flujo FDB desde el hipervisor
+			// ya descartado arriba.
+			if routerID != gatewayID && cfgIsSwitch(polled[routerID].cfg) {
+				// #2348: un switch de flota tambien aprende en sus puertos
+				// toda la LAN que hay al otro lado (uplink, o un segmento
+				// remoto), asi que un puerto multi-MAC no es un nodo de
+				// distribucion propio. Antes solo se excluia al AP con agente
+				// y el uplink de un switch se pintaba como "switch or bridge"
+				// fantasma que ademas reclamaba equipos de otra unidad. Se
+				// conserva el puerto de los clientes propios y se sigue; una
+				// rama real con switch tonto la resuelve la fase de hojas
+				// (#1325), que filtra por atribucion.
+				setPort()
+				continue
+			}
 			if routerID != gatewayID && !polled[routerID].cfg.AgentOnly {
 				// AP con puerto multi-MAC sin evidencia de hipervisor: es casi
 				// seguro su uplink (aprende las MACs de toda la LAN). No se
@@ -657,7 +697,12 @@ func inferTopology(polled map[string]*routerPolled, devices []Device) ([]Device,
 				if occupied {
 					continue // el puerto ya tiene distnode managed/inferred
 				}
-				kept := leafSwitchClients(byPort[port], byMAC, devices, routerMACs)
+				if portHasForeignUnit(byPort[port], byMAC, devices, switchID, gatewayID) {
+					// Enlace hacia otra unidad de flota: su FDB es la del otro
+					// lado. No es rama local (#2348).
+					continue
+				}
+				kept := leafSwitchClients(byPort[port], byMAC, devices, routerMACs, switchID, gatewayID)
 				if len(kept) < 2 {
 					continue
 				}
