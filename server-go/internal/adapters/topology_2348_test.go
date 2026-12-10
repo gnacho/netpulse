@@ -102,3 +102,51 @@ func TestLeafSwitchClientsExcluyeOtraUnidad(t *testing.T) {
 		t.Fatalf("kept = %v, quiero gw + propia unidad", got)
 	}
 }
+
+// #2348 (segunda parte): un switch no reclama clientes en su puerto uplink.
+// El puerto aprende equipos atribuidos a otra unidad, asi que es un enlace
+// entre switches, no una rama: reclamarlos colgaba del switch equivocado
+// equipos que estaban detras de la otra unidad.
+func TestClaimSwitchFdbClientsNoReclamaEnUplink(t *testing.T) {
+	gwMac := "64:64:4A:00:00:01"
+	upMac := "78:D8:00:00:00:02"
+	downMac := "06:00:11:00:00:03"
+	polled := map[string]*routerPolled{
+		"gw": {cfg: RouterConfig{ID: "gw", IsGateway: true}, brMac: gwMac, fdb: map[string]string{}},
+		"sw-up": {cfg: RouterConfig{ID: "sw-up", Type: "managed-switch"}, brMac: upMac, fdb: map[string]string{
+			"AA:00:00:00:00:11": "lan5",
+		}},
+		// el uplink del switch de abajo aprende la MAC del gateway y la de un
+		// equipo ya atribuido a sw-up (esta al otro lado)
+		"sw-down": {cfg: RouterConfig{ID: "sw-down", Type: "managed-switch"}, brMac: downMac, fdb: map[string]string{
+			gwMac:               "1",
+			"AA:00:00:00:00:11": "7",
+			"E8:FF:1E:00:00:22": "7",
+		}},
+	}
+	devices := []Device{
+		{MAC: "AA:00:00:00:00:11", ID: "d-aa11", RouterID: "sw-up", Band: "cable"},
+		{MAC: "E8:FF:1E:00:00:22", ID: "d-e822", RouterID: "gw", Band: "cable"},
+	}
+	claimSwitchFdbClients(polled, devices, nil, "gw", nil, nil, nil)
+	if devices[1].AttachTo != "" {
+		t.Fatalf("el switch reclamo un equipo del uplink: attach=%q", devices[1].AttachTo)
+	}
+}
+
+// El host de un hipervisor es hardware fisico: una MAC local (invitado de
+// Proxmox) no vale como host.
+func TestIsUniversalMAC(t *testing.T) {
+	for mac, want := range map[string]bool{
+		"E8:FF:1E:DD:C7:ED": true,
+		"C8:FF:BF:0C:60:12": true,
+		"CA:BE:4B:FA:B0:46": false,
+		"BC:24:11:27:5C:1D": true, // OUI de Proxmox, universal
+		"02:78:F4:02:8A:94": false,
+		"":                  false,
+	} {
+		if got := isUniversalMAC(mac); got != want {
+			t.Fatalf("isUniversalMAC(%q)=%v, quiero %v", mac, got, want)
+		}
+	}
+}
