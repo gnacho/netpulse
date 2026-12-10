@@ -1777,6 +1777,8 @@
     "routerAria": "{{name}}, {{model}}, {{clients}} clients",
     "sent": "Sent",
     "showLabels": "Show labels",
+    "showDisconnectedPeers": "Show disconnected WireGuard peers",
+    "disconnectedPeers": "Disconnected peers",
     "subtitle": "Live view of your network",
     "tapAgainDetail": "Tap again to view detail →",
     "tunnel": "Tunnel",

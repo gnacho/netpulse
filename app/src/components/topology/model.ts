@@ -153,6 +153,12 @@ export interface TopologyInput {
   /** Versión del view-model (SPEC-65 D65-4): la semántica aplica si vm >= 1. */
   vm?: number
   /**
+   * #2347: en el mapa, los peers WireGuard sin handshake reciente se ocultan
+   * por defecto (igual que la tarjeta del router). El toggle del mapa los
+   * vuelve a pintar; el contador de la leyenda sigue dando el total real.
+   */
+  hideDisconnectedPeers?: boolean
+  /**
    * Posiciones fijadas por el usuario ("lock layout", issue #656): chipId →
    * {x,y}. Si se pasan, se aplican sobre las calculadas por el layout para
    * los chips que existan, ANTES de generar los enlaces (así los cables
@@ -775,7 +781,7 @@ function evidenceTag(evidence?: string): string {
 // Builder
 // ---------------------------------------------------------------------------
 
-export function buildTopologyModel({ routers, devices, wan, wireguard, distributionNodes = [], topology, vm, seedPositions }: TopologyInput): TopologyModel {
+export function buildTopologyModel({ routers, devices, wan, wireguard, distributionNodes = [], topology, vm, seedPositions, hideDisconnectedPeers = true }: TopologyInput): TopologyModel {
   // SPEC-65 D65-3/D65-9 B2: la semántica server-side aplica con vm >= 1 y
   // `topology` presente; sin ella, fallback EXACTO al cálculo local.
   const sem = topology && (vm ?? 1) >= 1 ? topology : undefined
@@ -1577,7 +1583,11 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
   // exceden van al chip "+N".
   const activePeers = wireguard.peers.filter((p) => p.active)
   const peerRank = (p: WGPeer): number => (p.active ? 0 : 2) + (p.urgent ? 0 : 1)
-  const orderedPeers = [...wireguard.peers].sort((a, b) => peerRank(a) - peerRank(b))
+  // #2347: con hideDisconnectedPeers solo entran al mapa los peers con
+  // handshake reciente. Los contadores (abajo) siguen calculandose sobre la
+  // lista completa, asi que ocultar no falsea el "0 of N VPN peers".
+  const drawnPeers = hideDisconnectedPeers ? activePeers : wireguard.peers
+  const orderedPeers = [...drawnPeers].sort((a, b) => peerRank(a) - peerRank(b))
   const peerNodes: PeerNode[] = orderedPeers.slice(0, PEER_COORDS.length).map((peer, i) => ({
     kind: 'peer',
     id: `peer-${peer.id}`,
@@ -1975,6 +1985,9 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
     const semLinks: TopoLink[] = []
     let wgIdx = 0
     for (const sl of sem.links) {
+      // #2347: un enlace wg a un peer oculto no se pinta (ni por la via
+      // derivada ni por la semantica del servidor).
+      if (sl.kind === 'wg' && !peerNodes.some((p) => p.id === sl.from)) continue
       const key = `${sl.kind}|${sl.from}|${sl.to}` as const
       const hit = derivedByKey.get(key)
       if (hit) {

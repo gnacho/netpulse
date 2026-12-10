@@ -297,6 +297,8 @@
     "routerAria": "{{name}}，{{model}}，{{clients}} 个客户端",
     "sent": "发送",
     "showLabels": "显示标签",
+    "showDisconnectedPeers": "显示已断开的 WireGuard 节点",
+    "disconnectedPeers": "已断开的节点",
     "subtitle": "你的网络实时视图",
     "tapAgainDetail": "再次点击查看设备详情 →",
     "tunnel": "隧道",
