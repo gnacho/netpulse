@@ -396,6 +396,60 @@ func applyPVEInfra(devices []Device, dists []DistributionNode, inv *pveInventory
 			devices[idx].AttachTo = hostID
 		}
 	}
+	// #2348: ground truth del host. Un host se ve desde el gateway por donde
+	// arranca el camino comun (detras de un switch, su MAC se aprende en el
+	// puerto del gateway que lleva al switch), pero sus invitados solo pueden
+	// estar donde esta el host. Si al menos dos invitados coinciden en el
+	// mismo router y puerto, y no es el del host, el host vive ahi: corregir
+	// el router/puerto del host es lo que coloca el arbol Proxmox en el
+	// switch real en vez de bajo la unidad intermedia.
+	type hostPlace struct {
+		router, port, portLabel string
+	}
+	// Votos por (host, router, puerto): gana la mayoria con al menos 2. Un
+	// invitado puede verse en otro sitio (el camino comun por el gateway),
+	// pero dos invitados coincidiendo en un switch pesan mas.
+	votes := map[string]map[hostPlace]int{}
+	for mac := range inv.ctByMAC {
+		idx, ok := hostIdxByID[macToDeviceID(mac)]
+		if !ok {
+			continue
+		}
+		g := devices[idx]
+		if g.AttachTo == "" || g.Port == "" || g.RouterID == "" {
+			continue
+		}
+		if votes[g.AttachTo] == nil {
+			votes[g.AttachTo] = map[hostPlace]int{}
+		}
+		votes[g.AttachTo][hostPlace{router: g.RouterID, port: g.Port, portLabel: g.PortLabel}]++
+	}
+	for hostID, byPlace := range votes {
+		idx, ok := hostIdxByID[hostID]
+		if !ok {
+			continue
+		}
+		winner, best, tie := hostPlace{}, 0, false
+		for place, n := range byPlace {
+			switch {
+			case n > best:
+				winner, best, tie = place, n, false
+			case n == best:
+				tie = true
+			}
+		}
+		if best < 2 || tie {
+			continue
+		}
+		h := &devices[idx]
+		if winner.router == h.RouterID && winner.port == h.Port {
+			continue
+		}
+		h.RouterID = winner.router
+		h.Port = winner.port
+		h.PortLabel = winner.portLabel
+		h.AttachTo = ""
+	}
 	// Sellar los hosts y renombrarlos con el nombre del nodo cuando el device
 	// solo se conoce por MAC (p. ej. "FE:C9:95:97:15:30" → "citadel-01").
 	for key, id := range hostIDByNode {

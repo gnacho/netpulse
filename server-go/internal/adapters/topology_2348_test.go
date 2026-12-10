@@ -150,3 +150,32 @@ func TestIsUniversalMAC(t *testing.T) {
 		}
 	}
 }
+
+// #2348 (tercera parte): el host de un hipervisor se ve desde el gateway por
+// el que arranca el camino comun, pero sus invitados solo pueden estar donde
+// esta el host. Con >=2 invitados en el mismo router/puerto, el host se mueve
+// alli: el arbol Proxmox se pinta en su switch real.
+func TestApplyPVEInfraHostSigueASusInvitados(t *testing.T) {
+	inv := &pveInventory{
+		ctByMAC: map[string]pveVM{
+			"BC:24:11:27:5C:1D": {Name: "pbs", Node: "citadel-02", Type: "lxc", Instance: "default"},
+			"CA:BE:4B:FA:B0:46": {Name: "ngxpm", Node: "citadel-02", Type: "lxc", Instance: "default"},
+			"BC:24:11:A4:9E:BB": {Name: "webs", Node: "citadel-02", Type: "lxc", Instance: "default"},
+		},
+		nodes: map[string]pveNode{"default|citadel-02": {Instance: "default", Node: "citadel-02"}},
+	}
+	devices := []Device{
+		{ID: "e8-ff-1e-dd-c7-ed", MAC: "E8:FF:1E:DD:C7:ED", Name: "citadel-02", RouterID: "gateway", Port: "lan4", Band: "cable"},
+		{ID: "bc-24-11-27-5c-1d", MAC: "BC:24:11:27:5C:1D", Name: "pbs", RouterID: "switch16", Port: "lan8", Band: "cable"},
+		{ID: "ca-be-4b-fa-b0-46", MAC: "CA:BE:4B:FA:B0:46", Name: "ngxpm", RouterID: "switch16", Port: "lan8", Band: "cable"},
+		{ID: "bc-24-11-a4-9e-bb", MAC: "BC:24:11:A4:9E:BB", Name: "webs", RouterID: "gateway", Port: "lan4", Band: "cable"},
+	}
+	applyPVEInfra(devices, nil, inv)
+	if devices[0].RouterID != "switch16" || devices[0].Port != "lan8" {
+		t.Fatalf("host = %s/%s, quiero switch16/lan8 (donde estan sus invitados)",
+			devices[0].RouterID, devices[0].Port)
+	}
+	if devices[0].AttachTo != "" {
+		t.Fatalf("host conserva attach %q", devices[0].AttachTo)
+	}
+}
