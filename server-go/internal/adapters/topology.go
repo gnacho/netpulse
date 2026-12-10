@@ -108,6 +108,17 @@ func keptMacsForPort(portMACs []string, routerID string, byMAC map[string]int, d
 	return kept
 }
 
+// fdbPortMACs: las MACs que el FDB aprendio en un puerto (orden indiferente).
+func fdbPortMACs(fdb map[string]string, port string) []string {
+	out := make([]string, 0, 8)
+	for mac, p := range fdb {
+		if p == port {
+			out = append(out, mac)
+		}
+	}
+	return out
+}
+
 // portHasForeignUnit: el puerto aprende equipos que ya estan atribuidos a OTRA
 // unidad de flota (distinta del propio switch y del gateway). Eso solo pasa en
 // un enlace entre unidades (el uplink de un switch aprende toda la red del otro
@@ -170,11 +181,42 @@ func hypervisorHostMAC(kept []string, routerID string, byMAC map[string]int, dev
 		}
 	}
 	if len(vmMACs) > 0 && len(hostMACs) == 1 {
+		// #2348: el host de un hipervisor es hardware fisico, con MAC
+		// universal. Una MAC local (bit 0x02 del primer octeto), como la de
+		// un CT/VM de Proxmox, no puede ser el host de la caja: era la
+		// firma de un "hipervisor" falso con dos invitados en el mismo puerto.
+		if !isUniversalMAC(hostMACs[0]) {
+			return "", false
+		}
 		if hidx, ok := byMAC[hostMACs[0]]; ok && devices[hidx].RouterID == routerID {
 			return hostMACs[0], true
 		}
 	}
 	return "", false
+}
+
+// isUniversalMAC: MAC asignada por el fabricante (bit local de 1 en el primer
+// octeto a 0). Las MAC de invitados virtuales (Proxmox, Docker, aleatorias de
+// privacidad) llevan ese bit a 1.
+func isUniversalMAC(mac string) bool {
+	if len(mac) < 2 {
+		return false
+	}
+	var b byte
+	for _, c := range []byte(mac[:2]) {
+		b <<= 4
+		switch {
+		case c >= '0' && c <= '9':
+			b |= c - '0'
+		case c >= 'A' && c <= 'F':
+			b |= c - 'A' + 10
+		case c >= 'a' && c <= 'f':
+			b |= c - 'a' + 10
+		default:
+			return false
+		}
+	}
+	return b&0x02 == 0
 }
 
 // attachKeptToDist: setPort para los clientes cableados del puerto y cuelga
@@ -335,6 +377,10 @@ func claimSwitchFdbClients(polled map[string]*routerPolled, devices []Device, di
 	if gw == nil || gw.brMac == "" {
 		return
 	}
+	byMAC := make(map[string]int, len(devices))
+	for i := range devices {
+		byMAC[devices[i].MAC] = i
+	}
 	gwMac := strings.ToUpper(gw.brMac)
 	routerMACs := map[string]bool{}
 	ids := make([]string, 0, len(polled))
@@ -410,6 +456,14 @@ func claimSwitchFdbClients(polled map[string]*routerPolled, devices []Device, di
 				continue
 			}
 			if routerMACs[mac] {
+				continue
+			}
+			// #2348: un puerto que aprende equipos ya atribuidos a otra
+			// unidad de flota es un enlace entre unidades (el uplink de un
+			// switch aprende toda la red del otro lado), no una rama del
+			// switch: reclamar ahi colgaba del switch equivocado equipos que
+			// estaban detras de la otra unidad.
+			if portHasForeignUnit(fdbPortMACs(p.fdb, port), byMAC, devices, sid, gatewayID) {
 				continue
 			}
 			// Un puerto con hoja #1325 ya creada reclama para la hoja.
@@ -540,7 +594,7 @@ func inferTopology(polled map[string]*routerPolled, devices []Device) ([]Device,
 				}
 			}
 			if len(vmMACs) > 0 && len(hostMACs) == 1 {
-				if hidx, ok := byMAC[hostMACs[0]]; ok && devices[hidx].RouterID == routerID {
+				if hidx, ok := byMAC[hostMACs[0]]; ok && devices[hidx].RouterID == routerID && isUniversalMAC(hostMACs[0]) {
 					// Hipervisor con host identificado: evidencia clara, válida
 					// también tras un AP (servidor con VMs colgando de ese AP).
 					setPort()
