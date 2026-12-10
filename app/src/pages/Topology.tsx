@@ -55,6 +55,24 @@ export default function Topology() {
   const { routers, devices, wan, wireguard, distributionNodes, topology, vm, lastSnapshotAt, requestServerRefresh } =
     useNetPulse()
   const [showLabels, setShowLabels] = useState(true)
+  // #2347: los peers WireGuard caidos no se pintan en el mapa por defecto
+  // (la tarjeta del router ya los oculta). El toggle los devuelve; el
+  // contador de la leyenda sigue mostrando el total real.
+  const [showDisconnectedPeers, setShowDisconnectedPeers] = useState(() => {
+    try {
+      return localStorage.getItem('netpulse.topology.show-disconnected-peers') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleDisconnectedPeers = (checked: boolean) => {
+    setShowDisconnectedPeers(checked)
+    try {
+      localStorage.setItem('netpulse.topology.show-disconnected-peers', checked ? '1' : '0')
+    } catch {
+      /* sin localStorage: vive solo en el estado */
+    }
+  }
   // Flujo de paquetes: sin toggle propio (feedback #656); lo gobierna el
   // ajuste "Reducir animaciones" (netpulse-reduce-motion) y, dentro del mapa,
   // el reduce-motion del SO. Además useReducedMotion del propio mapa apaga
@@ -108,8 +126,9 @@ export default function Topology() {
         topology,
         vm,
         seedPositions: Object.keys(layout).length > 0 ? layout : undefined,
+        hideDisconnectedPeers: !showDisconnectedPeers,
       }),
-    [routers, devices, wan, wireguard, distributionNodes, topology, vm, layout],
+    [routers, devices, wan, wireguard, distributionNodes, topology, vm, layout, showDisconnectedPeers],
   )
 
   // Durante el arrastre, onMoveNode actualiza la posición del nodo en `layout`
@@ -246,6 +265,19 @@ export default function Topology() {
           >
             <Switch checked={showLabels} onCheckedChange={setShowLabels} aria-label={t('topology.showLabels')} />
             {t('topology.labels')}
+          </motion.label>
+          {/* #2347: peers WireGuard caidos ocultos por defecto; el toggle los pinta. */}
+          <motion.label
+            {...controlMotion(2)}
+            title={t('topology.showDisconnectedPeers')}
+            className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-medium text-text-secondary"
+          >
+            <Switch
+              checked={showDisconnectedPeers}
+              onCheckedChange={toggleDisconnectedPeers}
+              aria-label={t('topology.showDisconnectedPeers')}
+            />
+            <span className="hidden sm:inline">{t('topology.disconnectedPeers')}</span>
           </motion.label>
           <motion.div
             {...controlMotion(2)}

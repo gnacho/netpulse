@@ -1798,6 +1798,8 @@
     "routerAria": "{{name}}, {{model}}, {{clients}} клиентов",
     "sent": "Отправлено",
     "showLabels": "Показывать подписи",
+    "showDisconnectedPeers": "Показывать отключённые пиры WireGuard",
+    "disconnectedPeers": "Отключённые пиры",
     "subtitle": "Живой вид вашей сети",
     "tapAgainDetail": "Нажмите ещё раз, чтобы открыть подробности →",
     "tunnel": "Туннель",
