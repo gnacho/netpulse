@@ -130,6 +130,17 @@ func (c *rtlConsoleCache) noteBeacon(slug, fw string) {
 	e.BeaconFw = fw
 }
 
+// lastPoll devuelve cuándo se completó el último sondeo correcto (cero si
+// nunca), sin lanzar ninguno.
+func (c *rtlConsoleCache) lastPoll(slug string) time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e := c.byID[slug]; e != nil {
+		return e.PolledAt
+	}
+	return time.Time{}
+}
+
 // cachedHostname devuelve el hostname que el firmware reporta en su última
 // respuesta de /information.json, sin lanzar ningún poll (#2356).
 func (c *rtlConsoleCache) cachedHostname(slug string) string {
@@ -228,6 +239,42 @@ func (c *rtlConsoleCache) poll(slug, host string) {
 // nunca, y un hostname vacío o inservible no cambia nada. El UPDATE es
 // condicional, así que repetirlo en cada poll no reescribe nada una vez
 // adoptado.
+// rtlHostnameKey recuerda qué hostname se adoptó por última vez para un
+// switch (#2366). Sin ese dato no se puede distinguir "el nombre lo puso el
+// firmware" de "lo puso un operador", y por tanto no se puede refrescar uno
+// sin pisar el otro.
+func rtlHostnameKey(slug string) string { return "rtl.hostname." + slug }
+
+// storedSwitchHostname devuelve el último hostname adoptado ("" si no hay).
+func storedSwitchHostname(db *sql.DB, slug string) string {
+	if db == nil {
+		return ""
+	}
+	var v string
+	if err := db.QueryRow(`SELECT value FROM kv WHERE key = ?`, rtlHostnameKey(slug)).Scan(&v); err != nil {
+		return ""
+	}
+	return v
+}
+
+// storesTrlsHostname guarda el hostname adoptado. Un error aquí solo cuesta un
+// refresco de menos, así que se registra y se sigue.
+func storeSwitchHostname(db *sql.DB, slug, name string) {
+	if db == nil {
+		return
+	}
+	if _, err := db.Exec(
+		`INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		rtlHostnameKey(slug), name,
+	); err != nil {
+		log.Printf("[netpulse:rtl] remember hostname for %s failed: %v", slug, err)
+	}
+}
+
+// applySwitchHostname adopta el hostname del firmware como nombre del switch
+// (#2356) y lo recuerda para poder refrescarlo después (#2366). Nunca pisa un
+// nombre que no sea automático ni el que el propio firmware puso antes: si un
+// operador renombró la unidad, esta función no escribe nada.
 func applySwitchHostname(db *sql.DB, slug, hostname string) {
 	if db == nil {
 		return
@@ -236,12 +283,31 @@ func applySwitchHostname(db *sql.DB, slug, hostname string) {
 	if name == "" {
 		return
 	}
+	var current string
+	if err := db.QueryRow(
+		`SELECT name FROM routers WHERE id = ? AND type = 'managed-switch'`, slug,
+	).Scan(&current); err != nil {
+		return
+	}
+	adopted := storedSwitchHostname(db, slug)
+	auto := strings.TrimSpace(current) == "" || current == slug
+	follows := adopted != "" && current == adopted
+	if !auto && !follows {
+		// Lo renombró una persona: no se toca, y no se recuerda nada nuevo.
+		return
+	}
+	if current == name {
+		storeSwitchHostname(db, slug, name)
+		return
+	}
 	if _, err := db.Exec(
-		`UPDATE routers SET name = ? WHERE id = ? AND type = 'managed-switch' AND (TRIM(name) = '' OR name = id)`,
+		`UPDATE routers SET name = ? WHERE id = ? AND type = 'managed-switch'`,
 		name, slug,
 	); err != nil {
 		log.Printf("[netpulse:rtl] adopt hostname for %s failed: %v", slug, err)
+		return
 	}
+	storeSwitchHostname(db, slug, name)
 }
 
 // cleanSwitchHostname normaliza el hostname que publica el firmware: sin
@@ -264,6 +330,12 @@ func cleanSwitchHostname(raw string) string {
 
 // fetch hace login en la consola y lee /information.json (sw_ver/hw_ver) y el
 // uptime por POST /cmd "time". Devuelve bootUnix = now - uptimeSec.
+// switchHostnameRefresh es cada cuánto se vuelve a leer el hostname de un
+// switch cuyo nombre ya se adoptó (#2366). Largo a propósito: el cambio se
+// propaga en horas, no en minutos, y cada lectura es un login que tumba la
+// sesión del operador en la consola.
+const switchHostnameRefresh = 6 * time.Hour
+
 // rtlConsoleBase construye la URL de la consola a partir del host (la IP de
 // origen del beacon, o la de la fila). Variable para que los tests puedan
 // apuntar a una consola falsa en un puerto efímero: en producción el firmware
@@ -462,7 +534,15 @@ func (s *server) maybeAdoptSwitchHostname(slug, host string) {
 	).Scan(&name); err != nil {
 		return
 	}
-	if strings.TrimSpace(name) != "" && name != slug {
+	auto := strings.TrimSpace(name) == "" || name == slug
+	follows := storedSwitchHostname(s.db.DB, slug) == name && name != ""
+	if !auto && !follows {
+		// Nombre puesto por una persona: el switch no se vuelve a tocar.
+		return
+	}
+	if follows && time.Since(s.rtlConsole.lastPoll(slug)) < switchHostnameRefresh {
+		// Ya adoptado: se refresca despacio para no encadenar logins en la
+		// consola, que tumban la sesión de quien la esté usando (#863).
 		return
 	}
 	// snapshot respeta la cadencia y el backoff: llamarlo en cada beacon no
