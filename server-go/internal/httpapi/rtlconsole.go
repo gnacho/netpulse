@@ -35,6 +35,7 @@ type rtlConsoleEntry struct {
 	Model     string    // hw_ver ("keepLink KP-9000-9XHML-X V3.1")
 	MAC       string    // mac_address (la que el switch usa en runtime)
 	Hostname  string    // hostname configurado en el firmware (#2356)
+	BeaconFw  string    // fw del último datagrama de beacon (#2361, sin sondeo)
 	BootUnix  time.Time // now - uptimeSec del poll; el uptime se deriva de aquí
 	PolledAt  time.Time // cuándo se hizo el poll (para la cadencia)
 	InFlight  bool      // hay un poll en curso (serial por slug)
@@ -97,13 +98,36 @@ func (c *rtlConsoleCache) resume(slug string) {
 }
 
 // cachedVersion devuelve la última versión conocida sin lanzar ningún poll.
+// Prefiere el sondeo de la consola y, si no lo hay, usa el fw que trae el
+// propio datagrama de beacon (#2361): el campo existe justo para no tener que
+// entrar en la consola.
 func (c *rtlConsoleCache) cachedVersion(slug string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if e := c.byID[slug]; e != nil {
-		return e.Firmware
+		if e.Firmware != "" {
+			return e.Firmware
+		}
+		return e.BeaconFw
 	}
 	return ""
+}
+
+// noteBeacon guarda lo que el datagrama ya trae (fw) sin tocar la red (#2361).
+// No toca PolledAt a propósito: no es un sondeo y no debe frenar el del
+// hostname ni finge datos que no se han leído de la consola.
+func (c *rtlConsoleCache) noteBeacon(slug, fw string) {
+	if fw == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.byID[slug]
+	if e == nil {
+		e = &rtlConsoleEntry{}
+		c.byID[slug] = e
+	}
+	e.BeaconFw = fw
 }
 
 // cachedHostname devuelve el hostname que el firmware reporta en su última
@@ -240,8 +264,14 @@ func cleanSwitchHostname(raw string) string {
 
 // fetch hace login en la consola y lee /information.json (sw_ver/hw_ver) y el
 // uptime por POST /cmd "time". Devuelve bootUnix = now - uptimeSec.
+// rtlConsoleBase construye la URL de la consola a partir del host (la IP de
+// origen del beacon, o la de la fila). Variable para que los tests puedan
+// apuntar a una consola falsa en un puerto efímero: en producción el firmware
+// siempre escucha en el 80.
+var rtlConsoleBase = func(host string) string { return "http://" + host }
+
 func (c *rtlConsoleCache) fetch(host string) (*rtlConsoleEntry, error) {
-	base := "http://" + host
+	base := rtlConsoleBase(host)
 	// No seguir el 302 del login (Location: index.html): necesitamos la
 	// cookie del Set-Cookie y la respuesta es el propio redirect.
 	client := &http.Client{
@@ -402,4 +432,32 @@ func (s *server) consolePollingEnabled(slug string) bool {
 		return true
 	}
 	return v == 1
+}
+
+// maybeAdoptSwitchHostname sondea la consola solo mientras el nombre de la
+// fila siga siendo el automático (#2361). Con el beacon v1.3+ el ingest no
+// llama a attachRTLConsole porque el datagrama ya trae firmware y uptime, y
+// ese fue el arreglo deliberado de #639/#865 para no tumbar la sesión del
+// operador. El hostname no viaja en el datagrama, así que para nombrar el
+// switch hay que entrar en la consola UNA vez: en cuanto el nombre se adopta
+// (o si un operador ya lo puso), este camino deja de tocar la red.
+func (s *server) maybeAdoptSwitchHostname(slug, host string) {
+	if s.rtlConsole == nil || s.db == nil {
+		return
+	}
+	if !s.consolePollingEnabled(slug) {
+		return
+	}
+	var name string
+	if err := s.db.DB.QueryRow(
+		`SELECT name FROM routers WHERE id = ? AND type = 'managed-switch'`, slug,
+	).Scan(&name); err != nil {
+		return
+	}
+	if strings.TrimSpace(name) != "" && name != slug {
+		return
+	}
+	// snapshot respeta la cadencia y el backoff: llamarlo en cada beacon no
+	// multiplica los logins.
+	s.rtlConsole.snapshot(slug, host)
 }

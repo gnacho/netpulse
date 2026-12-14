@@ -27,7 +27,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - Settings > Device names lists only the name sources the fleet can produce, so GL.iNet no longer appears without a GL.iNet router, and the saved order is partial: a source missing from it comes back at the end instead of staying off (#2307).
 - Five-minute series and the purge are unchanged, but the manual now documents what is stored and for how long (#2293).
 
-- A managed switch takes the name its firmware reports (`hostname` in `/information.json`) as its unit name, as long as nobody renamed it in the panel: the console poll adopts it only when the row still carries the automatic name (the slug or an empty one), so an operator's rename always wins, and an empty hostname changes nothing (#2356).
+- A managed switch takes the name its firmware reports (`hostname` in `/information.json`) as its unit name, as long as nobody renamed it in the panel: the console is read only while the row carries the automatic name (the slug or an empty one), so an operator's rename always wins, an empty hostname changes nothing, and once the name is adopted the switch is not polled again. A beacon that already carries `fw`/`up` also feeds the firmware card, without logging into the console (#2356, #2361).
 - The workload chips of a facet on the topology map and the facet panel show a glyph by species: pod, container and VM each have their own, and a census guest no longer falls back to the unknown-client icon. The facet identity mark on the host tooltip and the panel is a generic ship wheel (#2265).
 
 ### Fixed

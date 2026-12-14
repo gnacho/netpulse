@@ -389,6 +389,13 @@ func (s *server) ingestBeacon(src string, raw []byte) {
 			SysInfo:   &probe.SysInfo{Uptime: float64(p.Up)},
 			BridgeMAC: bridgeMAC,
 		}
+		// #2361: la versión del datagrama sirve para la tarjeta de firmware
+		// sin entrar en la consola, y el hostname sigue necesitando un sondeo
+		// (no viaja en el beacon) mientras el nombre sea el automático.
+		if s.rtlConsole != nil {
+			s.rtlConsole.noteBeacon(p.Slug, p.Fw)
+		}
+		s.maybeAdoptSwitchHostname(p.Slug, src)
 	} else {
 		// #639: el beacon no lleva firmware/uptime; el server los obtiene de
 		// la consola HTTP del switch (poll cacheado) y los adjunta como
