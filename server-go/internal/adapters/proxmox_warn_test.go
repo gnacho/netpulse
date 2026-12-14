@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/logonce"
 	"github.com/gnacho/netpulse/server-go/internal/pve"
 )
@@ -63,7 +64,7 @@ func TestFetchPveInventoryWarnsOncePerInvalidHwaddr(t *testing.T) {
 		if len(inv.ctByMAC) != 1 {
 			t.Fatalf("sondeo %d: ctByMAC = %+v (want solo la NIC válida)", i, inv.ctByMAC)
 		}
-		if _, ok := inv.ctByMAC["BC:24:11:00:00:02"]; !ok {
+		if _, ok := inv.ctByMAC[macaddr.MustParse("BC:24:11:00:00:02")]; !ok {
 			t.Fatalf("sondeo %d: falta la NIC válida en ctByMAC: %+v", i, inv.ctByMAC)
 		}
 	}
