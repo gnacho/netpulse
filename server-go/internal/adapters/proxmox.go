@@ -411,7 +411,7 @@ func applyPVEInfra(devices []Device, dists []DistributionNode, inv *pveInventory
 	// pero dos invitados coincidiendo en un switch pesan mas.
 	votes := map[string]map[hostPlace]int{}
 	for mac := range inv.ctByMAC {
-		idx, ok := hostIdxByID[macToDeviceID(mac)]
+		idx, ok := hostIdxByID[mac.DeviceID()]
 		if !ok {
 			continue
 		}
