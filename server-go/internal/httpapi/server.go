@@ -263,6 +263,10 @@ type server struct {
 	// (firmware + uptime) para agentes external/beacon. nil si desactivado.
 	rtlConsole *rtlConsoleCache
 
+	// switchFw (#2354): actualización de firmware de switches gestionados
+	// RTLPlayground desde la UI (login + /upload). nil si no hay config.
+	switchFw *switchFwManager
+
 	// Ventana de frescura del `ts` del agente (anti-replay, auditoría #2).
 	maxTsDrift time.Duration
 
@@ -430,6 +434,13 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	if d.Config != nil {
 		s.rtlConsole = newRtlConsoleCache(d.Config.RTLConsolePass, d.Config.RTLConsolePollSec)
 	}
+	// #2354: estado del flasheo por switch (memoria del proceso, igual que el
+	// sondeo de consola). El password es el mismo de la consola.
+	switchPass := ""
+	if d.Config != nil {
+		switchPass = d.Config.RTLConsolePass
+	}
+	s.switchFw = newSwitchFwManager(switchPass)
 	// #1696: callback de muerte inesperada de pushers locales (#1674) más
 	// reanudación al arrancar de las integraciones habilitadas. Los paros
 	// intencionales no pasan por aquí (los gestiona el handler).
@@ -522,6 +533,7 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	mux.HandleFunc("GET /api/wifi-sles/series", s.handleWiFiSLESeries)
 	s.registerChannelPlanRoutes(mux)
 	s.registerFirmwareRoutes(mux)
+	s.registerSwitchFirmwareRoutes(mux) // #2354
 	mux.HandleFunc("GET /api/path/summaries", s.handlePathSummaries)
 	mux.HandleFunc("GET /api/path/latest", s.handlePathLatest)
 	mux.HandleFunc("GET /api/path/history", s.handlePathHistory)

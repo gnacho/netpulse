@@ -3583,5 +3583,30 @@
         "caption": "Navegación, fechas y números siguen al idioma elegido."
       }
     }
+  },
+  "switchFirmware": {
+    "title": "Switches gestionados",
+    "subtitle": "Estos switches no tienen agente ni sysupgrade: la imagen se sube a su consola web. El server la valida por CRC antes de enviarla.",
+    "running": "en marcha",
+    "chooseImage": "Elegir imagen",
+    "flash": "Actualizar",
+    "flashing": "Actualizando",
+    "image": "Imagen",
+    "validated": "CRC 0xb001 verificado",
+    "uploadOk": "Imagen {{version}} validada ({{size}}). Ya se puede actualizar el switch.",
+    "uploadFailed": "La imagen no se ha aceptado",
+    "flashFailed": "El flasheo no ha arrancado",
+    "imageUnknown": "versión desconocida",
+    "stateUploading": "Subiendo la imagen al switch. No cortes la corriente.",
+    "stateRebooting": "Imagen escrita. Esperando a que el switch vuelva.",
+    "stateDone": "Actualizado: {{from}} → {{version}}.",
+    "stateFailed": "El flasheo ha fallado",
+    "confirmTitle": "Actualizar el firmware de {{name}}",
+    "confirmText": "Se va a escribir la imagen en la flash del switch y el switch se reiniciará solo.",
+    "confirmSwitch": "Switch",
+    "confirmVersion": "Versión",
+    "noFallback": "Esta placa no tiene slot A/B. Si se corta la corriente durante la escritura, hay que recuperarla con pinza SPI.",
+    "typeSlug": "Escribe {{slug}} para confirmar",
+    "flashNow": "Escribir firmware"
   }
 }

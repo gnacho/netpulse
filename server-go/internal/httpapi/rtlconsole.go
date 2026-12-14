@@ -50,10 +50,11 @@ type rtlConsoleInfo struct {
 
 // rtlConsoleCache: estado del sondeo por slug. Protegido por su mutex.
 type rtlConsoleCache struct {
-	mu   sync.Mutex
-	pass string
-	sec  int // cadencia en segundos
-	byID map[string]*rtlConsoleEntry
+	mu     sync.Mutex
+	pass   string
+	sec    int // cadencia en segundos
+	byID   map[string]*rtlConsoleEntry
+	paused map[string]bool // #2354: flasheo en curso, no sondear
 }
 
 func newRtlConsoleCache(pass string, pollSec int) *rtlConsoleCache {
@@ -63,7 +64,42 @@ func newRtlConsoleCache(pass string, pollSec int) *rtlConsoleCache {
 	if pass == "" {
 		pass = "1234"
 	}
-	return &rtlConsoleCache{pass: pass, sec: pollSec, byID: map[string]*rtlConsoleEntry{}}
+	return &rtlConsoleCache{pass: pass, sec: pollSec, byID: map[string]*rtlConsoleEntry{}, paused: map[string]bool{}}
+}
+
+// pause detiene el sondeo de un slug mientras se le está escribiendo el flash
+// (#2354): la web del switch atiende una petición a la vez y un login del
+// sondeo competiría con la subida.
+func (c *rtlConsoleCache) pause(slug string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.paused == nil {
+		c.paused = map[string]bool{}
+	}
+	c.paused[slug] = true
+}
+
+// resume reanuda el sondeo y fuerza un re-poll (tras un flash la versión y el
+// uptime cacheados ya no valen).
+func (c *rtlConsoleCache) resume(slug string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.paused != nil {
+		delete(c.paused, slug)
+	}
+	if e := c.byID[slug]; e != nil {
+		e.PolledAt = time.Time{}
+	}
+}
+
+// cachedVersion devuelve la última versión conocida sin lanzar ningún poll.
+func (c *rtlConsoleCache) cachedVersion(slug string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e := c.byID[slug]; e != nil {
+		return e.Firmware
+	}
+	return ""
 }
 
 // snapshot devuelve la entrada cacheada para adjuntar System al payload del
@@ -79,6 +115,11 @@ func (c *rtlConsoleCache) snapshot(slug, host string) *rtlConsoleEntry {
 		c.byID[slug] = e
 	}
 	needPoll := e.Firmware == "" || now.Sub(e.PolledAt) >= time.Duration(c.sec)*time.Second
+	// #2354: durante un flasheo no se sondea (la web sirve una petición a la
+	// vez y el login del sondeo competiría con la subida).
+	if c.paused[slug] {
+		needPoll = false
+	}
 	// Backoff tras fallos: reintentar como mucho cada max(sec, 15 min) si el
 	// host no habla el protocolo (login fallido), para no martillearlo.
 	if needPoll && e.FailCount > 0 && now.Sub(e.FailedAt) < 15*time.Minute {

@@ -102,3 +102,20 @@ NetPulse valida el hash del token, limita peticiones por IP de origen y registra
 El datagrama FDB tiene un presupuesto de tamaño fijo. Que falte una MAC en una actualización no demuestra que el cliente haya desaparecido.
 
 El servidor web de RTLPlayground atiende una conexión cada vez. Evita peticiones paralelas contra su consola. Esto no afecta al envío UDP del beacon.
+
+## Actualizar el firmware desde el panel (#2354)
+
+Un switch gestionado no tiene agente ni sysupgrade: su firmware se escribe subiendo la imagen a su consola web. Cuando el servidor puede alcanzar esa consola, la página de firmware muestra una sección aparte para estos switches.
+
+El flujo tiene dos pasos que no se mezclan:
+
+1. `POST /api/switch-firmware/{slug}/image` sube la imagen al servidor y la valida sin abrir conexión con el switch: tamaño múltiplo de 512, como mucho 1024576 bytes, y CRC16 sobre el fichero completo igual a `0xb001`, que es el valor que exige el updater del firmware. Una imagen que no cumple se rechaza con el motivo. La imagen validada queda guardada en `DATA_DIR/firmware-switches/<slug>/` con su versión embebida (`v0.1.0-<sha>`) en el nombre.
+2. `POST /api/switch-firmware/{slug}/flash` escribe la imagen en el switch: login en su consola, subida `multipart/form-data` en el campo `uploadedfile`, y espera a que el switch vuelva y reporte la versión de la imagen. Requiere `confirm` con el slug exacto.
+
+Mientras dura el flasheo, el sondeo de consola de ese switch queda pausado: la consola sirve una petición a la vez y cada login regenera la sesión. Al terminar se reanuda y la versión cacheada se refresca.
+
+El estado del flasheo vive en memoria del servidor y la interfaz lo consulta cada 3 segundos. Si el servidor se reinicia a mitad, el estado se pierde pero el switch ya tiene lo que se escribió.
+
+Esta placa no tiene slot A/B. Cortar la corriente durante la escritura deja el switch sin arranque y hay que recuperarlo con pinza SPI y un volcado original. El panel lo avisa en el diálogo de confirmación, no en la letra pequeña.
+
+Los routers OpenWrt y GL.iNet no pasan por esta vía: siguen con su flujo de owut y URL en la misma página.
