@@ -16,6 +16,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - Enrolling an agent with a short code instead of a token: 8 characters, 10 minutes, single use, redeemed atomically at `POST /api/agents/enroll`. `install-agent.sh` accepts `--code` and installs with the returned slug and token (#2268).
 - The agent reports the kernel it runs (`/proc/sys/kernel/osrelease`) and the panel warns when it is below the version that fixes a known CVE. The first advisory is CVE-2026-139281, in IPv6 fragment reassembly, and it says it only applies with a global IPv6 address on the WAN. A router whose kernel is fixed shows nothing and an agent that reports no kernel is treated as unknown, never as safe (#2314).
 
+- Managed switches running RTLPlayground firmware can be updated from the firmware page, where they were previously excluded for having no agent: the image is uploaded to the server, checked locally (size, alignment and the CRC16 `0xb001` the updater itself requires) and only then written to the switch through its web console, with confirmation by slug, one flash at a time per switch and console polling paused while it runs. The card states that this board has no A/B slot (#2354).
+
 ### Changed
 
 - Updating an agent goes over SSH when the server can reach the unit and knows its base URL, using the reinstall path: one copy in the overlay (an atomic rename when there is room, removing the old binary first when there is not), the previous binary kept in `/tmp` as a fallback, a `-version` check before starting and a restore if it fails. The in-app SSE command stays for units without SSH (#2310).
