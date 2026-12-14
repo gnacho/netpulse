@@ -11,6 +11,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Changed
 
+- A name changed in the switch firmware reaches the panel on its own: the adopted hostname is remembered, and the console is read again only while the row still carries it and at most once every six hours, so a rename on the device propagates without turning into periodic logins against a console that holds a single session. A name typed in the panel is never overwritten, and from that moment the unit is out of the path (#2366).
+
 ### Fixed
 
 ## [2.58.0] - 2026-12-14

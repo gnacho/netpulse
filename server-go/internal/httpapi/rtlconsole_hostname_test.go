@@ -5,12 +5,14 @@ package httpapi
 
 import (
 	"database/sql"
-	"github.com/gnacho/netpulse/agent/probe"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/gnacho/netpulse/agent/probe"
 	"github.com/gnacho/netpulse/server-go/internal/db"
 	"github.com/gnacho/netpulse/server-go/internal/routerstore"
 )
@@ -229,5 +231,113 @@ func TestAttachWithoutUptimeOmitsSysInfo(t *testing.T) {
 	}
 	if pl.Data.System.Board == nil || pl.Data.System.Board.Release.Description != "RTLPlayground v0.1.0-ca60063" {
 		t.Errorf("Board = %+v", pl.Data.System.Board)
+	}
+}
+
+// #2366: un cambio de hostname en el firmware llega al panel sin tocar nada,
+// pero sin sondear más de la cuenta y sin pisar un nombre de operador.
+func TestApplySwitchHostnameRefreshesAdoptedName(t *testing.T) {
+	conn, id := switchRow(t, "")
+	if _, err := conn.Exec(`UPDATE routers SET name = id WHERE id = ?`, id); err != nil {
+		t.Fatalf("preparar: %v", err)
+	}
+	// Primera adopción.
+	applySwitchHostname(conn, id, "mercurys")
+	if got := routerName(t, conn, id); got != "mercurys" {
+		t.Fatalf("nombre = %q", got)
+	}
+	if got := storedSwitchHostname(conn, id); got != "mercurys" {
+		t.Fatalf("hostname recordado = %q", got)
+	}
+	// Cambio en el firmware: la fila sigue con el adoptado, así que se refresca.
+	applySwitchHostname(conn, id, "switch-salon")
+	if got := routerName(t, conn, id); got != "switch-salon" {
+		t.Fatalf("nombre = %q, esperaba el nuevo hostname", got)
+	}
+	if got := storedSwitchHostname(conn, id); got != "switch-salon" {
+		t.Fatalf("hostname recordado = %q", got)
+	}
+}
+
+func TestApplySwitchHostnameLeavesOperatorRename(t *testing.T) {
+	conn, id := switchRow(t, "Switch del salón")
+	applySwitchHostname(conn, id, "mercurys")
+	if got := routerName(t, conn, id); got != "Switch del salón" {
+		t.Fatalf("nombre = %q, el de un operador no se toca", got)
+	}
+	if got := storedSwitchHostname(conn, id); got != "" {
+		t.Errorf("no debería recordar un hostname que no adoptó: %q", got)
+	}
+}
+
+func TestApplySwitchHostnameStopsAfterOperatorRename(t *testing.T) {
+	conn, id := switchRow(t, "")
+	if _, err := conn.Exec(`UPDATE routers SET name = id WHERE id = ?`, id); err != nil {
+		t.Fatalf("preparar: %v", err)
+	}
+	applySwitchHostname(conn, id, "mercurys")
+	// El operador renombra: a partir de aquí el firmware manda poco.
+	if _, err := conn.Exec(`UPDATE routers SET name = 'Switch troncal' WHERE id = ?`, id); err != nil {
+		t.Fatalf("renombrar: %v", err)
+	}
+	applySwitchHostname(conn, id, "otro-nombre")
+	if got := routerName(t, conn, id); got != "Switch troncal" {
+		t.Fatalf("nombre = %q, esperaba conservar el del operador", got)
+	}
+}
+
+func TestRefreshIsRateLimited(t *testing.T) {
+	d, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	t.Cleanup(func() { d.Close() })
+	r, err := routerstore.AddRouter(d.DB, routerstore.AddInput{
+		Name: "", Host: "192.168.1.5", Type: "managed-switch",
+	})
+	if err != nil {
+		t.Fatalf("add router: %v", err)
+	}
+	id := r.ID
+	conn := d.DB
+	if _, err := conn.Exec(`UPDATE routers SET name = id, console_polling = 1 WHERE id = ?`, id); err != nil {
+		t.Fatalf("preparar: %v", err)
+	}
+	var logins int32
+	hw := consoleCounting(t, "mercurys", &logins)
+	defer hw.Close()
+	pointConsoleAt(t, hw.URL)
+
+	s := &server{rtlConsole: newRtlConsoleCache("1234", 300), db: d}
+	s.rtlConsole.db = conn
+
+	// Primera pasada: nombre automático, sondea y adopta.
+	s.maybeAdoptSwitchHostname(id, "192.168.1.5")
+	if got := waitRouterName(t, s, id, "mercurys"); got != "mercurys" {
+		t.Fatalf("nombre = %q", got)
+	}
+	first := atomic.LoadInt32(&logins)
+	if first == 0 {
+		t.Fatal("la primera adopción debería sondear")
+	}
+
+	// Segunda pasada inmediata: ya adoptado, no debe volver a sondear.
+	s.maybeAdoptSwitchHostname(id, "192.168.1.5")
+	time.Sleep(200 * time.Millisecond)
+	if got := atomic.LoadInt32(&logins); got != first {
+		t.Fatalf("logins %d → %d, no debería repetir dentro del refresco", first, got)
+	}
+
+	// Simula que el último sondeo fue hace más de la ventana: ahora sí.
+	s.rtlConsole.mu.Lock()
+	s.rtlConsole.byID[id].PolledAt = time.Now().Add(-switchHostnameRefresh - time.Minute)
+	s.rtlConsole.mu.Unlock()
+	s.maybeAdoptSwitchHostname(id, "192.168.1.5")
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) && atomic.LoadInt32(&logins) == first {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if got := atomic.LoadInt32(&logins); got == first {
+		t.Fatalf("pasada la ventana de refresco debería sondear (logins %d)", got)
 	}
 }
