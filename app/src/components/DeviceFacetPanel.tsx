@@ -14,7 +14,7 @@
  */
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Activity } from 'lucide-react'
+import { ShipWheel } from 'lucide-react'
 import type { DeviceFacet, Router, WorkloadsInfo } from '@/data/types'
 import { fetchJson } from '@/lib/utils'
 import { SectionHeader } from '@/components/SectionHeader'
@@ -63,7 +63,7 @@ export function DeviceFacetPanel({ facet }: { facet: DeviceFacet }) {
       <div className="px-4 py-4 md:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-text-muted" strokeWidth={1.75} aria-hidden="true" />
+            <ShipWheel className="h-4 w-4 text-text-muted" strokeWidth={1.75} aria-hidden="true" />
             <SectionHeader title={facet.label} />
           </div>
           <StatusPill
