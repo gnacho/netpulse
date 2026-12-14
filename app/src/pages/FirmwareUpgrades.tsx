@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { dateLocale, relTimeFromTs } from '@/i18n'
 import { findAgentFor } from '@/lib/agentMatch'
 import { AgentBackupButton } from '@/components/routers/AgentBackupButton'
+import SwitchFirmwareSection from '@/components/firmware/SwitchFirmwareSection'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1596,6 +1597,9 @@ export default function FirmwareUpgrades() {
           )
         })}
       </div>
+
+      {/* #2354: switches gestionados RTLPlayground (sin agente ni sysupgrade). */}
+      <SwitchFirmwareSection isAdmin={isAdmin} />
 
       {/* #477: confirmación del motor clásico (URL + checksum). */}
       <AlertDialog open={!!confirmItem} onOpenChange={(open) => !open && setConfirmId(null)}>

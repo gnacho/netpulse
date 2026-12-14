@@ -3583,5 +3583,30 @@
         "caption": "Navigation, dates and numbers follow the selected language."
       }
     }
+  },
+  "switchFirmware": {
+    "title": "Managed switches",
+    "subtitle": "These switches have no agent and no sysupgrade: the image is uploaded to their web console. The server checks the CRC before sending it.",
+    "running": "running",
+    "chooseImage": "Choose image",
+    "flash": "Update",
+    "flashing": "Updating",
+    "image": "Image",
+    "validated": "CRC 0xb001 verified",
+    "uploadOk": "Image {{version}} validated ({{size}}). The switch can be updated now.",
+    "uploadFailed": "The image was rejected",
+    "flashFailed": "The flash did not start",
+    "imageUnknown": "unknown version",
+    "stateUploading": "Uploading the image to the switch. Do not cut the power.",
+    "stateRebooting": "Image written. Waiting for the switch to come back.",
+    "stateDone": "Updated: {{from}} to {{version}}.",
+    "stateFailed": "The flash failed",
+    "confirmTitle": "Update the firmware of {{name}}",
+    "confirmText": "The image will be written to the switch flash and the switch will reboot on its own.",
+    "confirmSwitch": "Switch",
+    "confirmVersion": "Version",
+    "noFallback": "This board has no A/B slot. A power cut during the write means recovering it with a SPI clip.",
+    "typeSlug": "Type {{slug}} to confirm",
+    "flashNow": "Write firmware"
   }
 }
