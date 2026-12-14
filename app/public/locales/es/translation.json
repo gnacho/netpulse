@@ -3607,6 +3607,7 @@
     "confirmVersion": "Versión",
     "noFallback": "Esta placa no tiene slot A/B. Si se corta la corriente durante la escritura, hay que recuperarla con pinza SPI.",
     "typeSlug": "Escribe {{slug}} para confirmar",
-    "flashNow": "Escribir firmware"
+    "flashNow": "Escribir firmware",
+    "deviceName": "El switch se llama {{name}} en su firmware"
   }
 }

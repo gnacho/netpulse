@@ -14,6 +14,7 @@
 package httpapi
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -33,6 +34,7 @@ type rtlConsoleEntry struct {
 	Firmware  string    // sw_ver de /information.json ("v0.1.0-e1fa080-dirty")
 	Model     string    // hw_ver ("keepLink KP-9000-9XHML-X V3.1")
 	MAC       string    // mac_address (la que el switch usa en runtime)
+	Hostname  string    // hostname configurado en el firmware (#2356)
 	BootUnix  time.Time // now - uptimeSec del poll; el uptime se deriva de aquí
 	PolledAt  time.Time // cuándo se hizo el poll (para la cadencia)
 	InFlight  bool      // hay un poll en curso (serial por slug)
@@ -43,9 +45,10 @@ type rtlConsoleEntry struct {
 // rtlConsoleInfo es la respuesta de /information.json del firmware (solo los
 // campos que necesitamos; el JSON tiene más).
 type rtlConsoleInfo struct {
-	SwVer string `json:"sw_ver"`
-	HwVer string `json:"hw_ver"`
-	Mac   string `json:"mac_address"`
+	SwVer    string `json:"sw_ver"`
+	HwVer    string `json:"hw_ver"`
+	Mac      string `json:"mac_address"`
+	Hostname string `json:"hostname"`
 }
 
 // rtlConsoleCache: estado del sondeo por slug. Protegido por su mutex.
@@ -55,6 +58,7 @@ type rtlConsoleCache struct {
 	sec    int // cadencia en segundos
 	byID   map[string]*rtlConsoleEntry
 	paused map[string]bool // #2354: flasheo en curso, no sondear
+	db     *sql.DB         // #2356: para adoptar el hostname del firmware
 }
 
 func newRtlConsoleCache(pass string, pollSec int) *rtlConsoleCache {
@@ -98,6 +102,17 @@ func (c *rtlConsoleCache) cachedVersion(slug string) string {
 	defer c.mu.Unlock()
 	if e := c.byID[slug]; e != nil {
 		return e.Firmware
+	}
+	return ""
+}
+
+// cachedHostname devuelve el hostname que el firmware reporta en su última
+// respuesta de /information.json, sin lanzar ningún poll (#2356).
+func (c *rtlConsoleCache) cachedHostname(slug string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e := c.byID[slug]; e != nil {
+		return e.Hostname
 	}
 	return ""
 }
@@ -173,10 +188,54 @@ func (c *rtlConsoleCache) poll(slug, host string) {
 	e.Firmware = entry.Firmware
 	e.Model = entry.Model
 	e.MAC = entry.MAC
+	e.Hostname = entry.Hostname
 	e.BootUnix = entry.BootUnix
 	e.PolledAt = time.Now()
 	e.FailCount = 0
 	c.mu.Unlock()
+	// #2356: el nombre que el operador puso en el firmware es mejor que el
+	// slug, pero solo si el nombre de la fila sigue siendo el automático.
+	applySwitchHostname(c.db, slug, entry.Hostname)
+}
+
+// applySwitchHostname adopta el hostname del firmware como nombre del switch
+// (#2356). Solo escribe cuando la fila sigue con el nombre automático: vacío o
+// igual al slug (el id). Un nombre puesto a mano por un operador no se toca
+// nunca, y un hostname vacío o inservible no cambia nada. El UPDATE es
+// condicional, así que repetirlo en cada poll no reescribe nada una vez
+// adoptado.
+func applySwitchHostname(db *sql.DB, slug, hostname string) {
+	if db == nil {
+		return
+	}
+	name := cleanSwitchHostname(hostname)
+	if name == "" {
+		return
+	}
+	if _, err := db.Exec(
+		`UPDATE routers SET name = ? WHERE id = ? AND type = 'managed-switch' AND (TRIM(name) = '' OR name = id)`,
+		name, slug,
+	); err != nil {
+		log.Printf("[netpulse:rtl] adopt hostname for %s failed: %v", slug, err)
+	}
+}
+
+// cleanSwitchHostname normaliza el hostname que publica el firmware: sin
+// espacios en los extremos, sin caracteres de control y con el límite de un
+// nombre de host (63). Devuelve "" si no queda nada usable.
+func cleanSwitchHostname(raw string) string {
+	var b strings.Builder
+	for _, r := range raw {
+		if r < 0x20 || r == 0x7f {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	name := strings.TrimSpace(b.String())
+	if runes := []rune(name); len(runes) > 63 {
+		name = strings.TrimSpace(string(runes[:63]))
+	}
+	return name
 }
 
 // fetch hace login en la consola y lee /information.json (sw_ver/hw_ver) y el
@@ -264,6 +323,7 @@ func (c *rtlConsoleCache) fetch(host string) (*rtlConsoleEntry, error) {
 	now := time.Now()
 	return &rtlConsoleEntry{
 		Firmware: info.SwVer, Model: info.HwVer, MAC: info.Mac,
+		Hostname: cleanSwitchHostname(info.Hostname),
 		BootUnix: now.Add(-time.Duration(upSec) * time.Second),
 	}, nil
 }

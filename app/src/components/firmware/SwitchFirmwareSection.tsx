@@ -50,6 +50,8 @@ interface SwitchFirmwareItem {
   slug: string
   name: string
   host: string
+  /** Nombre que el propio firmware reporta (#2356). Puede diferir de name. */
+  hostname?: string
   version?: string
   images: SwitchImage[]
   flash: SwitchFlashState
@@ -224,6 +226,11 @@ export default function SwitchFirmwareSection({ isAdmin }: { isAdmin: boolean })
                     {item.host} · {t('switchFirmware.running')}{' '}
                     <span className="font-mono text-text-primary">{item.version || t('common.unknown')}</span>
                   </p>
+                  {item.hostname && item.hostname !== item.name && (
+                    <p className="mt-0.5 text-[12px] text-text-muted">
+                      {t('switchFirmware.deviceName', { name: item.hostname })}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
