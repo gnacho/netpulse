@@ -5,6 +5,7 @@ package httpapi
 
 import (
 	"database/sql"
+	"github.com/gnacho/netpulse/agent/probe"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -168,4 +169,65 @@ func TestApplySwitchHostnameWithoutDBIsNoop(t *testing.T) {
 	// El caché puede crearse sin BD (tests, arranques sin persistencia): el
 	// poll no debe entrar en pánico.
 	applySwitchHostname(nil, "x", "nombre")
+}
+
+// consoleWithoutTime imita un switch cuyo reloj no está sincronizado: el
+// firmware responde "Time not synchronised" al comando time (#2363).
+func consoleWithoutTime(t *testing.T, hostname string) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/login", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Set-Cookie", "session=s1; SameSite=Strict")
+		w.Header().Set("Location", "index.html")
+		w.WriteHeader(http.StatusFound)
+	})
+	mux.HandleFunc("/information.json", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"hostname":"` + hostname + `","sw_ver":"v0.1.0-ca60063","hw_ver":"Mercusys MS108GS-M2","mac_address":"06:00:11:dd:24:2a"}`))
+	})
+	mux.HandleFunc("/cmd", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("Time not synchronised\n"))
+	})
+	return httptest.NewServer(mux)
+}
+
+func TestFetchKeepsHostnameWhenUptimeUnavailable(t *testing.T) {
+	hw := consoleWithoutTime(t, "mercurys")
+	defer hw.Close()
+
+	c := newRtlConsoleCache("1234", 300)
+	e, err := c.fetch(strings.TrimPrefix(hw.URL, "http://"))
+	if err != nil {
+		t.Fatalf("un switch sin NTP no debe tumbar el sondeo: %v", err)
+	}
+	if e.Hostname != "mercurys" {
+		t.Errorf("Hostname = %q, esperaba mercurys", e.Hostname)
+	}
+	if e.Firmware != "v0.1.0-ca60063" {
+		t.Errorf("Firmware = %q", e.Firmware)
+	}
+	if !e.BootUnix.IsZero() {
+		t.Errorf("BootUnix = %v, esperaba cero sin uptime", e.BootUnix)
+	}
+}
+
+func TestAttachWithoutUptimeOmitsSysInfo(t *testing.T) {
+	c := newRtlConsoleCache("1234", 300)
+	e := &rtlConsoleEntry{Firmware: "v0.1.0-ca60063", Model: "MS108GS-M2", MAC: "06:00:11:DD:24:2A", Hostname: "mercurys"}
+	c.mu.Lock()
+	c.byID["sw"] = e
+	c.mu.Unlock()
+
+	s := &server{rtlConsole: c, db: nil}
+	pl := &probe.Payload{}
+	s.attachRTLConsole("sw", "192.168.1.5", pl)
+	if pl.Data.System == nil {
+		t.Fatal("sin System")
+	}
+	if pl.Data.System.SysInfo != nil {
+		t.Errorf("SysInfo = %+v, esperaba nil sin uptime", pl.Data.System.SysInfo)
+	}
+	if pl.Data.System.Board == nil || pl.Data.System.Board.Release.Description != "RTLPlayground v0.1.0-ca60063" {
+		t.Errorf("Board = %+v", pl.Data.System.Board)
+	}
 }

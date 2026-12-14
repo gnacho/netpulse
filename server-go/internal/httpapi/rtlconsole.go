@@ -345,17 +345,21 @@ func (c *rtlConsoleCache) fetch(host string) (*rtlConsoleEntry, error) {
 	if cmdResp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("/cmd time HTTP %d", cmdResp.StatusCode)
 	}
-	upSec, err := parseTimeUptime(string(cmdBody))
-	if err != nil {
-		return nil, err
-	}
-
-	now := time.Now()
-	return &rtlConsoleEntry{
+	entry := &rtlConsoleEntry{
 		Firmware: info.SwVer, Model: info.HwVer, MAC: info.Mac,
 		Hostname: cleanSwitchHostname(info.Hostname),
-		BootUnix: now.Add(-time.Duration(upSec) * time.Second),
-	}, nil
+	}
+	// El uptime es un extra, no un requisito (#2363): un switch sin NTP
+	// responde "Time not synchronised" y ahí se perdía también el hostname y
+	// la versión, que ya se habían leído. Sin uptime la entrada sigue siendo
+	// válida, con BootUnix a cero.
+	upSec, err := parseTimeUptime(string(cmdBody))
+	if err != nil {
+		log.Printf("[netpulse:rtl] %s: uptime unavailable (%v), keeping firmware and hostname", strings.TrimPrefix(base, "http://"), err)
+		return entry, nil
+	}
+	entry.BootUnix = time.Now().Add(-time.Duration(upSec) * time.Second)
+	return entry, nil
 }
 
 // parseTimeUptime extrae el uptime en segundos del cuerpo de POST /cmd time.
@@ -415,8 +419,12 @@ func (s *server) attachRTLConsole(slug, host string, pl *probe.Payload) {
 	b.Release.Description = "RTLPlayground " + e.Firmware
 	sd := &probe.SystemData{
 		Board:     b,
-		SysInfo:   &probe.SysInfo{Uptime: time.Since(e.BootUnix).Seconds()},
 		BridgeMAC: strings.ToUpper(e.MAC),
+	}
+	// Sin /cmd time (reloj sin sincronizar) no hay uptime que dar: se omite en
+	// vez de inventar una cifra desde el epoch (#2363).
+	if !e.BootUnix.IsZero() {
+		sd.SysInfo = &probe.SysInfo{Uptime: time.Since(e.BootUnix).Seconds()}
 	}
 	pl.Data.System = sd
 }
