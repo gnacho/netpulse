@@ -433,6 +433,11 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	// solo hace red cuando un beacon de un slug sin datos (o caducado) llega.
 	if d.Config != nil {
 		s.rtlConsole = newRtlConsoleCache(d.Config.RTLConsolePass, d.Config.RTLConsolePollSec)
+		// #2356: el poll adopta el hostname del firmware como nombre del
+		// switch mientras la fila siga con el nombre automático.
+		if d.DB != nil {
+			s.rtlConsole.db = d.DB.DB
+		}
 	}
 	// #2354: estado del flasheo por switch (memoria del proceso, igual que el
 	// sondeo de consola). El password es el mismo de la consola.

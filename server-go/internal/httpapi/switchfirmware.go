@@ -100,10 +100,14 @@ func (e errSwitchFlash) Error() string { return string(e) }
 
 // switchFwItem: una fila de la lista (un switch gestionado).
 type switchFwItem struct {
-	Slug      string          `json:"slug"`
-	Name      string          `json:"name"`
-	Host      string          `json:"host"`
-	Version   string          `json:"version,omitempty"`
+	Slug    string `json:"slug"`
+	Name    string `json:"name"`
+	Host    string `json:"host"`
+	Version string `json:"version,omitempty"`
+	// Hostname: el nombre que el propio firmware reporta en
+	// /information.json (#2356). Puede diferir de Name cuando un operador puso
+	// un nombre a mano en el panel.
+	Hostname  string          `json:"hostname,omitempty"`
 	Images    []switchFwImage `json:"images"`
 	Flash     switchFwState   `json:"flash"`
 	Reachable bool            `json:"reachable"`
@@ -167,6 +171,7 @@ func (s *server) registerSwitchFirmwareRoutes(mux *http.ServeMux) {
 			}
 			if s.rtlConsole != nil {
 				item.Version = s.rtlConsole.cachedVersion(r.ID)
+				item.Hostname = s.rtlConsole.cachedHostname(r.ID)
 			}
 			out = append(out, item)
 		}
@@ -187,6 +192,7 @@ func (s *server) registerSwitchFirmwareRoutes(mux *http.ServeMux) {
 		}
 		if s.rtlConsole != nil {
 			item.Version = s.rtlConsole.cachedVersion(slug)
+			item.Hostname = s.rtlConsole.cachedHostname(slug)
 		}
 		writeJSON(w, http.StatusOK, item)
 	})))
