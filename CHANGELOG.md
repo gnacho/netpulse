@@ -17,6 +17,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - The agent reports the kernel it runs (`/proc/sys/kernel/osrelease`) and the panel warns when it is below the version that fixes a known CVE. The first advisory is CVE-2026-139281, in IPv6 fragment reassembly, and it says it only applies with a global IPv6 address on the WAN. A router whose kernel is fixed shows nothing and an agent that reports no kernel is treated as unknown, never as safe (#2314).
 
 - Managed switches running RTLPlayground firmware can be updated from the firmware page, where they were previously excluded for having no agent: the image is uploaded to the server, checked locally (size, alignment and the CRC16 `0xb001` the updater itself requires) and only then written to the switch through its web console, with confirmation by slug, one flash at a time per switch and console polling paused while it runs. The card states that this board has no A/B slot (#2354).
+- WireGuard peers that are not connected are hidden on the topology map by default, like the router card already did, and a map control called Disconnected peers brings them back. The legend still counts every peer, so an outage is still reported while the icons are hidden, and the choice is remembered in the browser (#2347).
 
 ### Changed
 
@@ -27,6 +28,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - Five-minute series and the purge are unchanged, but the manual now documents what is stored and for how long (#2293).
 
 - A managed switch takes the name its firmware reports (`hostname` in `/information.json`) as its unit name, as long as nobody renamed it in the panel: the console poll adopts it only when the row still carries the automatic name (the slug or an empty one), so an operator's rename always wins, and an empty hostname changes nothing (#2356).
+- The workload chips of a facet on the topology map and the facet panel show a glyph by species: pod, container and VM each have their own, and a census guest no longer falls back to the unknown-client icon. The facet identity mark on the host tooltip and the panel is a generic ship wheel (#2265).
 
 ### Fixed
 
@@ -34,6 +36,9 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - `luci-app-netpulse` declares `ucode` and `ucode-mod-fs`. Its rpcd plugin is a ucode script that loads `fs`, and on vendor firmware without ucode in LuCI the page installed and the plugin could not run (#2316).
 
 - A slow link no longer turns a live server into the demo. The client read a timeout on `/api/health` or `/api/auth/me` as "there is no backend", which is the demo signal, so a 3-5 s round trip showed the simulated dataset while pages that fetch on their own showed real data. Demo now requires a response that proves there is no API (a non-JSON body or `mode: "demo"`), and a timeout, network error or 5xx is an unreachable state with a retry: the auth gate has its own screen, the data provider stays reconnecting without mock data, and the login keeps the form (#2325).
+- Chained managed switches no longer leave ghost distribution nodes on the map or hang devices off the wrong switch. A switch uplink that learns the whole LAN is no longer painted as a local branch, a port that learns devices of another unit does not claim them as local clients, a hypervisor host must carry a universal MAC, and a PVE host sits where its guests are (#2348).
+- The Rack page builds again after `@xyflow/react` 13 removed `forceColorMode`, which left `tsc -b` and the app build failing on main. The light and dark classes replace the prop (#2265).
+- `docker build` uses the Go version `go.mod` requires by default: the Dockerfile default moves from 1.26 to 1.27 (#2265).
 
 ## [2.57.0] - 2026-12-06
 
