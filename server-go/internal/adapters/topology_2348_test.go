@@ -1,6 +1,10 @@
 package adapters
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/gnacho/netpulse/agent/macaddr"
+)
 
 // #2348: el puerto de uplink de un switch de flota aprende toda la LAN que
 // hay al otro lado. Tratarlo como nodo de distribucion pintaba un
@@ -157,10 +161,10 @@ func TestIsUniversalMAC(t *testing.T) {
 // alli: el arbol Proxmox se pinta en su switch real.
 func TestApplyPVEInfraHostSigueASusInvitados(t *testing.T) {
 	inv := &pveInventory{
-		ctByMAC: map[string]pveVM{
-			"BC:24:11:27:5C:1D": {Name: "pbs", Node: "citadel-02", Type: "lxc", Instance: "default"},
-			"CA:BE:4B:FA:B0:46": {Name: "ngxpm", Node: "citadel-02", Type: "lxc", Instance: "default"},
-			"BC:24:11:A4:9E:BB": {Name: "webs", Node: "citadel-02", Type: "lxc", Instance: "default"},
+		ctByMAC: map[macaddr.MAC]pveVM{
+			macaddr.MustParse("BC:24:11:27:5C:1D"): {Name: "pbs", Node: "citadel-02", Type: "lxc", Instance: "default"},
+			macaddr.MustParse("CA:BE:4B:FA:B0:46"): {Name: "ngxpm", Node: "citadel-02", Type: "lxc", Instance: "default"},
+			macaddr.MustParse("BC:24:11:A4:9E:BB"): {Name: "webs", Node: "citadel-02", Type: "lxc", Instance: "default"},
 		},
 		nodes: map[string]pveNode{"default|citadel-02": {Instance: "default", Node: "citadel-02"}},
 	}
