@@ -1200,6 +1200,8 @@
     "enrollButton": "Generar código",
     "enrollCodeLabel": "Código:",
     "enrollError": "No se pudo generar el código. ¿Tiene esta unidad un agente enrolado?",
+    "enrollExpires": "caduca en {{time}}",
+    "enrollExpired": "Código caducado; genera otro",
     "adguard": {
       "blocked": "Bloqueadas",
       "blockedPct": "% bloqueado",

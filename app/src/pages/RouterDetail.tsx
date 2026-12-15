@@ -18,6 +18,7 @@ import { RouterDetailHeader } from '@/components/routers/RouterDetailHeader'
 import { RouterInfo } from '@/components/routers/RouterInfo'
 import { RouterPerformance } from '@/components/routers/RouterPerformance'
 import { MultiWanPanel } from '@/components/routers/MultiWanPanel'
+import { EnrollCodeBox, type EnrollCodeData } from '@/components/routers/EnrollCodeBox'
 import { WorkloadsPanel } from '@/components/routers/WorkloadsPanel'
 import { WanLatency } from '@/components/routers/WanLatency'
 import { VlanPanel } from '@/components/routers/VlanPanel'
@@ -50,7 +51,7 @@ export default function RouterDetail() {
   const [hkBusy, setHkBusy] = useState(false)
   const [hkDone, setHkDone] = useState(false)
   // #2268: codigo corto de enrolamiento generado desde la ficha.
-  const [enroll, setEnroll] = useState<{ code: string; curl: string } | null>(null)
+  const [enroll, setEnroll] = useState<EnrollCodeData | null>(null)
   const [enrollErr, setEnrollErr] = useState('')
   const [enrollBusy, setEnrollBusy] = useState(false)
   const createEnrollCode = async () => {
@@ -62,8 +63,8 @@ export default function RouterDetail() {
         setEnrollErr(t('routerDetail.enrollError'))
         return
       }
-      const data = (await res.json()) as { code: string; curl: string }
-      setEnroll({ code: data.code, curl: data.curl })
+      const data = (await res.json()) as { code: string; curl: string; expiresAt?: number }
+      setEnroll({ code: data.code, curl: data.curl, expiresAt: data.expiresAt ?? Date.now() + 10 * 60 * 1000 })
     } catch {
       setEnrollErr(t('routerDetail.enrollError'))
     } finally {
@@ -246,15 +247,7 @@ export default function RouterDetail() {
                 {t('routerDetail.enrollButton')}
               </button>
             </div>
-            {enroll && (
-              <div className="mt-3">
-                <p className="text-sm text-text-secondary">
-                  {t('routerDetail.enrollCodeLabel')}{' '}
-                  <span className="font-mono text-lg font-semibold tracking-wider text-accent">{enroll.code}</span>
-                </p>
-                <pre className="mt-2 overflow-x-auto rounded-lg bg-canvas p-3 text-caption text-text-secondary">{enroll.curl}</pre>
-              </div>
-            )}
+            {enroll && <EnrollCodeBox data={enroll} />}
             {enrollErr && <p className="mt-2 text-caption text-danger">{enrollErr}</p>}
           </div>
         </div>
