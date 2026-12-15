@@ -69,6 +69,30 @@ func TestEnrichOverviewPlanSinContrato(t *testing.T) {
 	}
 }
 
+// TestEnrichOverviewWanIdentity (#2371): el ISP y el tipo de conexión
+// declarados por el admin se inyectan en el overview.
+func TestEnrichOverviewWanIdentity(t *testing.T) {
+	db := newTestKV(t)
+	_ = kvSetStr(db, wanIspKey, "Digi")
+	_ = kvSetStr(db, wanConnectionTypeKey, "fiber")
+	out := &adapters.Overview{WAN: adapters.WAN{}}
+	EnrichOverview(db, nil, out, nil)
+	if out.WAN.Isp != "Digi" || out.WAN.ConnectionType != "fiber" {
+		t.Fatalf("WAN = %+v, esperado Isp=Digi ConnectionType=fiber", out.WAN)
+	}
+}
+
+// TestEnrichOverviewWanIdentityEmpty: sin configurar no se inventa nada y el
+// ISP que trajera el adapter (p. ej. el demo) no se pisa.
+func TestEnrichOverviewWanIdentityEmpty(t *testing.T) {
+	db := newTestKV(t)
+	out := &adapters.Overview{WAN: adapters.WAN{Isp: "Digi"}}
+	EnrichOverview(db, nil, out, nil)
+	if out.WAN.Isp != "Digi" || out.WAN.ConnectionType != "" {
+		t.Fatalf("WAN = %+v, esperado Isp=Digi (sin pisar) y ConnectionType vacío", out.WAN)
+	}
+}
+
 // TestHandleUsteerKickRejectsInvalidMAC verifica que POST /api/usteer/{mac}/kick
 // valida la MAC en la frontera HTTP y devuelve 400 invalid_mac tanto en Demo
 // como en Live.

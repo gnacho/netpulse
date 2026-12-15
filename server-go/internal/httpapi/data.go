@@ -210,6 +210,15 @@ func EnrichOverview(handle *sql.DB, sched *speedtest.Scheduler, out *adapters.Ov
 		out.WAN.ContractDownMbps != nil && out.WAN.ContractUpMbps != nil {
 		out.WAN.Plan = fmtContractPlan(*out.WAN.ContractDownMbps, *out.WAN.ContractUpMbps)
 	}
+	// #2371: nombre del ISP y tipo de conexión declarados por el admin en
+	// Ajustes. Solo se aplican si están configurados (vacío = sin dato, la UI
+	// degrada a lo que ya tenía).
+	if v := kvGet(handle, wanIspKey); v != "" {
+		out.WAN.Isp = v
+	}
+	if v := kvGet(handle, wanConnectionTypeKey); v != "" {
+		out.WAN.ConnectionType = v
+	}
 	// Última medición real del speedtest (#511): el scheduler escribe la
 	// serie; aquí solo se expone la última para la tarjeta WAN. nil (demo o
 	// sin ningún test) → campos ausentes y la UI muestra su estado vacío.

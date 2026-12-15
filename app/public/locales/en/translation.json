@@ -1401,7 +1401,15 @@
     },
     "wan": {
       "chartAria": "Gateway WAN traffic. Current download {{down}} Mbps, upload {{up}} Mbps.",
-      "fiber": "Fiber {{plan}}",
+      "connTypes": {
+        "fiber": "Fiber",
+        "cable": "Cable",
+        "dsl": "DSL",
+        "cellular": "Cellular",
+        "satellite": "Satellite",
+        "fixed-wireless": "Fixed wireless",
+        "other": "Other"
+      },
       "publicIp": "Public IP",
       "ipv6": "IPv6",
       "title": "WAN network",
@@ -1749,6 +1757,12 @@
       "colPing": "Ping",
       "congestedChannel": "Congested channel",
       "fiberWan": "WAN fiber",
+      "cableWan": "WAN cable",
+      "dslWan": "WAN DSL",
+      "cellularWan": "WAN cellular",
+      "satelliteWan": "WAN satellite",
+      "fixed-wirelessWan": "WAN fixed wireless",
+      "otherWan": "WAN other",
       "hypervisorCable": "Hypervisor cable",
       "inferredSwitch": "Inferred switch · {{port}}",
       "managedSwitch": "Managed switch",
@@ -2331,6 +2345,20 @@
       "phaseServer": "Finding server",
       "phaseDown": "Measuring download",
       "phaseUp": "Measuring upload"
+    },
+    "wan": {
+      "title": "Provider and connection type",
+      "caption": "To identify your connection in the topology",
+      "hint": "Declared by you; not detected automatically. The ISP name and type (fiber, cable, cellular...) show in the topology and on the router page.",
+      "isp": "Provider (ISP)",
+      "ispPlaceholder": "e.g. Comcast",
+      "connectionType": "Connection type",
+      "connectionTypeNone": "Unspecified",
+      "save": "Save",
+      "saving": "Saving...",
+      "saved": "Saved",
+      "required": "Enter a provider or a connection type",
+      "saveError": "Could not save the connection"
     },
     "knownMacs": {
       "title": "Trusted devices",

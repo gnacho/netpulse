@@ -59,12 +59,17 @@ export function WanLatency({ extras }: { extras?: RouterExtras }) {
   const lossPct = hasProbe ? wan.lossPct : undefined
   const fmtMs = (v?: number) => (v === undefined ? '—' : `${fmtEs(v, v < 10 ? 1 : 0)} ms`)
 
+  // #2371: tipo de conexión declarado por el admin; sin tipo solo el plan.
+  const planText = wan.plan.replace(' Mbps', '')
+  const connTypeText = wan.connectionType ? t(`routerDetail.wan.connTypes.${wan.connectionType}`) : ''
+  const wanLine = [connTypeText, planText].filter(Boolean).join(' ')
+
   const WAN_METRICS = [
     { label: t('routerDetail.wan.publicIp'), value: wan.publicIp },
     // #2226: solo cuando el origen la reporta. Un pusher que no la manda
     // deja el panel exactamente como estaba.
     ...(wan.ipv6 ? [{ label: t('routerDetail.wan.ipv6'), value: wan.ipv6 }] : []),
-    { label: 'ISP', value: `${wan.isp} · ${t('routerDetail.wan.fiber', { plan: wan.plan.replace(' Mbps', '') })}` },
+    { label: 'ISP', value: [wan.isp, wanLine].filter((s) => s && s !== '—').join(' · ') || '—' },
     { label: t('routerDetail.wan.totalToday'), value: fmtBytes(wan.total24h) },
   ] as const
   return (

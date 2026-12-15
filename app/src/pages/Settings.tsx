@@ -3496,6 +3496,138 @@ function WanSpeedCard({ onSaved, disabled = false }: { onSaved: () => void; disa
 }
 
 // ---------------------------------------------------------------------------
+// Identidad de la conexión WAN (issue #2371): nombre del ISP y tipo de
+// conexión declarados por el admin. Sub-sección de "Datos y umbrales" junto a
+// la velocidad contratada: es la misma declaración manual, sin auto-detección.
+// ---------------------------------------------------------------------------
+
+const WAN_CONNECTION_TYPES = ['fiber', 'cable', 'dsl', 'cellular', 'satellite', 'fixed-wireless', 'other'] as const
+
+function WanIdentityCard({ onSaved, disabled = false }: { onSaved: () => void; disabled?: boolean }) {
+  const { t } = useTranslation()
+  const [isp, setIsp] = useState('')
+  const [connType, setConnType] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+  const loaded = useRef(false)
+
+  // Carga el valor persistido una sola vez al montar.
+  useEffect(() => {
+    let alive = true
+    void fetch('/api/settings/wan')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!alive || !d || loaded.current) return
+        loaded.current = true
+        if (typeof d.isp === 'string') setIsp(d.isp)
+        if (typeof d.connectionType === 'string') setConnType(d.connectionType)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const save = async () => {
+    if (!isp.trim() && !connType) {
+      setError(t('settings.wan.required'))
+      return
+    }
+    setError(null)
+    setBusy(true)
+    try {
+      const res = await fetch('/api/settings/wan', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isp: isp.trim(), connectionType: connType }),
+      })
+      if (!res.ok) {
+        setError(t('settings.wan.saveError'))
+        return
+      }
+      loaded.current = true
+      setSaved(true)
+      onSaved()
+      window.setTimeout(() => setSaved(false), 2000)
+    } catch {
+      setError(t('settings.wan.saveError'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <div className="flex items-center gap-1 text-sm font-medium text-text-primary">
+          {t('settings.wan.title')}
+          <InfoTip text={t('settings.wan.hint')} />
+        </div>
+        <div className="text-caption text-text-muted">{t('settings.wan.caption')}</div>
+      </div>
+
+      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="text-label uppercase text-text-muted">{t('settings.wan.isp')}</span>
+          <input
+            type="text"
+            value={isp}
+            onChange={(e) => setIsp(e.target.value)}
+            disabled={disabled || loading}
+            aria-label={t('settings.wan.isp')}
+            placeholder={t('settings.wan.ispPlaceholder')}
+            className="mt-1 h-9 w-full rounded-lg border border-border bg-elevated px-3 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+          />
+        </label>
+        <label className="block">
+          <span className="text-label uppercase text-text-muted">{t('settings.wan.connectionType')}</span>
+          <select
+            aria-label={t('settings.wan.connectionType')}
+            value={connType}
+            disabled={disabled || loading}
+            onChange={(e) => setConnType(e.target.value)}
+            className="mt-1 h-9 w-full rounded-lg border border-border bg-elevated px-2.5 text-sm text-text-primary disabled:opacity-50"
+          >
+            <option value="">{t('settings.wan.connectionTypeNone')}</option>
+            {WAN_CONNECTION_TYPES.map((ty) => (
+              <option key={ty} value={ty}>
+                {t(`routerDetail.wan.connTypes.${ty}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => void save()}
+          disabled={disabled || busy || loading}
+          className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {busy ? t('settings.wan.saving') : t('settings.wan.save')}
+        </button>
+        {saved && (
+          <span role="status" className="text-caption text-ok">
+            {t('settings.wan.saved')}
+          </span>
+        )}
+        {error && (
+          <span role="alert" className="text-caption text-danger">
+            {error}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Test de velocidad WAN (issue #511) — configuración del test periódico.
 // Sub-sección de «Datos y umbrales» junto a la velocidad contratada: el
 // umbral de alerta (% del plan) depende de ella.
@@ -6293,6 +6425,9 @@ export default function Settings() {
 
               {/* Test de velocidad WAN periódico (issue #511) */}
               <SpeedtestCard onSaved={notify} disabled={isDemo} />
+
+              {/* Identidad de la conexión WAN (issue #2371): ISP + tipo */}
+              <WanIdentityCard onSaved={notify} disabled={isDemo} />
             </div>
           </Card>
         </div>

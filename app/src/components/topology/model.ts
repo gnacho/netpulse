@@ -2114,7 +2114,7 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
   if (gatewayNode) {
     backhauls.push({
       id: 'wan', a: gatewayNode.router.name, b: 'Internet', kind: 'wan',
-      type: 'topology.links.fiberWan', speed: wan.plan,
+      type: wan.connectionType ? `topology.links.${wan.connectionType}Wan` : 'topology.links.fiberWan', speed: wan.plan,
       ping: fmtPing(wan.latencyMs), signal: '—',
       tone: 'ok', statusLabel: 'common.status.online',
       spark: gatewayNode.router.sparkline, sparkColor: COLOR.accent,

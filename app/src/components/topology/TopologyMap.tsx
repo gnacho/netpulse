@@ -662,6 +662,11 @@ export function TopologyMap({
   const reduce = useReducedMotion()
   const navigate = useNavigate()
   const { chips, ctsByHost, ctCountByHost, distNodes, hiddenPeers, hypervisorHosts, hypervisorSourceByHost, internetNode, links, peerNodes, relatedTo, ringOverflowChips, routerNodes, wan } = model
+  // #2371: subtítulo del nodo Internet: el tipo de conexión declarado por el
+  // admin delante del plan; sin tipo, solo el plan (antes se hardcodeaba
+  // "Fibra").
+  const wanConnLabel = wan.connectionType ? t(`routerDetail.wan.connTypes.${wan.connectionType}`) : ''
+  const wanSubLine = [wanConnLabel, wan.plan].filter((s) => s && s !== '—').join(' ')
   /** peers caídos dentro del chip "+N" (#1440): el chip lo dice en el aria-label */
   const hiddenDownCount = hiddenPeers.filter((p) => !p.active).length
   /** peers urgentes dentro del chip "+N" (#1441): insignia "!" + aria-label */
@@ -1742,7 +1747,7 @@ export function TopologyMap({
         >
           {/* Internet */}
           <LabelText x={548} y={54} anchor="start" delay={2.0 * T} reduce={reduce ?? false}
-            title={`Internet · ${wan.isp}`} sub={t('routerDetail.wan.fiber', { plan: wan.plan })} />
+            title={`Internet · ${wan.isp}`} sub={wanSubLine} />
           {/* Gateway */}
           {model.gatewayNode && (
             <LabelText x={model.gatewayNode.label.x} y={model.gatewayNode.label.y} anchor={model.gatewayNode.label.anchor}
