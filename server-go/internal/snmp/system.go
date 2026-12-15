@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"strings"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gosnmp/gosnmp"
 )
 
@@ -62,13 +63,12 @@ func uint64Val(v gosnmp.SnmpPDU) uint64 {
 }
 
 // PollBridgeAddress lee la MAC base del bridge (dot1dBaseBridgeAddress).
-// Devuelve "" (sin error) si el equipo no contesta el OID: es opcional y
-// NO debe tumbar el poll (#1036). La MAC se normaliza a MAYÚSCULAS, la
-// capitalización canónica del sistema (#960).
-func PollBridgeAddress(s *gosnmp.GoSNMP) (string, error) {
+// Devuelve MAC{} (sin error) si el equipo no contesta el OID: es opcional y
+// NO debe tumbar el poll (#1036).
+func PollBridgeAddress(s *gosnmp.GoSNMP) (macaddr.MAC, error) {
 	result, err := s.Get([]string{OidDot1dBaseBridgeAddress})
 	if err != nil {
-		return "", nil
+		return macaddr.MAC{}, nil
 	}
 	for _, v := range result.Variables {
 		if v.Name != OidDot1dBaseBridgeAddress {
@@ -76,7 +76,7 @@ func PollBridgeAddress(s *gosnmp.GoSNMP) (string, error) {
 		}
 		return macFromPDU(v), nil
 	}
-	return "", nil
+	return macaddr.MAC{}, nil
 }
 
 // PollMikrotikTemp lee la temperatura de la health table de MikroTik (#1725).

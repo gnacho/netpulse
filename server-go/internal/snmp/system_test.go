@@ -6,35 +6,36 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/logonce"
 	"github.com/gosnmp/gosnmp"
 )
 
-// #1036: la MAC base del bridge se normaliza a MAYÚSCULAS (#960) o "" si
+// #1036: la MAC base del bridge se normaliza a MAYÚSCULAS (#960) o MAC{} si
 // el dato no es usable (OID ausente, vacío o longitud distinta de 6 octetos).
 func TestMacFromPDU(t *testing.T) {
 	good := gosnmp.SnmpPDU{Name: OidDot1dBaseBridgeAddress, Type: gosnmp.OctetString, Value: []byte{0x02, 0x00, 0x00, 0x00, 0x00, 0x01}}
-	if got := macFromPDU(good); got != "02:00:00:00:00:01" {
+	if got := macFromPDU(good); got != macaddr.MustParse("02:00:00:00:00:01") {
 		t.Errorf("bytes: obtuve %q, esperaba 02:00:00:00:00:01", got)
 	}
 	str := gosnmp.SnmpPDU{Name: OidDot1dBaseBridgeAddress, Type: gosnmp.OctetString, Value: string([]byte{0x02, 0x00, 0x00, 0x00, 0x00, 0x02})}
-	if got := macFromPDU(str); got != "02:00:00:00:00:02" {
+	if got := macFromPDU(str); got != macaddr.MustParse("02:00:00:00:00:02") {
 		t.Errorf("string: obtuve %q, esperaba 02:00:00:00:00:02", got)
 	}
 	short := gosnmp.SnmpPDU{Name: OidDot1dBaseBridgeAddress, Type: gosnmp.OctetString, Value: []byte{0x01, 0x02}}
-	if got := macFromPDU(short); got != "" {
+	if got := macFromPDU(short); got.IsValid() {
 		t.Errorf("PDU corta: obtuve %q, esperaba vacío", got)
 	}
 	long := gosnmp.SnmpPDU{Name: OidDot1dBaseBridgeAddress, Type: gosnmp.OctetString, Value: []byte{0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x99}}
-	if got := macFromPDU(long); got != "" {
+	if got := macFromPDU(long); got.IsValid() {
 		t.Errorf("PDU de 7 bytes: obtuve %q, esperaba vacío", got)
 	}
 	empty := gosnmp.SnmpPDU{Name: OidDot1dBaseBridgeAddress, Type: gosnmp.OctetString, Value: []byte{}}
-	if got := macFromPDU(empty); got != "" {
+	if got := macFromPDU(empty); got.IsValid() {
 		t.Errorf("PDU vacía: obtuve %q, esperaba vacío", got)
 	}
 	noObj := gosnmp.SnmpPDU{Name: OidDot1dBaseBridgeAddress, Type: gosnmp.NoSuchObject, Value: nil}
-	if got := macFromPDU(noObj); got != "" {
+	if got := macFromPDU(noObj); got.IsValid() {
 		t.Errorf("nosuchobject: obtuve %q, esperaba vacío", got)
 	}
 }
@@ -62,13 +63,13 @@ func TestMacFromPDUWarnsOnce(t *testing.T) {
 		Value: []byte{},
 	}
 
-	if got := macFromPDU(empty); got != "" {
+	if got := macFromPDU(empty); got.IsValid() {
 		t.Fatalf("PDU vacía: obtuve %q, esperaba vacío", got)
 	}
-	if got := macFromPDU(pdu); got != "" {
+	if got := macFromPDU(pdu); got.IsValid() {
 		t.Fatalf("primera PDU de 7 bytes: obtuve %q, esperaba vacío", got)
 	}
-	if got := macFromPDU(pdu); got != "" {
+	if got := macFromPDU(pdu); got.IsValid() {
 		t.Fatalf("segunda PDU de 7 bytes: obtuve %q, esperaba vacío", got)
 	}
 
