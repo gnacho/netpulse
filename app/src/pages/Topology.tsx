@@ -6,14 +6,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Check, ChevronRight, Maximize, Pencil, RefreshCw, RotateCcw, Tag, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, ChevronRight, Maximize, Pencil, RefreshCw, RotateCcw, Search, Tag, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { LegendCard, LegendSheet } from '@/components/topology/LegendCard'
 import { LinksTable } from '@/components/topology/LinksTable'
 
 import { TopologyMap } from '@/components/topology/TopologyMap'
-import type { TopologyMapApi } from '@/components/topology/TopologyMap'
+import type { TopologyMapApi, View } from '@/components/topology/TopologyMap'
 import { TopologyOverridesManager } from '@/components/topology/TopologyOverridesManager'
 import { buildTopologyModel } from '@/components/topology/model'
 import { useNetPulse } from '@/data/DataProvider'
@@ -21,6 +21,36 @@ import { useAuth } from '@/data/AuthContext'
 import type { Device } from '@/data/mock'
 
 const EASE = [0.16, 1, 0.3, 1] as [number, number, number, number]
+
+/** #2344: nodo localizable por el buscador del mapa (router, chip o
+ *  nodo de distribucion). */
+interface SearchTarget {
+  id: string
+  x: number
+  y: number
+  radius: number
+  name?: string
+  ip?: string
+  mac?: string
+}
+
+/** #2344: busca por nombre, IP o MAC (sin distinguir mayusculas; la MAC
+ *  tambien casa sin separadores, p. ej. "aabbcc"). */
+function matchTargets(targets: SearchTarget[], raw: string): SearchTarget[] {
+  const q = raw.trim().toLowerCase()
+  if (!q) return []
+  const bareQ = q.replace(/[^a-z0-9]/g, '')
+  return targets.filter((s) => {
+    const name = (s.name ?? '').toLowerCase()
+    const ip = (s.ip ?? '').toLowerCase()
+    if (name.includes(q) || ip.includes(q)) return true
+    const mac = (s.mac ?? '').toLowerCase()
+    if (!mac) return false
+    if (mac.includes(q)) return true
+    if (bareQ.length < 4) return false
+    return mac.replace(/[^a-z0-9]/g, '').includes(bareQ)
+  })
+}
 
 function ControlButton({
   label,
@@ -130,6 +160,69 @@ export default function Topology() {
       }),
     [routers, devices, wan, wireguard, distributionNodes, topology, vm, layout, showDisconnectedPeers],
   )
+
+  // -- #2344: buscador en el mapa (nombre, IP o MAC) ---------------------------
+  // Typing enfoca el primer match; Enter recorre los demas; Escape limpia y
+  // devuelve la vista que habia antes de buscar. Sin resultados no se toca
+  // la vista ni el layout.
+  const searchTargets = useMemo<SearchTarget[]>(() => {
+    const out: SearchTarget[] = []
+    for (const n of model.routerNodes) {
+      out.push({ id: n.id, x: n.x, y: n.y, radius: n.r + 16, name: n.router.name, ip: n.router.ip, mac: n.router.mac })
+    }
+    for (const c of model.chips) {
+      out.push({
+        id: c.id,
+        x: c.x,
+        y: c.y,
+        radius: Math.max(18, c.size),
+        name: c.device.name,
+        ip: c.device.ip,
+        mac: c.device.mac,
+      })
+    }
+    for (const d of model.distNodes) {
+      out.push({ id: d.id, x: d.x, y: d.y, radius: d.r + 12, name: d.node.name, ip: d.node.ip })
+    }
+    return out
+  }, [model])
+
+  const [search, setSearch] = useState('')
+  const [matchIdx, setMatchIdx] = useState(0)
+  const savedViewRef = useRef<View | null>(null)
+  const matches = useMemo(() => matchTargets(searchTargets, search), [searchTargets, search])
+  const activeHit = search.trim() && matches.length > 0 ? matches[matchIdx % matches.length] : null
+
+  const focusHit = (hit: SearchTarget) => {
+    if (!savedViewRef.current) savedViewRef.current = mapApi.current.getView?.() ?? null
+    mapApi.current.focusOn?.(hit.x, hit.y, hit.radius)
+  }
+  const handleSearchChange = (value: string) => {
+    setSearch(value)
+    setMatchIdx(0)
+    const found = matchTargets(searchTargets, value)
+    if (found.length > 0) focusHit(found[0]!)
+  }
+  const clearSearch = () => {
+    setSearch('')
+    setMatchIdx(0)
+    if (savedViewRef.current) {
+      mapApi.current.setView?.(savedViewRef.current)
+      savedViewRef.current = null
+    }
+  }
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      if (matches.length === 0) return
+      const next = (matchIdx + 1) % matches.length
+      setMatchIdx(next)
+      focusHit(matches[next]!)
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      clearSearch()
+    }
+  }
 
   // Durante el arrastre, onMoveNode actualiza la posición del nodo en `layout`
   // (vía semilla → el modelo recalcula y los hijos se re-derivan alrededor).
@@ -357,10 +450,55 @@ export default function Topology() {
           flow={flow}
           hoverLink={hoverLink}
           onHoverLink={setHoverLink}
+          focusNodeId={activeHit?.id ?? null}
           onTagDevice={canTag ? handleTagDevice : undefined}
           editMode={canEdit && editMode}
           onMoveNode={canEdit && editMode ? handleMoveNode : undefined}
         />
+        {/* #2344: buscador sobre el lienzo (nombre, IP o MAC) */}
+        <div
+          className="absolute left-3 top-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-2"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+              strokeWidth={1.75}
+              aria-hidden
+            />
+            <input
+              type="text"
+              role="searchbox"
+              value={search}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
+              aria-label={t('topology.search.placeholder')}
+              placeholder={t('topology.search.placeholder')}
+              className="h-9 w-52 rounded-xl border border-border bg-elevated/90 pl-8 pr-8 text-sm text-text-primary placeholder:text-text-muted backdrop-blur-md focus:border-accent focus:outline-none sm:w-64"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={clearSearch}
+                aria-label={t('topology.search.clear')}
+                title={t('topology.search.clear')}
+                className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-hover hover:text-text-primary"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={2} />
+              </button>
+            )}
+          </div>
+          {search.trim() && (
+            <span
+              role="status"
+              className="rounded-lg border border-border bg-elevated/90 px-2 py-1 text-caption text-text-muted backdrop-blur-md"
+            >
+              {matches.length > 0
+                ? t('topology.search.count', { current: (matchIdx % matches.length) + 1, total: matches.length })
+                : t('topology.search.noResults')}
+            </span>
+          )}
+        </div>
         {/* Aviso de modo edición (issue #656): recordatorio visible de que los
             nodos son arrastrables mientras se edita el layout. */}
         {canEdit && editMode && (

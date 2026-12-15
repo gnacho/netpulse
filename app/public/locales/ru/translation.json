@@ -1858,6 +1858,18 @@
     "refreshNow": "Обновить сейчас",
     "refreshing": "Обновление…",
     "resetView": "Центрировать и сбросить вид",
+
+    "search": {
+
+      "placeholder": "Поиск по имени, IP или MAC",
+
+      "count": "{{current}} из {{total}}",
+
+      "noResults": "Нет совпадений",
+
+      "clear": "Очистить поиск"
+
+    },
     "routerAria": "{{name}}, {{model}}, {{clients}} клиентов",
     "sent": "Отправлено",
     "showLabels": "Показывать подписи",
