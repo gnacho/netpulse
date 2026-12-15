@@ -147,6 +147,7 @@
       "none": "Nada"
     },
     "hints": {
+      "firmware-series-eol": "Esta serie de OpenWrt ya no recibe parches de seguridad. Comprueba si tu equipo es compatible con la serie actual antes de actualizar: https://openwrt.org/toh/start (política de seguridad: https://openwrt.org/docs/guide-developer/security).",
       "agent-down": "Comprueba la alimentación y la conexión del router; si no se recupera, reinstala el agente desde LuCI.",
       "agent-down-ssh": "Comprueba la alimentación y la conexión del router; si no se recupera, reinstala el agente desde LuCI.",
       "agent-outdated": "Actualiza el agente desde Ajustes, Agentes (botón Actualizar); si es un panel NetGrip, actualiza desde su propio panel.",
@@ -374,6 +375,10 @@
       "firmware-target-unknown": {
         "title": "Target de firmware no disponible",
         "description": "{{router}}: el target configurado \"{{target}}\" no figura entre los releases publicados de OpenWrt (revisa el nombre en Actualizaciones de firmware)"
+      },
+      "firmware-series-eol": {
+        "title": "Serie de OpenWrt sin soporte",
+        "description": "{{router}}: OpenWrt {{series}} ya no recibe parches de seguridad; comprueba la lista de equipos compatibles antes de actualizar"
       },
       "unverified-mac": {
         "title": "Dispositivo sin verificar en {{router}}",
@@ -1552,6 +1557,8 @@
     "comparisonSub": "Métricas actuales por equipo",
     "firmwareAvailable": "Disponible: {{version}}",
     "firmwareOutdated": "Desactualizado",
+    "firmwareEolBadge": "Sin soporte {{series}}",
+    "firmwareEolHint": "OpenWrt {{series}} ya no recibe parches de seguridad; comprueba si tu equipo es compatible con la serie actual antes de actualizar.",
     "firmwareTargetHint": "Objetivo: {{target}}",
     "gatewayLatency": "Latencia a la puerta de enlace",
     "highTemp": "Temperatura alta: {{temp}} · ventilación recomendada",

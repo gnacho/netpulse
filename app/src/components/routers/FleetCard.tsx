@@ -288,6 +288,14 @@ export function FleetCard({ router, index = 0, refreshKey = 0 }: FleetCardProps)
                     {t('routers.firmwareOutdated')}
                   </span>
                 )}
+                {k === 'Firmware' && router.firmwareSeriesEol && (
+                  <span
+                    className="ml-1.5 rounded-full bg-warn/10 px-1.5 py-0.5 text-[10px] font-semibold text-warn"
+                    title={t('routers.firmwareEolHint', { series: router.firmwareSeriesEol })}
+                  >
+                    {t('routers.firmwareEolBadge', { series: router.firmwareSeriesEol })}
+                  </span>
+                )}
                 {k === 'Firmware' && extras.firmwareAvailable && (
                   <span className="ml-1.5 rounded-full bg-warn/10 px-1.5 py-0.5 text-[10px] font-semibold text-warn">
                     {extras.firmwareAvailable}

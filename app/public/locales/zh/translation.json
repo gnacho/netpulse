@@ -767,6 +767,8 @@
     "comparisonSub": "各设备的当前指标",
     "firmwareAvailable": "可用：{{version}}",
     "firmwareOutdated": "已过时",
+    "firmwareEolBadge": "EOL {{series}}",
+    "firmwareEolHint": "OpenWrt {{series}} 不再接收安全更新；升级前请检查设备是否支持当前系列。",
     "firmwareTargetHint": "目标：{{target}}",
     "gatewayLatency": "网关延迟",
     "highTemp": "温度过高：{{temp}} · 建议加强散热",
@@ -1311,6 +1313,7 @@
       "none": "无"
     },
     "hints": {
+      "firmware-series-eol": "该 OpenWrt 系列不再接收安全更新。升级前请检查设备是否支持当前系列：https://openwrt.org/toh/start（安全政策：https://openwrt.org/docs/guide-developer/security）。",
       "agent-down": "检查路由器电源与连接。若无法恢复，请从 LuCI 重装探针。",
       "agent-down-ssh": "检查路由器的电源与连接。若无法恢复，请从 LuCI 重装探针。",
       "agent-outdated": "从“设置 > 探针”更新探针（更新按钮）。若是 NetGrip 面板，请从其自己的面板更新。",
@@ -1538,6 +1541,10 @@
       "firmware-target-unknown": {
         "title": "固件目标不可用",
         "description": "{{router}}：配置的目标 \"{{target}}\" 不在已发布的 OpenWrt 版本中（请在固件升级中检查名称）"
+      },
+      "firmware-series-eol": {
+        "title": "OpenWrt 系列不再受支持",
+        "description": "{{router}}：OpenWrt {{series}} 不再接收安全更新；升级前请检查设备支持列表"
       },
       "unverified-mac": {
         "title": "{{router}} 上的未证实设备",

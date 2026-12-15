@@ -32,6 +32,9 @@ export interface Router {
   firmwareTarget?: string
   /** true = el firmware instalado no cumple el target configurado (live). */
   firmwareOutdated?: boolean
+  /** #2346: serie OpenWrt instalada (p. ej. "24.10") cuando ya no recibe
+   *  parches de seguridad. Ausente = serie soportada o desconocida. */
+  firmwareSeriesEol?: string
   /** Router configurado para funcionar solo con agente (sin SSH). */
   agentOnly?: boolean
   /** #1085: unidad pausada (no se sondea ni alerta; insignia "paused"). */

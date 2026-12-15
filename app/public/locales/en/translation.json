@@ -147,6 +147,7 @@
       "none": "Nothing"
     },
     "hints": {
+      "firmware-series-eol": "This OpenWrt series no longer receives security fixes. Check whether your device is supported by the current series before upgrading: https://openwrt.org/toh/start (security policy: https://openwrt.org/docs/guide-developer/security).",
       "agent-down": "Check the router power and connection; if it does not recover, reinstall the agent from LuCI.",
       "agent-down-ssh": "Check the router's power and connection; if it doesn't recover, reinstall the agent from LuCI.",
       "agent-outdated": "Update the agent from Settings, Agents (Update button); if it's a NetGrip panel, update it from its own panel.",
@@ -374,6 +375,10 @@
       "firmware-target-unknown": {
         "title": "Firmware target not available",
         "description": "{{router}}: the configured target \"{{target}}\" is not among the published OpenWrt releases (check the name in Firmware upgrades)"
+      },
+      "firmware-series-eol": {
+        "title": "OpenWrt series no longer supported",
+        "description": "{{router}}: OpenWrt {{series}} no longer receives security fixes; check the device support list before upgrading"
       },
       "unverified-mac": {
         "title": "Unverified device on {{router}}",
@@ -1552,6 +1557,8 @@
     "comparisonSub": "Current metrics per unit",
     "firmwareAvailable": "Available: {{version}}",
     "firmwareOutdated": "Outdated",
+    "firmwareEolBadge": "EOL {{series}}",
+    "firmwareEolHint": "OpenWrt {{series}} no longer receives security fixes; check whether your device is supported by the current series before upgrading.",
     "firmwareTargetHint": "Target: {{target}}",
     "gatewayLatency": "Gateway latency",
     "highTemp": "High temperature: {{temp}} · ventilation recommended",

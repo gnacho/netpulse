@@ -226,6 +226,10 @@ type Router struct {
 	// FirmwareOutdated: true si hay target y el firmware instalado no lo
 	// cumple (live buildRouter). Ausente en el resto de casos.
 	FirmwareOutdated bool `json:"firmwareOutdated,omitempty"`
+	// FirmwareSeriesEOL (#2346): serie OpenWrt del firmware instalado (p. ej.
+	// "24.10") cuando ya no recibe parches de seguridad. Ausente = serie
+	// soportada o sin lista de releases con la que decidirlo (nunca "bien").
+	FirmwareSeriesEOL string `json:"firmwareSeriesEol,omitempty"`
 	// Kernel (#2314): versión del kernel en ejecución (osrelease leído por el
 	// agente). Ausente cuando la fuente no lo reporta (agente antiguo o
 	// sondeo SSH sin ese dato), que el servidor trata como desconocido.

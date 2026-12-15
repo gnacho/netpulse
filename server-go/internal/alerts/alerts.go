@@ -142,14 +142,18 @@ const (
 	// de OpenWrt (chequeo periódico contra downloads.openwrt.org). Es un
 	// aviso de configuración, no una alerta de firmware desactualizado.
 	HintFirmwareUnknownTarget = "firmware-target-unknown"
-	HintWanDown               = "wan-down"
-	HintWifiWeak              = "wifi-weak"
-	HintGhostPort             = "ghost-port"
-	HintDegradedLink          = "degraded-link"
-	HintAgentOutdated         = "agent-outdated"
-	HintWanSlow               = "wan-slow"
-	HintUplinkSwitch          = "uplink-switched"
-	HintSnmpFailing           = "snmp-failing"
+	// #2346: la serie OpenWrt instalada ya no recibe parches de seguridad
+	// (OpenWrt mantiene una sola serie estable). Es independiente del target
+	// configurado y no implica que el salto a la serie actual sea posible.
+	HintFirmwareSeriesEOL = "firmware-series-eol"
+	HintWanDown           = "wan-down"
+	HintWifiWeak          = "wifi-weak"
+	HintGhostPort         = "ghost-port"
+	HintDegradedLink      = "degraded-link"
+	HintAgentOutdated     = "agent-outdated"
+	HintWanSlow           = "wan-slow"
+	HintUplinkSwitch      = "uplink-switched"
+	HintSnmpFailing       = "snmp-failing"
 )
 
 // Additional stable alert-type slugs (issue #712): recovery/info/beacon/rearmer
@@ -210,6 +214,7 @@ var Hints = map[string]string{
 	HintNewClient:         "A device just joined the network for the first time. If you recognize it, name it or mark it as trusted in Settings; if not, check what it is.",
 	HintFirmware:          "Your router has newer firmware available; check Firmware upgrades (Labs) or LuCI.",
 	HintFirmwareDowngrade: "The configured target is older than the installed firmware; fix the target version in the fleet unit settings.",
+	HintFirmwareSeriesEOL: "This OpenWrt series no longer receives security fixes. Check whether your device is supported by the current series before upgrading: https://openwrt.org/toh/start (security policy: https://openwrt.org/docs/guide-developer/security).",
 	HintWanDown:           "Check the modem/ONT and contact your ISP if the outage persists.",
 	HintWifiWeak:          "Move the device closer to an access point or relocate the AP.",
 	HintGhostPort:         "Check the cable and the connected device: an active port that goes silent usually means a loose cable or a powered-off device.",
