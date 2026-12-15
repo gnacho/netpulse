@@ -40,6 +40,12 @@ import (
 var Version = "0.1.0"
 
 func main() {
+	// #2372: `netpulse-agent doctor [--json] [--report]` diagnostica el equipo
+	// y sale, sin cargar la config fail-fast ni arrancar el bucle.
+	if len(os.Args) > 1 && os.Args[1] == "doctor" {
+		os.Exit(runDoctor(os.Args[2:], os.Stdout))
+	}
+
 	// Niveles de log (P7): Info por defecto, Debug con NETPULSE_LOG_LEVEL=debug.
 	level := slog.LevelInfo
 	if strings.EqualFold(os.Getenv("NETPULSE_LOG_LEVEL"), "debug") {
