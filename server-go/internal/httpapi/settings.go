@@ -47,6 +47,21 @@ const (
 	wanSpeedUpKey   = "settings.wan.speed_up"
 )
 
+// Claves kv de la conexión WAN declarada (#2371): nombre del ISP y tipo de
+// conexión, ambos configurables en Ajustes y sin auto-detección.
+const (
+	wanIspKey            = "settings.wan.isp"
+	wanConnectionTypeKey = "settings.wan.connection_type"
+)
+
+// wanConnectionTypes es el conjunto cerrado de tipos de conexión (#2371).
+// El valor se valida contra este mapa antes de persistirse; un tipo no
+// contemplado se rechaza en vez de inventar una etiqueta.
+var wanConnectionTypes = map[string]bool{
+	"fiber": true, "cable": true, "dsl": true, "cellular": true,
+	"satellite": true, "fixed-wireless": true, "other": true,
+}
+
 // maxContractMbps es el techo de sanidad de la velocidad contratada (1 Gbps
 // simétrico → 100000 Mbps; por encima es casi seguro un error de entrada).
 const maxContractMbps = 100000.0
@@ -118,6 +133,14 @@ func kvSetFloat(db *sql.DB, key string, val float64) error {
 type wanSpeedResponse struct {
 	DownMbps *float64 `json:"downMbps"`
 	UpMbps   *float64 `json:"upMbps"`
+}
+
+// wanIdentityResponse es la forma JSON de GET /api/settings/wan (#2371):
+// nombre del ISP y tipo de conexión declarados por el admin. Cadenas vacías
+// cuando no están configurados.
+type wanIdentityResponse struct {
+	Isp            string `json:"isp"`
+	ConnectionType string `json:"connectionType"`
 }
 
 // validWanSpeed valida una velocidad contratada (> 0, ≤ maxContractMbps).
@@ -288,6 +311,42 @@ func (s *server) registerSettingsRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, http.StatusOK, wanSpeedResponse{DownMbps: body.DownMbps, UpMbps: body.UpMbps})
+	})))
+
+	// GET /api/settings/wan - identidad de la conexión declarada (#2371):
+	// nombre del ISP y tipo de conexión.
+	mux.Handle("GET /api/settings/wan", auth.RequireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, wanIdentityResponse{
+			Isp:            kvGet(s.db.DB, wanIspKey),
+			ConnectionType: kvGet(s.db.DB, wanConnectionTypeKey),
+		})
+	})))
+
+	// PUT /api/settings/wan - guarda el ISP y el tipo de conexión. Ambos son
+	// opcionales; un tipo fuera del conjunto cerrado se rechaza.
+	mux.Handle("PUT /api/settings/wan", auth.RequireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body wanIdentityResponse
+		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
+			return
+		}
+		if body.Isp == "" && body.ConnectionType == "" {
+			writeError(w, http.StatusBadRequest, "invalid_input", "isp or connectionType is required")
+			return
+		}
+		if body.ConnectionType != "" && !wanConnectionTypes[body.ConnectionType] {
+			writeError(w, http.StatusBadRequest, "invalid_input", "connectionType must be one of fiber, cable, dsl, cellular, satellite, fixed-wireless, other")
+			return
+		}
+		if err := kvSetStr(s.db.DB, wanIspKey, body.Isp); err != nil {
+			writeError(w, http.StatusInternalServerError, "kv_error")
+			return
+		}
+		if err := kvSetStr(s.db.DB, wanConnectionTypeKey, body.ConnectionType); err != nil {
+			writeError(w, http.StatusInternalServerError, "kv_error")
+			return
+		}
+		writeJSON(w, http.StatusOK, body)
 	})))
 
 	s.registerKnownMacsRoutes(mux)

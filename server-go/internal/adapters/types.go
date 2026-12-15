@@ -63,17 +63,23 @@ type WANRangeStat struct {
 
 // WAN stats (vía gateway).
 type WAN struct {
-	Plan          string  `json:"plan"`
-	DownMbps      float64 `json:"downMbps"`
-	UpMbps        float64 `json:"upMbps"`
-	LatencyMs     float64 `json:"latencyMs"`
-	LossPct       float64 `json:"lossPct"`
-	PublicIP      string  `json:"publicIp"`
-	Isp           string  `json:"isp"`
-	PeakTodayMbps float64 `json:"peakTodayMbps"`
-	PeakTodayTime string  `json:"peakTodayTime"`
-	AvgDownMbps   float64 `json:"avgDownMbps"`
-	Total24h      float64 `json:"total24h"` // bytes; el cliente formatea con su locale (#899)
+	Plan      string  `json:"plan"`
+	DownMbps  float64 `json:"downMbps"`
+	UpMbps    float64 `json:"upMbps"`
+	LatencyMs float64 `json:"latencyMs"`
+	LossPct   float64 `json:"lossPct"`
+	PublicIP  string  `json:"publicIp"`
+	Isp       string  `json:"isp"`
+	// ConnectionType (#2371): tipo de conexión declarado por el admin en
+	// Ajustes (fiber, cable, dsl, cellular, satellite, fixed-wireless,
+	// other). Vacío = sin configurar, y la UI no pinta etiqueta de tipo.
+	// Lo inyecta el server en handleOverview desde el kv; el adapter no lo
+	// conoce (igual que ContractDownMbps/ContractUpMbps).
+	ConnectionType string  `json:"connectionType,omitempty"`
+	PeakTodayMbps  float64 `json:"peakTodayMbps"`
+	PeakTodayTime  string  `json:"peakTodayTime"`
+	AvgDownMbps    float64 `json:"avgDownMbps"`
+	Total24h       float64 `json:"total24h"` // bytes; el cliente formatea con su locale (#899)
 	// RangeStats (#2047): resumen del tráfico de bajada POR RANGO, indexado
 	// por "1h", "24h", "7d" y "30d". Existe para que las cifras que hay bajo
 	// la gráfica sigan al rango seleccionado en vez de ser cuatro campos

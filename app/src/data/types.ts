@@ -165,6 +165,12 @@ export interface WanInfo {
   lossPct: number
   publicIp: string
   isp: string
+  /**
+   * #2371: tipo de conexión declarado por el admin (fiber, cable, dsl,
+   * cellular, satellite, fixed-wireless, other). Ausente = sin configurar;
+   * la UI no pinta etiqueta de tipo en ese caso.
+   */
+  connectionType?: string
   peakTodayMbps: number
   peakTodayTime: string
   avgDownMbps: number

@@ -9,6 +9,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Added
 
+- The connection panel and the Internet node of the topology now show the ISP name and connection type you declare in Settings (fiber, cable, DSL, cellular, satellite, fixed wireless, other), instead of the hardcoded "fiber" label. Both are manual, stored per server, and fill the `isp` field that the topology already rendered but never populated in live mode (#2371).
+
 ### Changed
 
 - A name changed in the switch firmware reaches the panel on its own: the adopted hostname is remembered, and the console is read again only while the row still carries it and at most once every six hours, so a rename on the device propagates without turning into periodic logins against a console that holds a single session. A name typed in the panel is never overwritten, and from that moment the unit is out of the path (#2366).

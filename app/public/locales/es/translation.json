@@ -1401,7 +1401,15 @@
     },
     "wan": {
       "chartAria": "Tráfico WAN de la puerta de enlace. Descarga actual {{down}} Mbps, subida {{up}} Mbps.",
-      "fiber": "Fibra {{plan}}",
+      "connTypes": {
+        "fiber": "Fibra",
+        "cable": "Cable",
+        "dsl": "DSL",
+        "cellular": "Móvil",
+        "satellite": "Satélite",
+        "fixed-wireless": "Inalámbrico fijo",
+        "other": "Otro"
+      },
       "publicIp": "IP pública",
       "ipv6": "IPv6",
       "title": "Red WAN",
@@ -1749,6 +1757,12 @@
       "colPing": "Ping",
       "congestedChannel": "Canal congestionado",
       "fiberWan": "Fibra WAN",
+      "cableWan": "Cable WAN",
+      "dslWan": "DSL WAN",
+      "cellularWan": "WAN móvil",
+      "satelliteWan": "WAN satelital",
+      "fixed-wirelessWan": "Inalámbrico fijo WAN",
+      "otherWan": "Otra WAN",
       "hypervisorCable": "Cable de hipervisor",
       "inferredSwitch": "Switch inferido · {{port}}",
       "managedSwitch": "Switch gestionado",
@@ -2331,6 +2345,20 @@
       "phaseServer": "Buscando servidor",
       "phaseDown": "Midiendo descarga",
       "phaseUp": "Midiendo subida"
+    },
+    "wan": {
+      "title": "Proveedor y tipo de conexión",
+      "caption": "Para identificar tu conexión en la topología",
+      "hint": "Declarados por ti; no se detectan automáticamente. El nombre del ISP y el tipo (fibra, cable, móvil...) se muestran en la topología y en la ficha del router.",
+      "isp": "Proveedor (ISP)",
+      "ispPlaceholder": "p. ej. Digi",
+      "connectionType": "Tipo de conexión",
+      "connectionTypeNone": "Sin especificar",
+      "save": "Guardar",
+      "saving": "Guardando...",
+      "saved": "Guardado",
+      "required": "Indica un proveedor o un tipo de conexión",
+      "saveError": "No se pudo guardar la conexión"
     },
     "knownMacs": {
       "title": "Dispositivos de confianza",
