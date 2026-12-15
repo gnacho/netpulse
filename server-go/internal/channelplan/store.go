@@ -4,6 +4,8 @@ package channelplan
 
 import (
 	"database/sql"
+	"errors"
+	"log"
 	"math"
 	"strings"
 	"time"
@@ -22,7 +24,7 @@ type Store struct {
 	db *sql.DB
 	// ownSeeds devuelve BSSIDs exactos reportados como propios por los
 	// agentes (dawn/usteer local=true, #1082); opcional, se cablea en main.
-	ownSeeds func() []string
+	ownSeeds func() []macaddr.MAC
 }
 
 // NewStore crea el store sobre una conexión SQLite ya abierta.
@@ -31,7 +33,7 @@ func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 // SetOwnSeeds fija el proveedor de BSSIDs propios exactos (p. ej.
 // AgentRegistry.LocalBssids). Se combinan con el prefijo MAC de routers.mac
 // y la transitividad por SSID.
-func (s *Store) SetOwnSeeds(f func() []string) { s.ownSeeds = f }
+func (s *Store) SetOwnSeeds(f func() []macaddr.MAC) { s.ownSeeds = f }
 
 // SaveScan guarda los resultados de un scan pasivo recibido en un push.
 func (s *Store) SaveScan(routerID string, ts int64, scans []probe.ScanResult) error {
@@ -54,8 +56,8 @@ func (s *Store) SaveScan(routerID string, ts int64, scans []probe.ScanResult) er
 	defer stmt.Close()
 
 	for _, sc := range scans {
-		bssid := macaddr.Normalize(sc.BSSID)
-		if bssid == "" {
+		bssid, err := macaddr.Parse(sc.BSSID)
+		if err != nil {
 			if sc.BSSID != "" {
 				macWarn.Printf(sc.BSSID, "skipping scan row with invalid BSSID %q (router=%s)", sc.BSSID, routerID)
 			}
@@ -138,12 +140,12 @@ func (s *Store) ScanOutcomes(routerID string) ([]ScanOutcomeRow, error) {
 
 // ScanRow es un vecino persistido (forma plana para la UI/API).
 type ScanRow struct {
-	Iface   string `json:"iface"`
-	BSSID   string `json:"bssid"`
-	SSID    string `json:"ssid"`
-	Channel int    `json:"channel"`
-	Freq    int    `json:"freq"`
-	Signal  int    `json:"signal"`
+	Iface   string      `json:"iface"`
+	BSSID   macaddr.MAC `json:"bssid"`
+	SSID    string      `json:"ssid"`
+	Channel int         `json:"channel"`
+	Freq    int         `json:"freq"`
+	Signal  int         `json:"signal"`
 	// WidthMhz: ancho anunciado por el vecino (#1087); 0 = desconocido
 	// (agente viejo o BSS sin HT/VHT): la UI dibuja 20 MHz de fallback.
 	WidthMhz int    `json:"widthMhz"`
@@ -165,10 +167,10 @@ type ScanRow struct {
 func (s *Store) RecentScans(routerID string, within time.Duration) ([]ScanRow, error) {
 	cutoff := time.Now().Add(-within).Unix()
 	// Semillas exactas de los agentes (dawn/usteer local=true, #1082).
-	exactOwn := map[string]bool{}
+	exactOwn := map[macaddr.MAC]bool{}
 	if s.ownSeeds != nil {
 		for _, mac := range s.ownSeeds() {
-			if mac = strings.ToUpper(strings.TrimSpace(mac)); mac != "" {
+			if mac.IsValid() {
 				exactOwn[mac] = true
 			}
 		}
@@ -207,9 +209,16 @@ func (s *Store) RecentScans(routerID string, within time.Duration) ([]ScanRow, e
 	for rows.Next() {
 		var r ScanRow
 		if err := rows.Scan(&r.RouterID, &r.Iface, &r.BSSID, &r.SSID, &r.Channel, &r.Freq, &r.Signal, &r.WidthMhz, &r.Ts); err != nil {
+			if errors.Is(err, macaddr.ErrSyntax) {
+				log.Printf("[netpulse:channelplan] skipping wifi_scans row with invalid BSSID: %v", err)
+				continue
+			}
 			return nil, err
 		}
-		if exactOwn[strings.ToUpper(strings.TrimSpace(r.BSSID))] {
+		if !r.BSSID.IsValid() {
+			continue
+		}
+		if exactOwn[r.BSSID] {
 			r.Own = true
 		} else {
 			r.Own = isOwnMeshBSSID(r.BSSID, prefixes)
@@ -614,8 +623,8 @@ func isDFSChannel(ch int) bool {
 // ownMeshPrefixes devuelve los primeros 5 octetos de la MAC de cada router
 // monitorizado (tabla routers). Un BSSID cuyo prefijo coincida es un AP de la
 // propia malla y no debe computarse como vecino (#631).
-func (s *Store) ownMeshPrefixes() []string {
-	var out []string
+func (s *Store) ownMeshPrefixes() [][5]byte {
+	var out [][5]byte
 	if s.db == nil {
 		return out
 	}
@@ -625,23 +634,18 @@ func (s *Store) ownMeshPrefixes() []string {
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var mac string
+		var mac macaddr.MAC
 		if rows.Scan(&mac) == nil {
-			mac = strings.ToUpper(strings.TrimSpace(mac))
-			if len(mac) >= 14 {
-				out = append(out, mac[:14]) // "AA:BB:CC:DD:EE"
-			}
+			b := mac.As6()
+			out = append(out, [5]byte(b[:5]))
 		}
 	}
 	return out
 }
 
-func isOwnMeshBSSID(bssid string, prefixes []string) bool {
-	b := strings.ToUpper(strings.TrimSpace(bssid))
-	if len(b) < 14 {
-		return false
-	}
-	pref := b[:14]
+func isOwnMeshBSSID(bssid macaddr.MAC, prefixes [][5]byte) bool {
+	b := bssid.As6()
+	pref := [5]byte(b[:5])
 	for _, p := range prefixes {
 		if p == pref {
 			return true
