@@ -71,16 +71,43 @@ function isSameOriginApi(input: RequestInfo | URL): boolean {
 }
 
 /**
- * Envuelve window.fetch para inyectar el Bearer de share en las peticiones
- * same-origin a /api/ cuando hay share activo. Un único punto de centralización
- * para DataProvider, las páginas (fetchJson) y AuthGate/Login.
+ * Canjea el enlace de un solo uso (#2266) por una sesion de solo lectura
+ * (`shs_`), que sustituye al token en sessionStorage. Un enlace reutilizable
+ * no se toca: sigue usandose como bearer directamente. Si el canje falla se
+ * deja el token tal cual para que AuthGate muestre el enlace invalido.
  */
-export function installShareFetch(): void {
+export async function prepareShareLink(): Promise<void> {
   const token = getShareToken()
   if (!token) return
+  try {
+    const res = await fetch('/api/share/redeem', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    })
+    if (!res.ok) return
+    const data = (await res.json()) as { singleUse?: boolean; session?: string }
+    if (data.singleUse && data.session) {
+      sessionStorage.setItem(SHARE_STORAGE_KEY, data.session)
+    }
+  } catch {
+    /* sin red: AuthGate decide con /api/auth/me */
+  }
+}
+
+/**
+ * Envuelve window.fetch para inyectar el Bearer de share en las peticiones
+ * same-origin a /api/ cuando hay share activo. Un único punto de centralización
+ * para DataProvider, las páginas (fetchJson) y AuthGate/Login. Lee el token en
+ * cada llamada para que el cambio enlace -> sesion (single use) aplique sin
+ * reinstalar el wrapper.
+ */
+export function installShareFetch(): void {
+  if (!hasShare()) return
   const native = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    if (isSameOriginApi(input)) {
+    const token = getShareToken()
+    if (token && isSameOriginApi(input)) {
       const headers = new Headers(init?.headers)
       if (!headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`)
       return native(input, { ...init, headers })

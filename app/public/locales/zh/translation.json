@@ -1567,6 +1567,10 @@
   "settings": {
     "share": {
       "scopeLabel": "范围",
+      "singleUse": "一次性",
+      "singleUseBadge": "一次性",
+      "lastUsed": "上次使用 {{when}}",
+      "neverUsed": "从未使用",
       "scopeFleet": "整个设备组",
       "scopeUnit": "单个设备",
       "unitLabel": "设备",

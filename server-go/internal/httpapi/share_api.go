@@ -32,11 +32,12 @@ func (s *server) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "share_disabled")
 		return
 	}
-	// Fase 1: sin single use. El panel hace polling y cada GET consume un uso,
-	// asi que un enlace de un solo uso moriria al segundo refresco. La columna
-	// y la validacion del store se quedan para la fase 2 (cookie de canje).
+	// #2266: single use = el enlace se canjea UNA vez por una sesion de solo
+	// lectura (`POST /api/share/redeem`); el panel usa la sesion y no consume
+	// el enlace en cada GET.
 	var body struct {
 		Hours     int    `json:"hours"`
+		SingleUse bool   `json:"singleUse"`
 		ScopeKind string `json:"scopeKind"`
 		ScopeID   string `json:"scopeId"`
 	}
@@ -65,7 +66,7 @@ func (s *server) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_input", "scopeKind must be fleet or unit")
 		return
 	}
-	id, raw, expiresAt, err := s.shareStore.Create(body.Hours, false, scopeKind, scopeID)
+	id, raw, expiresAt, err := s.shareStore.Create(body.Hours, body.SingleUse, scopeKind, scopeID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
 		return
@@ -75,9 +76,48 @@ func (s *server) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 		"url":       s.shareBaseURL(r) + "/?share=" + raw,
 		"token":     raw,
 		"expiresAt": expiresAt,
+		"singleUse": body.SingleUse,
 		"scopeKind": scopeKind,
 		"scopeId":   scopeID,
 	})
+}
+
+// handleShareRedeem (#2266): POST /api/share/redeem (publico, rate limited
+// como el login). Un enlace de un solo uso se consume aqui y devuelve la
+// sesion de solo lectura (`session`) que el panel usa como bearer; uno
+// reutilizable solo se valida (singleUse=false, sin sesion).
+func (s *server) handleShareRedeem(w http.ResponseWriter, r *http.Request) {
+	if s.shareStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "share_disabled")
+		return
+	}
+	if limited, retryAfterSec := auth.LoginRateLimited(s.db, r); limited {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error":         "rate_limited",
+			"retryAfterSec": retryAfterSec,
+		})
+		return
+	}
+	var body struct {
+		Token string `json:"token"`
+	}
+	if st := readJSONBody(w, r, &body); st != 0 {
+		writeBodyError(w, st, "invalid_body", "")
+		return
+	}
+	session, _, expiresAt, singleUse, ok := s.shareStore.RedeemOnce(body.Token)
+	if !ok {
+		auth.RegisterLoginFail(s.db, r)
+		writeError(w, http.StatusUnauthorized, "invalid_token")
+		return
+	}
+	auth.LoginOk(s.db, r)
+	resp := map[string]any{"singleUse": singleUse}
+	if singleUse {
+		resp["session"] = session
+		resp["expiresAt"] = expiresAt
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *server) handleShareList(w http.ResponseWriter, r *http.Request) {

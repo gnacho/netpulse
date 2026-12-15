@@ -14,7 +14,7 @@ import { BrowserRouter } from 'react-router'
 import './index.css'
 import './i18n'
 import { applyBootPreferences } from './lib/theme-boot'
-import { captureShareFromURL, installShareFetch } from './lib/share'
+import { captureShareFromURL, hasShare, installShareFetch, prepareShareLink } from './lib/share'
 import App from './App.tsx'
 
 // Enlace compartido (issue #2266): guarda el token de la URL y centraliza el
@@ -25,8 +25,18 @@ installShareFetch()
 // Preferencias (tema/acento/densidad/reduce-motion) antes del primer paint.
 applyBootPreferences()
 
-createRoot(document.getElementById('root')!).render(
-  <BrowserRouter>
-    <App />
-  </BrowserRouter>,
-)
+// #2266: un enlace de un solo uso se canjea ANTES del primer fetch de la app
+// (AuthGate pide /api/auth/me) para no gastarlo en esa peticion; la sesion
+// canjeada sustituye al token en sessionStorage.
+function renderApp() {
+  createRoot(document.getElementById('root')!).render(
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>,
+  )
+}
+if (hasShare()) {
+  void prepareShareLink().finally(renderApp)
+} else {
+  renderApp()
+}
