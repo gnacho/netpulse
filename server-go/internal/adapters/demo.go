@@ -334,8 +334,9 @@ func (d *Demo) GetRouterDetail(_ context.Context, id string) (*RouterDetail, err
 			H24: perfSeries(id, cpu, ram, temp, "24h"),
 			D7:  perfSeries(id, cpu, ram, temp, "7d"),
 		},
-		Clients: clients,
-		Extras:  extras,
+		Clients:  clients,
+		Extras:   extras,
+		MultiWan: router.MultiWan,
 	}
 	if id == demoGatewayID {
 		ag := d.adguard

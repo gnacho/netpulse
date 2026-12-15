@@ -1201,24 +1201,42 @@ export function TopologyMap({
             const stroke = linkColor(link)
             const baseOpacity = link.kind === 'wired' ? 0.45 : link.kind === 'dist' ? 0.55 : isWifiUp ? 0.8 : link.kind === 'uplink' ? 0.55 : 0.9
             // #2269: enlace entre sitios distintos se dibuja discontinuo.
-            const dash = isWg ? '7 7' : isWifiUp ? '8 6' : link.interSite ? '10 6' : undefined
+            // #2343: el WAN de respaldo sin trafico va discontinuo.
+            const dash = isWg ? '7 7' : isWifiUp ? '8 6' : link.interSite ? '10 6' : link.wanInactive ? '6 5' : undefined
             return (
               <g key={link.id}>
                 {/* base */}
-                <motion.path
-                  id={`topo-link-${link.id}`}
-                  d={link.d}
-                  fill="none"
-                  stroke={stroke}
-                  strokeWidth={link.width}
-                  strokeLinecap="round"
-                  strokeDasharray={dash}
-                  opacity={baseOpacity}
-                  filter={isWg ? 'url(#glow-tunnel)' : undefined}
-                  initial={reduce ? { pathLength: 1 } : { pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={reduce ? { duration: 0 } : { delay: drawDelay * T, duration: 0.4, ease: 'easeOut' }}
-                />
+                {/* #2343: un enlace discontinuo (WAN de respaldo sin trafico) se
+                    pinta sin animar pathLength: framer-motion pisa el
+                    strokeDasharray con "1 1" al animar pathLength y el trazo
+                    discontinuo se perdia. */}
+                {link.wanInactive ? (
+                  <path
+                    id={`topo-link-${link.id}`}
+                    d={link.d}
+                    fill="none"
+                    stroke={stroke}
+                    strokeWidth={link.width}
+                    strokeLinecap="round"
+                    strokeDasharray={dash}
+                    opacity={baseOpacity}
+                  />
+                ) : (
+                  <motion.path
+                    id={`topo-link-${link.id}`}
+                    d={link.d}
+                    fill="none"
+                    stroke={stroke}
+                    strokeWidth={link.width}
+                    strokeLinecap="round"
+                    strokeDasharray={dash}
+                    opacity={baseOpacity}
+                    filter={isWg ? 'url(#glow-tunnel)' : undefined}
+                    initial={reduce ? { pathLength: 1 } : { pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={reduce ? { duration: 0 } : { delay: drawDelay * T, duration: 0.4, ease: 'easeOut' }}
+                  />
+                )}
                 {/* flujo del dash en túneles WG */}
                 {isWg && !reduce && (
                   <motion.path
@@ -1819,7 +1837,7 @@ export function TopologyMap({
           ))}
           {/* Etiquetas de enlace */}
           {links
-            .filter((l) => l.label)
+            .filter((l) => l.label || l.labelKey)
             .map((l, i) => (
               <motion.text
                 key={l.id}
@@ -1834,7 +1852,7 @@ export function TopologyMap({
                 animate={{ opacity: 0.9 }}
                 transition={{ delay: (2.25 + i * 0.03) * T, duration: reduce ? 0 : 0.3 }}
               >
-                {l.label}
+                {l.labelKey ? (l.labelVars ? t(l.labelKey, l.labelVars) : t(l.labelKey)) : l.label}
               </motion.text>
             ))}
         </motion.g>

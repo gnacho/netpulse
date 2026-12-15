@@ -8,6 +8,33 @@
       "role": "Gateway principal",
       "roleBadge": "Principal",
       "ip": "192.168.8.1",
+      "multiWan": {
+        "mode": "failover",
+        "managed": true,
+        "active": "wan",
+        "primary": "wan",
+        "uplinks": [
+          {
+            "name": "wan",
+            "proto": "pppoe",
+            "port": "eth1",
+            "ip": "84.122.x.x",
+            "up": true,
+            "active": true,
+            "primary": true,
+            "online": "online"
+          },
+          {
+            "name": "5g",
+            "proto": "dhcp",
+            "ip": "10.64.0.2",
+            "up": true,
+            "active": false,
+            "metered": true,
+            "online": "online"
+          }
+        ]
+      },
       "status": "online",
       "health": 98,
       "cpu": 23,

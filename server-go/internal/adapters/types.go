@@ -257,6 +257,11 @@ type Router struct {
 	Type string `json:"type,omitempty"`
 	// Site (#2269): sitio de la unidad ("" = sin sitio). Ausente si vacío.
 	Site string `json:"site,omitempty"`
+	// MultiWan (#2343): conexiones a Internet de la unidad y cuál lleva el
+	// tráfico. La topología dibuja las de respaldo al lado de la WAN cuando
+	// hay dos o más; con una sola no cambia nada. Ausente si la unidad nunca
+	// reportó la sección (el detalle lo llama igual).
+	MultiWan *MultiWanInfo `json:"multiWan,omitempty"`
 	// Vlans (#1757): bridge VLAN filtering por puerto (id, tagged, pvid y el
 	// nombre declarado en LuCI). La topología cruza el puerto del cliente con
 	// esta lista para etiquetar su VLAN. Ausente si la unidad no lo reporta.

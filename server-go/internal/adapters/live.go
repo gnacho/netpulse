@@ -2170,6 +2170,11 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 		r.VitalsAvailable = bptr(v.available)
 	}
 	r.SnmpEnabled = p.cfg.SnmpEnabled
+	// #2343: conexiones a Internet de la unidad para que la topología pinte
+	// también las de respaldo. Con una sola, el mapa no cambia nada.
+	if p.multiWan != nil {
+		r.MultiWan = p.multiWan
+	}
 	// #2314: kernel en ejecución y su estado de aviso CVE. Solo con kernel
 	// conocido; un agente antiguo (o una fuente que no lo reporta) lo deja
 	// ausente, nunca "no afectado".
