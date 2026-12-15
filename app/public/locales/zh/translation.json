@@ -306,6 +306,13 @@
     "refreshNow": "立即刷新",
     "refreshing": "刷新中…",
     "resetView": "居中并重置视图",
+    "export": {
+      "button": "导出",
+      "title": "导出地图",
+      "notice": "文件中会移除 MAC 和 IP 地址，只保留设备名称、链路、端口和频段。",
+      "svg": "下载 SVG",
+      "png": "下载 PNG"
+    },
 
     "search": {
 

@@ -23,6 +23,7 @@ import { fmtTemp, useTempUnit } from '@/lib/temperature'
 import { cn } from '@/lib/utils'
 import type { ChipNode, DistNodeView, RouterNode, TopologyModel } from './model'
 import { COLOR, VB_H, VB_W, bandColor, linkColor, statusColor, workloadRunning } from './model'
+import { buildStandaloneSvg, downloadBlob, svgToPngBlob } from './export'
 
 /** Nombre preferente de un puerto: la etiqueta LuCI si existe, si no el id
  * físico (issue #258). */
@@ -54,6 +55,9 @@ export interface TopologyMapApi {
   setView?: (v: View) => void
   /** #2344: centra y encuadra el mapa en un punto (sin cambiar el layout). */
   focusOn?: (x: number, y: number, radius?: number) => void
+  /** #2345: descarga el mapa como SVG o PNG autonomos, sin MAC ni IP. */
+  exportSvg?: () => void
+  exportPng?: () => Promise<void>
 }
 
 export interface View {
@@ -821,7 +825,24 @@ export function TopologyMap({
     [applyView, reduce],
   )
 
-  // API para los botones del header y el buscador
+  // #2345: exportacion del mapa a SVG/PNG sin direcciones MAC ni IP. El SVG
+  // se genera de una copia clonada con los estilos calculados; el mapa en
+  // pantalla no se modifica.
+  const exportSvg = useCallback(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const text = buildStandaloneSvg(svg)
+    downloadBlob(new Blob([text], { type: 'image/svg+xml;charset=utf-8' }), 'netpulse-topology.svg')
+  }, [])
+
+  const exportPng = useCallback(async () => {
+    const svg = svgRef.current
+    if (!svg) return
+    const blob = await svgToPngBlob(buildStandaloneSvg(svg))
+    if (blob) downloadBlob(blob, 'netpulse-topology.png')
+  }, [])
+
+  // API para los botones del header, el buscador y la exportacion
   useEffect(() => {
     apiRef.current = {
       zoomIn: () => zoomCenter(1 / 1.3),
@@ -830,8 +851,10 @@ export function TopologyMap({
       getView: () => ({ ...viewRef.current }),
       setView: (v) => applyView(v),
       focusOn,
+      exportSvg,
+      exportPng,
     }
-  }, [apiRef, zoomCenter, resetView, applyView, focusOn])
+  }, [apiRef, zoomCenter, resetView, applyView, focusOn, exportSvg, exportPng])
 
   // Rueda: zoom (listener no-pasivo para evitar scroll de página)
   useEffect(() => {
