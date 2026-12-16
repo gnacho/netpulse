@@ -423,3 +423,11 @@
     grid-template-columns: var(--devices-cols-xxl);
   }
 }
+
+/* #2372: modo privacidad: difumina los nodos con datos marcados por
+   app/src/lib/privacy.ts (IPs, MACs, nombres de dispositivo, hostnames y
+   SSIDs). Solo presentacion; el valor sigue en el DOM y vuelve con el toggle. */
+html[data-privacy="1"] [data-privacy-blur="1"] {
+  filter: blur(5px);
+  user-select: none;
+}

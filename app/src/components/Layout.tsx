@@ -30,6 +30,7 @@ import { CommandPalette } from '@/components/CommandPalette'
 import { HealthRing } from '@/components/HealthRing'
 import InstallPrompt from '@/components/InstallPrompt'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { PrivacyToggle } from '@/components/PrivacyToggle'
 import { UpdateBanner } from '@/components/UpdateBanner'
 import { AnnouncementBanner } from '@/components/AnnouncementBanner'
 import { WhatsNewBanner } from '@/components/WhatsNewBanner'
@@ -516,6 +517,7 @@ function Topbar() {
             strokeWidth={1.75}
           />
         </button>
+        <PrivacyToggle />
         <ThemeToggle />
         <BellButton />
       </div>
@@ -563,6 +565,7 @@ function MobileHeader() {
             />
           </motion.div>
         </Link>
+        <PrivacyToggle />
         <BellButton />
       </div>
     </header>

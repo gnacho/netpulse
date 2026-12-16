@@ -2709,6 +2709,8 @@
     "vsPrevious": "vs anterior"
   },
   "topbar": {
+    "privacyEnable": "Modo privacidad: difuminar direcciones y nombres",
+    "privacyDisable": "Desactivar modo privacidad",
     "alertsUnread": "Alertas, {{count}} sin leer",
     "demoMode": "Modo demo",
     "live": "En vivo",
