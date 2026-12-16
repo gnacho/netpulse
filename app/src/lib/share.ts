@@ -140,3 +140,18 @@ export function getShareScope(): ShareScope | null {
 export function isShareUnit(): boolean {
   return hasShare() && getShareScope()?.kind === 'unit' && (getShareScope()?.id ?? '') !== ''
 }
+
+/** Enlace compartido con alcance de sitio (#2266). */
+export function isShareSite(): boolean {
+  return hasShare() && getShareScope()?.kind === 'site' && (getShareScope()?.id ?? '') !== ''
+}
+
+/** Enlace compartido con alcance de un solo dispositivo (#2266). */
+export function isShareDevice(): boolean {
+  return hasShare() && getShareScope()?.kind === 'device' && (getShareScope()?.id ?? '') !== ''
+}
+
+/** Cualquiera de los alcances acotados: no pueden pedir /api/overview. */
+export function isShareScoped(): boolean {
+  return isShareUnit() || isShareSite() || isShareDevice()
+}

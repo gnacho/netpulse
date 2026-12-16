@@ -54,8 +54,9 @@ export function ShareUnitPage() {
         setRouter(detail.router ?? null)
         let list = detail.clients ?? []
         if (dRes.ok) {
-          const devs = (await dRes.json()) as { devices?: UnitClient[] }
-          if (devs.devices?.length) list = devs.devices
+          const devs = (await dRes.json()) as { items?: UnitClient[]; devices?: UnitClient[] }
+          const got = devs.items ?? devs.devices
+          if (got?.length) list = got
         }
         setClients(list)
       } catch {

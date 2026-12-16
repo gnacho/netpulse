@@ -112,7 +112,9 @@ func (s *Store) Create(hours int, singleUse bool, scopeKind, scopeID string) (id
 	h := hashToken(s.secret, raw)
 	now := db.NowMS()
 	expiresAt = now + int64(hours)*60*60*1000
-	if scopeKind != "unit" {
+	switch scopeKind {
+	case "unit", "site", "device":
+	default:
 		scopeKind = "fleet"
 		scopeID = ""
 	}
