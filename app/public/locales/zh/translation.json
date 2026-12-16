@@ -306,6 +306,18 @@
     "refreshNow": "立即刷新",
     "refreshing": "刷新中…",
     "resetView": "居中并重置视图",
+
+    "search": {
+
+      "placeholder": "按名称、IP 或 MAC 搜索",
+
+      "count": "第 {{current}} / {{total}} 个",
+
+      "noResults": "无匹配",
+
+      "clear": "清除搜索"
+
+    },
     "routerAria": "{{name}}，{{model}}，{{clients}} 个客户端",
     "sent": "发送",
     "showLabels": "显示标签",

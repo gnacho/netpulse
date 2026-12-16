@@ -1837,6 +1837,18 @@
     "refreshNow": "Refresh now",
     "refreshing": "Refreshing…",
     "resetView": "Center and reset view",
+
+    "search": {
+
+      "placeholder": "Search by name, IP or MAC",
+
+      "count": "{{current}} of {{total}}",
+
+      "noResults": "No matches",
+
+      "clear": "Clear search"
+
+    },
     "routerAria": "{{name}}, {{model}}, {{clients}} clients",
     "sent": "Sent",
     "showLabels": "Show labels",

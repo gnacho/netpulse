@@ -49,9 +49,14 @@ export interface TopologyMapApi {
   zoomIn?: () => void
   zoomOut?: () => void
   reset?: () => void
+  /** #2344: vista actual y restauración para el buscador (Escape). */
+  getView?: () => View
+  setView?: (v: View) => void
+  /** #2344: centra y encuadra el mapa en un punto (sin cambiar el layout). */
+  focusOn?: (x: number, y: number, radius?: number) => void
 }
 
-interface View {
+export interface View {
   x: number
   y: number
   w: number
@@ -630,6 +635,8 @@ interface TopologyMapProps {
   flow: boolean
   hoverLink: string | null
   onHoverLink: (id: string | null) => void
+  /** #2344: nodo seleccionado por el buscador (se atenua el resto). */
+  focusNodeId?: string | null
   /**
    * Modo etiquetado (issue #142 Fase B): si se pasa, el clic en un chip NO
    * navega a /devices sino que notifica el dispositivo para abrir el panel
@@ -654,6 +661,7 @@ export function TopologyMap({
   flow,
   hoverLink,
   onHoverLink,
+  focusNodeId = null,
   onTagDevice,
   editMode = false,
   onMoveNode,
@@ -784,14 +792,46 @@ export function TopologyMap({
     })
   }, [applyView, reduce])
 
-  // API para los botones del header
+  // #2344: centra y encuadra la vista en un punto del mapa. El layout no se
+  // toca (solo la vista); radius decide el encuadre (chip pequeno, router
+  // mayor). Respeta reduce-motion y reutiliza la vista persistida.
+  const focusOn = useCallback(
+    (x: number, y: number, radius = 40) => {
+      const w = clamp(Math.max(260, radius * 8), MIN_W, MAX_W)
+      const h = w * (VB_H / VB_W)
+      const to = clampView({ x: x - w / 2, y: y - h / 2, w, h })
+      const from = { ...viewRef.current }
+      if (reduce) {
+        applyView(to)
+        return
+      }
+      animate(0, 1, {
+        duration: 0.35,
+        ease: [0.16, 1, 0.3, 1],
+        onUpdate: (t) => {
+          applyView({
+            x: from.x + (to.x - from.x) * t,
+            y: from.y + (to.y - from.y) * t,
+            w: from.w + (to.w - from.w) * t,
+            h: from.h + (to.h - from.h) * t,
+          })
+        },
+      })
+    },
+    [applyView, reduce],
+  )
+
+  // API para los botones del header y el buscador
   useEffect(() => {
     apiRef.current = {
       zoomIn: () => zoomCenter(1 / 1.3),
       zoomOut: () => zoomCenter(1.3),
       reset: resetView,
+      getView: () => ({ ...viewRef.current }),
+      setView: (v) => applyView(v),
+      focusOn,
     }
-  }, [apiRef, zoomCenter, resetView])
+  }, [apiRef, zoomCenter, resetView, applyView, focusOn])
 
   // Rueda: zoom (listener no-pasivo para evitar scroll de página)
   useEffect(() => {
@@ -1055,8 +1095,9 @@ export function TopologyMap({
     [handleNodeClick],
   )
 
-  // -- atenuación por hover -----------------------------------------------------
-  const related = useMemo(() => (hoverNode ? relatedTo(hoverNode) : null), [hoverNode, relatedTo])
+  // -- atenuación por hover / búsqueda (#2344) ---------------------------------
+  const highlightId = hoverNode ?? focusNodeId ?? null
+  const related = useMemo(() => (highlightId ? relatedTo(highlightId) : null), [highlightId, relatedTo])
   /** chip por id (para resolver el host de un CT en tooltips) */
   const chipById = useMemo(() => new Map(chips.map((c) => [c.id, c])), [chips])
   /** nombre visible de un router por id (D8: "Puerto de <router>") */
