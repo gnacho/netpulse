@@ -43,7 +43,7 @@ func TestInferTopologySwitchUplinkNoGeneraNodoInferido(t *testing.T) {
 		}
 	}
 	for _, d := range devices {
-		if d.MAC == "BC:24:11:00:00:11" || d.MAC == "BC:24:11:00:00:13" {
+		if d.MAC == macaddr.MustParse("BC:24:11:00:00:11") || d.MAC == macaddr.MustParse("BC:24:11:00:00:13") {
 			continue // CT de un hipervisor: cuelgan de su host
 		}
 		if d.AttachTo != "" {
@@ -90,13 +90,13 @@ func TestInferTopologyHipervisorTrasSwitchSeMantiene(t *testing.T) {
 // de flota: esos estan al otro lado del puerto.
 func TestLeafSwitchClientsExcluyeOtraUnidad(t *testing.T) {
 	devices := []Device{
-		{MAC: "AA:00:00:00:00:01", RouterID: "gw", Band: "cable"},
-		{MAC: "AA:00:00:00:00:02", RouterID: "swA", Band: "cable"},
-		{MAC: "AA:00:00:00:00:03", RouterID: "swB", Band: "cable"},
+		{MAC: macaddr.MustParse("AA:00:00:00:00:01"), RouterID: "gw", Band: "cable"},
+		{MAC: macaddr.MustParse("AA:00:00:00:00:02"), RouterID: "swA", Band: "cable"},
+		{MAC: macaddr.MustParse("AA:00:00:00:00:03"), RouterID: "swB", Band: "cable"},
 	}
 	byMAC := map[string]int{}
 	for i, d := range devices {
-		byMAC[d.MAC] = i
+		byMAC[d.MAC.String()] = i
 	}
 	got := leafSwitchClients(
 		[]string{"AA:00:00:00:00:01", "AA:00:00:00:00:02", "AA:00:00:00:00:03"},
@@ -129,8 +129,8 @@ func TestClaimSwitchFdbClientsNoReclamaEnUplink(t *testing.T) {
 		}},
 	}
 	devices := []Device{
-		{MAC: "AA:00:00:00:00:11", ID: "d-aa11", RouterID: "sw-up", Band: "cable"},
-		{MAC: "E8:FF:1E:00:00:22", ID: "d-e822", RouterID: "gw", Band: "cable"},
+		{MAC: macaddr.MustParse("AA:00:00:00:00:11"), ID: "d-aa11", RouterID: "sw-up", Band: "cable"},
+		{MAC: macaddr.MustParse("E8:FF:1E:00:00:22"), ID: "d-e822", RouterID: "gw", Band: "cable"},
 	}
 	claimSwitchFdbClients(polled, devices, nil, "gw", nil, nil, nil)
 	if devices[1].AttachTo != "" {
@@ -169,10 +169,10 @@ func TestApplyPVEInfraHostSigueASusInvitados(t *testing.T) {
 		nodes: map[string]pveNode{"default|citadel-02": {Instance: "default", Node: "citadel-02"}},
 	}
 	devices := []Device{
-		{ID: "e8-ff-1e-dd-c7-ed", MAC: "E8:FF:1E:DD:C7:ED", Name: "citadel-02", RouterID: "gateway", Port: "lan4", Band: "cable"},
-		{ID: "bc-24-11-27-5c-1d", MAC: "BC:24:11:27:5C:1D", Name: "pbs", RouterID: "switch16", Port: "lan8", Band: "cable"},
-		{ID: "ca-be-4b-fa-b0-46", MAC: "CA:BE:4B:FA:B0:46", Name: "ngxpm", RouterID: "switch16", Port: "lan8", Band: "cable"},
-		{ID: "bc-24-11-a4-9e-bb", MAC: "BC:24:11:A4:9E:BB", Name: "webs", RouterID: "gateway", Port: "lan4", Band: "cable"},
+		{ID: "e8-ff-1e-dd-c7-ed", MAC: macaddr.MustParse("E8:FF:1E:DD:C7:ED"), Name: "citadel-02", RouterID: "gateway", Port: "lan4", Band: "cable"},
+		{ID: "bc-24-11-27-5c-1d", MAC: macaddr.MustParse("BC:24:11:27:5C:1D"), Name: "pbs", RouterID: "switch16", Port: "lan8", Band: "cable"},
+		{ID: "ca-be-4b-fa-b0-46", MAC: macaddr.MustParse("CA:BE:4B:FA:B0:46"), Name: "ngxpm", RouterID: "switch16", Port: "lan8", Band: "cable"},
+		{ID: "bc-24-11-a4-9e-bb", MAC: macaddr.MustParse("BC:24:11:A4:9E:BB"), Name: "webs", RouterID: "gateway", Port: "lan4", Band: "cable"},
 	}
 	applyPVEInfra(devices, nil, inv)
 	if devices[0].RouterID != "switch16" || devices[0].Port != "lan8" {

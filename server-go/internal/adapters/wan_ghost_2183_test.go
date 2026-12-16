@@ -114,7 +114,7 @@ func TestWanSegmentNeighbourLeavesNoGhost(t *testing.T) {
 
 			byMAC := map[string]Device{}
 			for _, dev := range ov.Devices {
-				byMAC[dev.MAC] = dev
+				byMAC[dev.MAC.String()] = dev
 			}
 			for _, mac := range tc.purged {
 				if n := countRows(t, d, "SELECT COUNT(*) FROM device_seen WHERE mac = ?", mac); n != 0 {
@@ -230,7 +230,8 @@ func TestExcludedNonClientsPurgeVsReadSkip(t *testing.T) {
 		t.Errorf("el cliente LAN %s no debe tocarse (filas=%d)", lanMAC, n)
 	}
 	for _, dev := range ov.Devices {
-		if dev.MAC == foreignPeer || dev.MAC == selfMAC || dev.MAC == mgmtMAC || dev.MAC == blaMAC {
+		mac := dev.MAC.String()
+		if mac == foreignPeer || mac == selfMAC || mac == mgmtMAC || mac == blaMAC {
 			t.Errorf("%s no debe aparecer en el overview: %+v", dev.MAC, dev)
 		}
 	}
@@ -287,10 +288,11 @@ func TestGetDevicesPurgesWanAndHidesNonPurgeableGhosts(t *testing.T) {
 	devs := l.GetDevices(t.Context())
 	foundLAN := false
 	for _, dev := range devs {
-		if dev.MAC == peer || dev.MAC == neighbour || dev.MAC == foreignPeer {
+		mac := dev.MAC.String()
+		if mac == peer || mac == neighbour || mac == foreignPeer {
 			t.Errorf("GetDevices devolvió una MAC excluida: %+v", dev)
 		}
-		if dev.MAC == lanMAC {
+		if mac == lanMAC {
 			foundLAN = true
 		}
 	}
