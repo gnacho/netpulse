@@ -17,6 +17,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - Enrolling a new unit starts in the Add unit form: once the router is created, the 8-character code and its curl are generated there (creating the agent token if needed), and both the form and the unit page show a live countdown to the 10 minute expiry with an explicit expired state (#2268).
 - Shared links can be single use: the link is redeemed once for a read-only session (same expiry and scope as the link) via `POST /api/share/redeem`, so the dashboard polling does not consume it; the link itself stops working afterwards. The share list now shows single-use links and their last use (#2266).
 - Insights in Reports: an outage timeline built from gaps between 5-minute buckets with the last data measured just before each gap (context only, never a cause, and a warning when latency was already rising), the busiest hours of the last 30 days ranked by traffic, CPU or latency from the rollup, and a typical-week presence heatmap (weekday by hour, client-hours) from the existing presence history. Backed by `GET /api/reports/outages`, `/api/reports/busiest` and `/api/reports/presence-week` (#2374).
+- Privacy mode toggle in the topbar (remembered per browser, presentation only): blurs data text across the UI, covering IPs, MACs, device names, hostnames and SSIDs while interface labels stay readable, so a screenshot can be shared as is. Anything whose text is not a UI translation string is treated as data, and the blur is reapplied after React re-renders (#2372).
 
 ### Changed
 

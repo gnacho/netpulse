@@ -129,6 +129,8 @@
     "leaseRenewsDays": "{{d}} 天 {{h}} 小时 {{min}} 分后续约"
   },
   "topbar": {
+    "privacyEnable": "隐私模式：模糊地址和名称",
+    "privacyDisable": "关闭隐私模式",
     "alertsUnread": "告警，{{count}} 条未读",
     "demoMode": "演示模式",
     "live": "实时",

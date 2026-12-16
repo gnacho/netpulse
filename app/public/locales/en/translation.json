@@ -2709,6 +2709,8 @@
     "vsPrevious": "vs previous"
   },
   "topbar": {
+    "privacyEnable": "Privacy mode: blur addresses and names",
+    "privacyDisable": "Turn off privacy mode",
     "alertsUnread": "Alerts, {{count}} unread",
     "demoMode": "Demo mode",
     "live": "Live",
