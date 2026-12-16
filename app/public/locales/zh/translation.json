@@ -1341,6 +1341,7 @@
     },
     "hints": {
       "firmware-series-eol": "该 OpenWrt 系列不再接收安全更新。升级前请检查设备是否支持当前系列：https://openwrt.org/toh/start（安全政策：https://openwrt.org/docs/guide-developer/security）。",
+      "internet-exit-changed": "设备更改了承载默认路由的接口。请检查这是预期的故障切换、VPN 隧道还是手动更改。",
       "agent-down": "检查路由器电源与连接。若无法恢复，请从 LuCI 重装探针。",
       "agent-down-ssh": "检查路由器的电源与连接。若无法恢复，请从 LuCI 重装探针。",
       "agent-outdated": "从“设置 > 探针”更新探针（更新按钮）。若是 NetGrip 面板，请从其自己的面板更新。",
@@ -1572,6 +1573,10 @@
       "firmware-series-eol": {
         "title": "OpenWrt 系列不再受支持",
         "description": "{{router}}：OpenWrt {{series}} 不再接收安全更新；升级前请检查设备支持列表"
+      },
+      "internet-exit-changed": {
+        "title": "互联网出口已更改为 {{to}}",
+        "description": "{{router}}：默认路由已从 {{from}} 移到 {{to}}"
       },
       "unverified-mac": {
         "title": "{{router}} 上的未证实设备",

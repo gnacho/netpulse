@@ -148,6 +148,7 @@
     },
     "hints": {
       "firmware-series-eol": "Esta serie de OpenWrt ya no recibe parches de seguridad. Comprueba si tu equipo es compatible con la serie actual antes de actualizar: https://openwrt.org/toh/start (política de seguridad: https://openwrt.org/docs/guide-developer/security).",
+      "internet-exit-changed": "La unidad cambió la interfaz que lleva la ruta por defecto. Comprueba si fue un failover esperado, un túnel VPN o un cambio manual.",
       "agent-down": "Comprueba la alimentación y la conexión del router; si no se recupera, reinstala el agente desde LuCI.",
       "agent-down-ssh": "Comprueba la alimentación y la conexión del router; si no se recupera, reinstala el agente desde LuCI.",
       "agent-outdated": "Actualiza el agente desde Ajustes, Agentes (botón Actualizar); si es un panel NetGrip, actualiza desde su propio panel.",
@@ -379,6 +380,10 @@
       "firmware-series-eol": {
         "title": "Serie de OpenWrt sin soporte",
         "description": "{{router}}: OpenWrt {{series}} ya no recibe parches de seguridad; comprueba la lista de equipos compatibles antes de actualizar"
+      },
+      "internet-exit-changed": {
+        "title": "Salida a Internet cambiada a {{to}}",
+        "description": "{{router}}: la ruta por defecto pasó de {{from}} a {{to}}"
       },
       "unverified-mac": {
         "title": "Dispositivo sin verificar en {{router}}",
