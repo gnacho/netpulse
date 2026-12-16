@@ -19,6 +19,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - Insights in Reports: an outage timeline built from gaps between 5-minute buckets with the last data measured just before each gap (context only, never a cause, and a warning when latency was already rising), the busiest hours of the last 30 days ranked by traffic, CPU or latency from the rollup, and a typical-week presence heatmap (weekday by hour, client-hours) from the existing presence history. Backed by `GET /api/reports/outages`, `/api/reports/busiest` and `/api/reports/presence-week` (#2374).
 - Privacy mode toggle in the topbar (remembered per browser, presentation only): blurs data text across the UI, covering IPs, MACs, device names, hostnames and SSIDs while interface labels stay readable, so a screenshot can be shared as is. Anything whose text is not a UI translation string is treated as data, and the blur is reapplied after React re-renders (#2372).
 
+- The topology draws every internet connection of a multi-WAN gateway: the primary stays where the WAN sits today and each backup runs beside it, dashed while it carries no traffic and labelled with its state (active, idle or down). The links table lists one row per backup. A unit with a single uplink renders exactly as before (#2343).
+
 ### Changed
 
 - A name changed in the switch firmware reaches the panel on its own: the adopted hostname is remembered, and the console is read again only while the row still carries it and at most once every six hours, so a rename on the device propagates without turning into periodic logins against a console that holds a single session. A name typed in the panel is never overwritten, and from that moment the unit is out of the path (#2366).

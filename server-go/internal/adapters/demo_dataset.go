@@ -41,7 +41,16 @@ func canonRouters() []Router {
 		{ID: "flint2", Name: "Gateway", Model: "GL.iNet Flint 2 (GL-MT6000)", ModelShort: "GL.iNet Flint 2",
 			Role: "Gateway principal", RoleBadge: "Principal", IP: "192.168.8.1", Status: "online",
 			Health: 98, CPU: iptr(23), RAM: iptr(41), Temp: iptr(54), Uptime: "32d 14h", Clients: 26,
-			Backhaul:  "cable",
+			Backhaul: "cable",
+			// #2343: dos conexiones a Internet (la fibra activa y un 5G de
+			// respaldo en espera) para que el mapa enseñe el WAN de respaldo.
+			MultiWan: &MultiWanInfo{
+				Mode: "failover", Managed: true, Active: "wan", Primary: "wan",
+				Uplinks: []WanUplink{
+					{Name: "wan", Proto: "pppoe", Port: "eth1", IP: "84.122.x.x", Up: true, Active: true, Primary: true, Online: "online"},
+					{Name: "5g", Proto: "dhcp", IP: "10.64.0.2", Up: true, Metered: true, Online: "online"},
+				},
+			},
 			Sparkline: []float64{8, 6, 5, 5, 6, 9, 18, 32, 41, 38, 35, 44, 52, 48, 45, 55, 68, 84, 96, 120, 150, 110, 84, 40}},
 		{ID: "living", Name: "Salón", Model: "OpenWrt AP (Xiaomi AX3000T)", ModelShort: "Xiaomi AX3000T",
 			Role: "Punto de acceso", RoleBadge: "AP", IP: "192.168.8.2", Status: "online",

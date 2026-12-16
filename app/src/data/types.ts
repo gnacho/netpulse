@@ -43,6 +43,10 @@ export interface Router {
   type?: string
   /** #2269: sitio de la unidad (etiqueta libre). Ausente si no configurado. */
   site?: string
+  /** #2343: conexiones a Internet de la unidad y cuál lleva el tráfico.
+   *  Ausente si la unidad no lo reporta; la topología pinta los uplinks de
+   *  respaldo cuando hay dos o más. */
+  multiWan?: MultiWanInfo
   /** #1757: bridge VLAN filtering por puerto (id, tagged, pvid y nombre de
    *  LuCI). La topología cruza el puerto del cliente con esta lista para
    *  etiquetar su VLAN. Ausente si la unidad no lo reporta. */

@@ -104,10 +104,15 @@ export interface TopoLink {
   wifi?: boolean
   /** #2269: enlace entre unidades de sitios distintos (trazo discontinuo) */
   interSite?: boolean
+  /** #2343: WAN de respaldo que no lleva el tráfico (trazo discontinuo) */
+  wanInactive?: boolean
   /** posición de la etiqueta del enlace (sin etiqueta si label='') */
   lx: number
   ly: number
   label: string
+  /** #2343: clave i18n de la etiqueta cuando se traduce (p. ej. WAN de respaldo) */
+  labelKey?: string
+  labelVars?: Record<string, string | number>
   width: number
   /** nº de paquetes animados simultáneos (∝ Mbps; guardrail global ≤60) */
   packets: number
@@ -1703,6 +1708,16 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
   let ci = routerNodes.length + 1 // +1 = Internet (añadido tras los routers)
   for (const c of chips) { const ref = collidables[ci]!; c.x = ref.x; c.y = ref.y; ci++ }
 
+  // #2343: uplinks extra del gateway (multi-WAN). El principal sigue en el
+  // enlace WAN de siempre; los demas se dibujan al lado, discontinuos
+  // mientras no llevan el trafico. Con una sola conexion no hay extras.
+  const wanUplinks =
+    gatewayNode?.router.multiWan && gatewayNode.router.multiWan.uplinks.length >= 2
+      ? gatewayNode.router.multiWan.uplinks
+      : []
+  const wanPrimary = wanUplinks.find((u) => u.primary) ?? wanUplinks.find((u) => u.active) ?? wanUplinks[0]
+  const wanBackups = wanUplinks.filter((u) => u !== wanPrimary)
+
   // -- enlaces -----------------------------------------------------------------
   const links: TopoLink[] = []
   if (gatewayNode) {
@@ -2016,6 +2031,29 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
     }
   }
 
+  // #2343: enlaces de los WAN de respaldo. Van despues de la reconciliacion
+  // semantica porque el servidor solo conoce el enlace 'wan' principal; asi
+  // no los absorbe el mapa derivadoByKey (misma pareja internet->gateway).
+  if (gatewayNode) {
+    wanBackups.forEach((u, i) => {
+      const dir = i % 2 === 0 ? -1 : 1
+      const off = 34 + Math.floor(i / 2) * 22
+      const start = pos(internetNode.x, internetNode.y, 90 - dir * off, internetNode.r + 4)
+      const end = pos(gatewayNode.x, gatewayNode.y, 270 + dir * off, gatewayNode.r)
+      const my = Math.round((start.y + end.y) / 2)
+      const state = u.active ? 'Active' : u.up ? 'Idle' : 'Down'
+      links.push({
+        id: `wan-backup-${i + 1}`, kind: 'wan',
+        d: `M ${start.x} ${start.y} C ${start.x + dir * 38} ${my}, ${end.x + dir * 38} ${my}, ${end.x} ${end.y}`,
+        lx: Math.round((start.x + end.x) / 2) + dir * 46, ly: my,
+        label: '', labelKey: `topology.links.wanBackup${state}`, labelVars: { name: u.name },
+        width: 2, ...flowFor(0, !!u.active),
+        wanInactive: !u.active,
+        from: 'internet', to: gatewayNode.id,
+      })
+    })
+  }
+
   /** Guardrail de rendimiento: máx ~60 paquetes simultáneos (mockup) */
   let totalPackets = links.reduce((acc, l) => acc + l.packets, 0)
   if (totalPackets > 60) {
@@ -2118,6 +2156,25 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       ping: fmtPing(wan.latencyMs), signal: '—',
       tone: 'ok', statusLabel: 'common.status.online',
       spark: gatewayNode.router.sparkline, sparkColor: COLOR.accent,
+    })
+    // #2343: una fila por WAN de respaldo, con su estado real (activa, en
+    // espera o caida); el trafico de esa conexion no se mide, "—".
+    wanBackups.forEach((u, i) => {
+      const active = !!u.active
+      const down = !u.up
+      backhauls.push({
+        id: `wan-backup-${i + 1}`, a: gatewayNode.router.name, b: 'Internet', kind: 'wan',
+        type: 'topology.links.backupWan',
+        speed: u.name,
+        ping: '—', signal: '—',
+        tone: active ? 'ok' : down ? 'danger' : 'warn',
+        statusLabel: active
+          ? 'routerDetail.multiWan.active'
+          : down
+            ? 'routerDetail.multiWan.offline'
+            : 'routerDetail.multiWan.standby',
+        spark: gatewayNode.router.sparkline, sparkColor: active ? COLOR.accent : COLOR.warn,
+      })
     })
   }
   for (const node of [...apNodes, ...switchNodes]) {
