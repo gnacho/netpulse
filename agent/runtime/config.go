@@ -24,6 +24,36 @@ func (e *ConfigError) Error() string {
 	return "falta " + e.Key + " (env o " + DefaultEnvFile + ")"
 }
 
+// ConfigSnapshot lee las variables de config (env del proceso y fichero, el
+// env gana) SIN fail-fast, para el comando doctor: permite ver que falta
+// aunque el arranque normal no pueda empezar. Devuelve los valores efectivos y
+// la ruta del env file resuelta.
+func ConfigSnapshot(envFile string) (map[string]string, string) {
+	if envFile == "" {
+		envFile = os.Getenv("NETPULSE_ENV_FILE")
+		if envFile == "" {
+			envFile = DefaultEnvFile
+		}
+	}
+	fromFile := loadEnvFile(envFile)
+	get := func(key string) string {
+		if v := os.Getenv(key); v != "" {
+			return v
+		}
+		return fromFile[key]
+	}
+	keys := []string{
+		"NETPULSE_SERVER", "NETPULSE_TOKEN", "NETPULSE_SLUG", "NETPULSE_SERVER_FP",
+		"NETPULSE_PAIRING_TOKEN", "NETPULSE_INTERVAL", "NETPULSE_LOG_LEVEL",
+		"NETPULSE_WAN_TARGET", "NETPULSE_GW_TARGET", "NETPULSE_SCAN_INTERVAL",
+	}
+	out := make(map[string]string, len(keys))
+	for _, k := range keys {
+		out[k] = get(k)
+	}
+	return out, envFile
+}
+
 // LoadConfigFromEnv lee la config del entorno del proceso y del env file
 // (el env del proceso gana). envFile vacío respeta NETPULSE_ENV_FILE y, en
 // su defecto, DefaultEnvFile. Fail-fast si falta lo obligatorio.
