@@ -7,8 +7,9 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
-### Added
+## [2.59.0] - 2026-12-16
 
+### Added
 - The connection panel and the Internet node of the topology now show the ISP name and connection type you declare in Settings (fiber, cable, DSL, cellular, satellite, fixed wireless, other), instead of the hardcoded "fiber" label. Both are manual, stored per server, and fill the `isp` field that the topology already rendered but never populated in live mode (#2371).
 - New `netpulse-agent doctor` command: in one pass it reports the config seen (token never printed), optional binaries, ubus objects, a local probe summary, server health and whether the agent SSE stream opens, with `--json` and a single `--report` line for the hardware matrix (#2372).
 - The agent payload wire format is pinned by golden fixtures for each pusher kind (native full push, native wireless-only event push, NetGrip embedded with MQTT, external pusher): byte-for-byte `json.Marshal` comparison plus unmarshal roundtrip, regenerable with `go test ./probe -run TestPayloadGolden -update-golden` (#2372).
@@ -19,15 +20,11 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - Insights in Reports: an outage timeline built from gaps between 5-minute buckets with the last data measured just before each gap (context only, never a cause, and a warning when latency was already rising), the busiest hours of the last 30 days ranked by traffic, CPU or latency from the rollup, and a typical-week presence heatmap (weekday by hour, client-hours) from the existing presence history. Backed by `GET /api/reports/outages`, `/api/reports/busiest` and `/api/reports/presence-week` (#2374).
 - Shared links can now be scoped to one site or one device besides the whole fleet or one unit, with read-only views for each scope. A device link only ever returns that device's MAC and a site link filters units and devices to that site, both enforced in the API and the route allowlist (#2266).
 - Privacy mode toggle in the topbar (remembered per browser, presentation only): blurs data text across the UI, covering IPs, MACs, device names, hostnames and SSIDs while interface labels stay readable, so a screenshot can be shared as is. Anything whose text is not a UI translation string is treated as data, and the blur is reapplied after React re-renders (#2372).
-
 - The topology draws every internet connection of a multi-WAN gateway: the primary stays where the WAN sits today and each backup runs beside it, dashed while it carries no traffic and labelled with its state (active, idle or down). The links table lists one row per backup. A unit with a single uplink renders exactly as before (#2343).
-
 - The topology has a search box over the canvas that matches a router, node or device by name, IP or MAC (MAC also without separators). Typing selects the first match, centres and frames the map on it without moving any node, Enter cycles through the matches and Escape clears the search and restores the previous view (#2344).
-
 - The topology can be exported as a self-contained SVG or PNG for a ticket or forum post. A notice before the download states that the file drops MAC and IP addresses: only device names, links, ports and bands stay, and the export keeps the current theme and layout (#2345).
 
 ### Changed
-
 - A name changed in the switch firmware reaches the panel on its own: the adopted hostname is remembered, and the console is read again only while the row still carries it and at most once every six hours, so a rename on the device propagates without turning into periodic logins against a console that holds a single session. A name typed in the panel is never overwritten, and from that moment the unit is out of the path (#2366).
 - The dashboard now alerts when the interface carrying a unit's default route changes (the Internet exit of its site): the change must be confirmed in two consecutive probes, the first observation is silent so a server restart announces nothing, and an empty value from old agents is ignored (#2269).
 
