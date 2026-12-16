@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Check, ChevronRight, Maximize, Pencil, RefreshCw, RotateCcw, Search, Tag, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, ChevronRight, Download, Maximize, Pencil, RefreshCw, RotateCcw, Search, Tag, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { LegendCard, LegendSheet } from '@/components/topology/LegendCard'
@@ -116,6 +117,8 @@ export default function Topology() {
   })
   const [hoverLink, setHoverLink] = useState<string | null>(null)
   const mapApi = useRef<TopologyMapApi>({})
+  // #2345: exportacion del mapa (SVG/PNG sin MAC ni IP) con aviso previo.
+  const [exportOpen, setExportOpen] = useState(false)
 
   // Etiquetado manual (issue #142 Fase B): clic en un chip abre el panel de
   // overrides con esa MAC preseleccionada. Solo admin y modo live.
@@ -395,6 +398,21 @@ export default function Topology() {
           >
             {zoomControls}
           </motion.div>
+          <motion.div
+            {...controlMotion(4)}
+            className="flex items-center gap-0.5 rounded-xl border border-border bg-surface p-1"
+          >
+            <button
+              type="button"
+              onClick={() => setExportOpen(true)}
+              aria-label={t('topology.export.button')}
+              title={t('topology.export.button')}
+              className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-text-secondary transition-colors hover:bg-hover hover:text-accent"
+            >
+              <Download className="h-4 w-4" strokeWidth={1.75} />
+              <span className="hidden sm:inline">{t('topology.export.button')}</span>
+            </button>
+          </motion.div>
           {canEdit && (
             <motion.div
               {...controlMotion(4)}
@@ -537,6 +555,38 @@ export default function Topology() {
         </div>
         <LinksTable model={model} hoverLink={hoverLink} onHoverLink={setHoverLink} />
       </div>
+
+      {/* #2345: aviso previo a la descarga (sin MAC ni IP en el fichero). */}
+      <Dialog open={exportOpen} onOpenChange={setExportOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('topology.export.title')}</DialogTitle>
+            <DialogDescription>{t('topology.export.notice')}</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                mapApi.current.exportSvg?.()
+                setExportOpen(false)
+              }}
+              className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-text-secondary transition-colors hover:border-accent/40 hover:text-accent"
+            >
+              {t('topology.export.svg')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void mapApi.current.exportPng?.()
+                setExportOpen(false)
+              }}
+              className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90"
+            >
+              {t('topology.export.png')}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Etiquetado manual de hardware (issue #142 Fase B): clic en un chip
           abre este panel con la MAC preseleccionada; también se abre desde el

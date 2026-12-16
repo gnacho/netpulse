@@ -1837,6 +1837,13 @@
     "refreshNow": "Refrescar ahora",
     "refreshing": "Actualizando…",
     "resetView": "Centrar y restablecer vista",
+    "export": {
+      "button": "Exportar",
+      "title": "Exportar el mapa",
+      "notice": "El archivo quita las direcciones MAC e IP; solo quedan nombres de dispositivos, enlaces, puertos y bandas.",
+      "svg": "Descargar SVG",
+      "png": "Descargar PNG"
+    },
 
     "search": {
 

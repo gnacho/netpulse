@@ -23,6 +23,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 - The topology has a search box over the canvas that matches a router, node or device by name, IP or MAC (MAC also without separators). Typing selects the first match, centres and frames the map on it without moving any node, Enter cycles through the matches and Escape clears the search and restores the previous view (#2344).
 
+- The topology can be exported as a self-contained SVG or PNG for a ticket or forum post. A notice before the download states that the file drops MAC and IP addresses: only device names, links, ports and bands stay, and the export keeps the current theme and layout (#2345).
+
 ### Changed
 
 - A name changed in the switch firmware reaches the panel on its own: the adopted hostname is remembered, and the console is read again only while the row still carries it and at most once every six hours, so a rename on the device propagates without turning into periodic logins against a console that holds a single session. A name typed in the panel is never overwritten, and from that moment the unit is out of the path (#2366).
