@@ -172,18 +172,59 @@ func TestShareRevoked401(t *testing.T) {
 	}
 }
 
-// Fase 1: la API no ofrece single use; el flag se ignora y el enlace se puede
-// reutilizar hasta caducar. El single use real (y su atomicidad) se prueba en
-// el paquete sharelink.
-func TestShareSingleUseNotOffered(t *testing.T) {
+// #2266: single use real. El enlace se canjea una vez por una sesion de solo
+// lectura; la sesion vale para las siguientes peticiones (con lista blanca) y
+// el enlace gastado ya no canjea ni sirve como bearer. Uno reutilizable no se
+// consume en el canje.
+func TestShareSingleUseRedeemFlow(t *testing.T) {
 	srv := makeShareTestServer(t)
 	_, token := createShare(t, srv, 24, true)
-	for i := 1; i <= 2; i++ {
-		res := shareReq(t, srv.URL, http.MethodGet, "/api/overview", token)
-		res.Body.Close()
-		if res.StatusCode != http.StatusOK {
-			t.Fatalf("uso %d: got %d want 200 (single use no debe ofrecerse)", i, res.StatusCode)
+	redeem := func(tok string) (*http.Response, map[string]any) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", srv.URL+"/api/share/redeem", strings.NewReader(fmt.Sprintf(`{"token":%q}`, tok)))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("redeem: %v", err)
 		}
+		return res, readJSON(t, res)
+	}
+	res, body := redeem(token)
+	if res.StatusCode != http.StatusOK || body["singleUse"] != true || body["session"] == "" {
+		t.Fatalf("canje: %d %v", res.StatusCode, body)
+	}
+	session, _ := body["session"].(string)
+	for i := 0; i < 2; i++ {
+		r := shareReq(t, srv.URL, http.MethodGet, "/api/overview", session)
+		r.Body.Close()
+		if r.StatusCode != http.StatusOK {
+			t.Fatalf("sesion uso %d: got %d want 200", i, r.StatusCode)
+		}
+	}
+	r := shareReq(t, srv.URL, http.MethodPost, "/api/alerts/read", session)
+	r.Body.Close()
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("sesion POST: got %d want 403", r.StatusCode)
+	}
+	res2, body2 := redeem(token)
+	if res2.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("segundo canje: %d %v, esperaba 401", res2.StatusCode, body2)
+	}
+	rl := shareReq(t, srv.URL, http.MethodGet, "/api/overview", token)
+	rl.Body.Close()
+	if rl.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("enlace gastado como bearer: got %d want 401", rl.StatusCode)
+	}
+
+	_, reusable := createShare(t, srv, 24, false)
+	res4, body4 := redeem(reusable)
+	if res4.StatusCode != http.StatusOK || body4["singleUse"] != false {
+		t.Fatalf("canje reutilizable: %d %v", res4.StatusCode, body4)
+	}
+	rr := shareReq(t, srv.URL, http.MethodGet, "/api/overview", reusable)
+	rr.Body.Close()
+	if rr.StatusCode != http.StatusOK {
+		t.Fatalf("reutilizable tras canje: got %d want 200", rr.StatusCode)
 	}
 }
 

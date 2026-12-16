@@ -1872,6 +1872,10 @@
   "settings": {
     "share": {
       "scopeLabel": "Scope",
+      "singleUse": "Single use",
+      "singleUseBadge": "single use",
+      "lastUsed": "last used {{when}}",
+      "neverUsed": "never used",
       "scopeFleet": "Whole fleet",
       "scopeUnit": "One unit",
       "unitLabel": "Unit",

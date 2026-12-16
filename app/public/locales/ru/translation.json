@@ -1895,6 +1895,10 @@
   "settings": {
     "share": {
       "scopeLabel": "Охват",
+      "singleUse": "Однократный",
+      "singleUseBadge": "однократный",
+      "lastUsed": "последнее использование {{when}}",
+      "neverUsed": "не использовался",
       "scopeFleet": "Весь парк",
       "scopeUnit": "Одно устройство",
       "unitLabel": "Устройство",

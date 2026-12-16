@@ -13,6 +13,7 @@ interface ShareLink {
   id: string
   createdAt: number
   expiresAt: number
+  singleUse?: boolean
   uses: number
   lastUsedAt: number
   revoked: boolean
@@ -34,6 +35,9 @@ export function ShareLinksCard() {
   const [scopeKind, setScopeKind] = useState<'fleet' | 'unit'>('fleet')
   const [scopeId, setScopeId] = useState('')
   const [hours, setHours] = useState(24)
+  // #2266: un enlace de un solo uso se canjea una vez por una sesion de solo
+  // lectura (el panel no lo consume en cada refresco).
+  const [singleUse, setSingleUse] = useState(false)
   const [created, setCreated] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -61,7 +65,7 @@ export function ShareLinksCard() {
       const res = await fetch('/api/share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hours, scopeKind, scopeId: scopeKind === 'unit' ? scopeId : '' }),
+        body: JSON.stringify({ hours, singleUse, scopeKind, scopeId: scopeKind === 'unit' ? scopeId : '' }),
       })
       if (!res.ok) {
         setErr(t('settings.share.error'))
@@ -135,6 +139,15 @@ export function ShareLinksCard() {
             </select>
           </label>
         )}
+        <label className="flex cursor-pointer items-center gap-2 text-caption text-text-muted">
+          <input
+            type="checkbox"
+            checked={singleUse}
+            onChange={(e) => setSingleUse(e.target.checked)}
+            className="h-4 w-4 accent-accent"
+          />
+          {t('settings.share.singleUse')}
+        </label>
         <button
           type="button"
           onClick={() => void create()}
@@ -167,7 +180,17 @@ export function ShareLinksCard() {
             className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 text-caption"
           >
             <span className={l.revoked ? 'text-text-muted line-through' : 'text-text-secondary'}>
+              {l.singleUse && (
+                <span className="mr-1.5 rounded bg-elevated px-1.5 py-0.5 text-[10px] font-semibold uppercase text-text-muted">
+                  {t('settings.share.singleUseBadge')}
+                </span>
+              )}
               {fmt(l.expiresAt)} · {t('settings.share.usesLabel', { count: l.uses })}
+              <span className="ml-2 text-text-muted">
+                {l.lastUsedAt > 0
+                  ? t('settings.share.lastUsed', { when: fmt(l.lastUsedAt) })
+                  : t('settings.share.neverUsed')}
+              </span>
             </span>
             {!l.revoked && (
               <button

@@ -662,6 +662,9 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	mux.Handle("POST /api/share", auth.RequireAdmin(http.HandlerFunc(s.handleShareCreate)))
 	mux.Handle("GET /api/share", auth.RequireAdmin(http.HandlerFunc(s.handleShareList)))
 	mux.Handle("DELETE /api/share/{id}", auth.RequireAdmin(http.HandlerFunc(s.handleShareRevoke)))
+	// #2266: canje publico de un enlace de un solo uso por una sesion de solo
+	// lectura (rate limited por IP como el login).
+	mux.HandleFunc("POST /api/share/redeem", s.handleShareRedeem)
 
 	// --- Collector sidecar (#328): series de latencia/disponibilidad ---
 	mux.HandleFunc("GET /api/collector/metrics", s.handleCollectorMetrics)
