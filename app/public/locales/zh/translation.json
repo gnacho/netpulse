@@ -3706,5 +3706,31 @@
         "caption": "导航、日期和数字都会跟随所选语言。"
       }
     }
+  },
+  "switchFirmware": {
+    "title": "网管交换机",
+    "subtitle": "这些交换机没有探针，也不支持 sysupgrade：镜像会上传到它们自己的 Web 控制台。服务器在发送前先校验 CRC。",
+    "running": "运行中",
+    "chooseImage": "选择镜像",
+    "flash": "更新",
+    "flashing": "更新中",
+    "image": "镜像",
+    "validated": "CRC 0xb001 已校验",
+    "uploadOk": "镜像 {{version}} 已校验（{{size}}）。现在可以更新该交换机。",
+    "uploadFailed": "镜像被拒绝",
+    "flashFailed": "刷写未能启动",
+    "imageUnknown": "未知版本",
+    "stateUploading": "正在把镜像上传到交换机。请勿断电。",
+    "stateRebooting": "镜像已写入。正在等待交换机恢复。",
+    "stateDone": "已更新：从 {{from}} 到 {{version}}。",
+    "stateFailed": "刷写失败",
+    "confirmTitle": "更新 {{name}} 的固件",
+    "confirmText": "镜像将写入交换机的闪存，交换机会自行重启。",
+    "confirmSwitch": "交换机",
+    "confirmVersion": "版本",
+    "noFallback": "此板没有 A/B 槽位。写入过程中断电，只能用 SPI 编程夹救回。",
+    "typeSlug": "输入 {{slug}} 以确认",
+    "flashNow": "写入固件",
+    "deviceName": "交换机在固件里自称 {{name}}"
   }
 }
