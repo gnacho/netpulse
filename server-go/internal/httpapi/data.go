@@ -268,12 +268,20 @@ func fmtContractPlan(down, up float64) string {
 // handleRouters: {routers: [Router…]}.
 func (s *server) handleRouters(w http.ResponseWriter, r *http.Request) {
 	routers := s.adapter.GetRouters(r.Context())
-	// #2266 fase 2: un enlace de alcance "unit" solo ve su unidad.
-	if kind, id := auth.ShareScopeFromContext(r.Context()); kind == "unit" {
+	// #2266: un enlace acotado solo ve su unidad, las unidades de su sitio o
+	// ninguna (un enlace de dispositivo no enseña la flota).
+	if kind, id := auth.ShareScopeFromContext(r.Context()); kind == "unit" || kind == "site" || kind == "device" {
 		only := make([]adapters.Router, 0, 1)
 		for _, rt := range routers {
-			if rt.ID == id {
-				only = append(only, rt)
+			switch kind {
+			case "unit":
+				if rt.ID == id {
+					only = append(only, rt)
+				}
+			case "site":
+				if strings.TrimSpace(rt.Site) == id {
+					only = append(only, rt)
+				}
 			}
 		}
 		routers = only
@@ -314,14 +322,37 @@ func (s *server) handleDevices(w http.ResponseWriter, r *http.Request) {
 		query = string([]rune(query)[:100])
 	}
 	routerID := q.Get("routerId")
-	// #2266 fase 2: con alcance "unit" solo se pueden ver los dispositivos de
-	// esa unidad; pedir otra es 403, no una lista vacia silenciosa.
-	if kind, id := auth.ShareScopeFromContext(r.Context()); kind == "unit" {
-		if routerID != "" && routerID != id {
+	// #2266: alcance del enlace compartido. unit: solo su unidad (pedir otra
+	// es 403); site: solo las unidades de ese sitio (pedir otra unidad, 403);
+	// device: solo ese dispositivo, pase lo que pase en los filtros.
+	scopeKind, scopeID := auth.ShareScopeFromContext(r.Context())
+	var shareMAC macaddr.MAC
+	var shareSiteRouters map[string]bool
+	switch scopeKind {
+	case "unit":
+		if routerID != "" && routerID != scopeID {
 			writeError(w, http.StatusForbidden, "forbidden_share_scope")
 			return
 		}
-		routerID = id
+		routerID = scopeID
+	case "site":
+		shareSiteRouters = map[string]bool{}
+		for _, rt := range s.adapter.GetRouters(r.Context()) {
+			if strings.TrimSpace(rt.Site) == scopeID {
+				shareSiteRouters[rt.ID] = true
+			}
+		}
+		if routerID != "" && !shareSiteRouters[routerID] {
+			writeError(w, http.StatusForbidden, "forbidden_share_scope")
+			return
+		}
+	case "device":
+		m, err := macaddr.Parse(scopeID)
+		if err != nil {
+			writeError(w, http.StatusForbidden, "forbidden_share_scope")
+			return
+		}
+		shareMAC = m
 	}
 	band := q.Get("band")
 	typ := q.Get("type")
@@ -342,9 +373,23 @@ func (s *server) handleDevices(w http.ResponseWriter, r *http.Request) {
 	}
 
 	items := s.adapter.GetDevices(r.Context())
+	// visibleByShare aplica el alcance del enlace: device solo ve su MAC y
+	// site solo los dispositivos de las unidades de ese sitio.
+	visibleByShare := func(d adapters.Device) bool {
+		if shareMAC.IsValid() && d.MAC != shareMAC {
+			return false
+		}
+		if shareSiteRouters != nil && !shareSiteRouters[d.RouterID] {
+			return false
+		}
+		return true
+	}
 	typeCounts := map[string]int{}
 	for _, d := range items {
 		if d.WanSide && !includeWan {
+			continue
+		}
+		if !visibleByShare(d) {
 			continue
 		}
 		typeCounts[d.Type]++
@@ -353,6 +398,9 @@ func (s *server) handleDevices(w http.ResponseWriter, r *http.Request) {
 	for _, d := range items {
 		if d.WanSide && !includeWan {
 			continue // #2183: fuera del inventario de la LAN
+		}
+		if !visibleByShare(d) {
+			continue
 		}
 		if routerID != "" && d.RouterID != routerID {
 			continue

@@ -1,5 +1,7 @@
 import { ShareUnitPage } from '@/components/ShareUnitPage'
-import { isShareUnit } from '@/lib/share'
+import { ShareSitePage } from '@/components/ShareSitePage'
+import { ShareDevicePage } from '@/components/ShareDevicePage'
+import { isShareDevice, isShareSite, isShareUnit } from '@/lib/share'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Route, Routes } from 'react-router'
@@ -50,7 +52,20 @@ export default function App() {
           </AuthGate>
         }
       >
-        <Route index element={isShareUnit() ? <ShareUnitPage /> : <Home />} />
+        <Route
+          index
+          element={
+            isShareUnit() ? (
+              <ShareUnitPage />
+            ) : isShareSite() ? (
+              <ShareSitePage />
+            ) : isShareDevice() ? (
+              <ShareDevicePage />
+            ) : (
+              <Home />
+            )
+          }
+        />
         <Route path="routers" element={<Routers />} />
         <Route path="routers/:id" element={<RouterDetail />} />
         {/* La vista de agentes vive ahora como sección de /routers (#284):

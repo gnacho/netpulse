@@ -48,7 +48,7 @@ import { VM_SUPPORTED } from '@/data/types'
 import { snoozeUntil } from '@/lib/snooze'
 import type { SnoozeWhen } from '@/lib/snooze'
 import { probeHealth } from '@/lib/backend'
-import { isShareUnit } from '@/lib/share'
+import { isShareScoped } from '@/lib/share'
 import { hasShare } from '@/lib/share'
 import {
   adguard as mockAdGuard,
@@ -863,9 +863,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         startDemo()
         return
       }
-      // #2266 fase 2: un enlace de unidad no puede pedir /api/overview. La
-      // vista (ShareUnitPage) carga su unidad y sus dispositivos por su cuenta.
-      if (isShare && isShareUnit()) {
+      // #2266: un enlace acotado (unidad, sitio o dispositivo) no puede pedir
+      // /api/overview. La vista (Share*Page) carga sus datos por su cuenta.
+      if (isShare && isShareScoped()) {
         setConnectionStatusTracked('connected')
         return
       }

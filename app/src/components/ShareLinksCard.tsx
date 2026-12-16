@@ -4,7 +4,7 @@
  * Lista, crea y revoca enlaces contra /api/share (solo admin). Es UI: la
  * autorizacion y el consumo de los enlaces viven en el servidor.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link2, Loader2, Trash2 } from 'lucide-react'
 import { useNetPulse } from '@/data/DataProvider'
@@ -30,9 +30,9 @@ function fmt(ms: number): string {
 
 export function ShareLinksCard() {
   const { t } = useTranslation()
-  const { routers } = useNetPulse()
+  const { routers, devices } = useNetPulse()
   const [links, setLinks] = useState<ShareLink[]>([])
-  const [scopeKind, setScopeKind] = useState<'fleet' | 'unit'>('fleet')
+  const [scopeKind, setScopeKind] = useState<'fleet' | 'unit' | 'site' | 'device'>('fleet')
   const [scopeId, setScopeId] = useState('')
   const [hours, setHours] = useState(24)
   // #2266: un enlace de un solo uso se canjea una vez por una sesion de solo
@@ -65,7 +65,7 @@ export function ShareLinksCard() {
       const res = await fetch('/api/share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hours, singleUse, scopeKind, scopeId: scopeKind === 'unit' ? scopeId : '' }),
+        body: JSON.stringify({ hours, singleUse, scopeKind, scopeId: scopeKind === 'fleet' ? '' : scopeId }),
       })
       if (!res.ok) {
         setErr(t('settings.share.error'))
@@ -80,6 +80,24 @@ export function ShareLinksCard() {
       setBusy(false)
     }
   }
+
+  // #2266: sitios y dispositivos para el alcance del enlace.
+  const sites = useMemo(() => {
+    const set = new Set<string>()
+    for (const r of routers) {
+      const s = r.site?.trim()
+      if (s) set.add(s)
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b))
+  }, [routers])
+  const deviceOptions = useMemo(
+    () =>
+      devices
+        .filter((d) => d.mac)
+        .slice()
+        .sort((a, b) => (a.name || a.ip || a.mac).localeCompare(b.name || b.ip || b.mac)),
+    [devices],
+  )
 
   const revoke = async (id: string) => {
     try {
@@ -115,11 +133,17 @@ export function ShareLinksCard() {
           {t('settings.share.scopeLabel')}
           <select
             value={scopeKind}
-            onChange={(e) => setScopeKind(e.target.value === 'unit' ? 'unit' : 'fleet')}
+            onChange={(e) => {
+              const v = e.target.value
+              setScopeKind(v === 'unit' || v === 'site' || v === 'device' ? v : 'fleet')
+              setScopeId('')
+            }}
             className="ml-2 rounded-lg border border-border bg-canvas px-2 py-1.5 text-sm text-text-primary"
           >
             <option value="fleet">{t('settings.share.scopeFleet')}</option>
             <option value="unit">{t('settings.share.scopeUnit')}</option>
+            <option value="site">{t('settings.share.scopeSite')}</option>
+            <option value="device">{t('settings.share.scopeDevice')}</option>
           </select>
         </label>
         {scopeKind === 'unit' && (
@@ -139,6 +163,40 @@ export function ShareLinksCard() {
             </select>
           </label>
         )}
+        {scopeKind === 'site' && (
+          <label className="text-caption text-text-muted">
+            {t('settings.share.siteLabel')}
+            <select
+              value={scopeId}
+              onChange={(e) => setScopeId(e.target.value)}
+              className="ml-2 rounded-lg border border-border bg-canvas px-2 py-1.5 text-sm text-text-primary"
+            >
+              <option value="">—</option>
+              {sites.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {scopeKind === 'device' && (
+          <label className="text-caption text-text-muted">
+            {t('settings.share.deviceLabel')}
+            <select
+              value={scopeId}
+              onChange={(e) => setScopeId(e.target.value)}
+              className="ml-2 max-w-[14rem] rounded-lg border border-border bg-canvas px-2 py-1.5 text-sm text-text-primary"
+            >
+              <option value="">—</option>
+              {deviceOptions.map((d) => (
+                <option key={d.mac} value={d.mac}>
+                  {d.name || d.ip || d.mac}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex cursor-pointer items-center gap-2 text-caption text-text-muted">
           <input
             type="checkbox"
@@ -151,7 +209,7 @@ export function ShareLinksCard() {
         <button
           type="button"
           onClick={() => void create()}
-          disabled={busy || (scopeKind === 'unit' && !scopeId)}
+          disabled={busy || (scopeKind !== 'fleet' && !scopeId)}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-40"
         >
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />}

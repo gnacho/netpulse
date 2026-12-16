@@ -217,15 +217,20 @@ func sharePathAllowed(path, method, scopeKind, scopeID string) bool {
 	case "/api/health", "/api/auth/me":
 		return true
 	}
-	if scopeKind == "unit" {
-		// Solo la unidad del enlace. La lista de routers y los dispositivos se
-		// filtran en sus handlers; el detalle de OTRA unidad se corta aqui.
+	switch scopeKind {
+	case "unit", "site", "device":
+		// Alcance acotado (#2266): la lista de routers y los dispositivos se
+		// filtran en sus handlers; el detalle de unidad solo se permite en el
+		// alcance unit (en site/device no hay forma de comprobar el sitio o el
+		// dispositivo aqui).
 		switch path {
 		case "/api/routers", "/api/devices":
 			return true
 		}
-		if rest, ok := strings.CutPrefix(path, "/api/routers/"); ok {
-			return scopeID != "" && rest == scopeID
+		if scopeKind == "unit" {
+			if rest, ok := strings.CutPrefix(path, "/api/routers/"); ok {
+				return scopeID != "" && rest == scopeID
+			}
 		}
 		// overview, topology, alerts y agents agregados quedan fuera: no se
 		// pueden filtrar sin tocar cada handler.

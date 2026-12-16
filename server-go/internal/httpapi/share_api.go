@@ -4,9 +4,11 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/auth"
 )
 
@@ -62,8 +64,21 @@ func (s *server) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_input", "scopeId must be an enrolled unit")
 			return
 		}
+	case "site":
+		scopeID = strings.TrimSpace(body.ScopeID)
+		if scopeID == "" || !s.siteExists(r.Context(), scopeID) {
+			writeError(w, http.StatusBadRequest, "invalid_input", "scopeId must be a configured site")
+			return
+		}
+	case "device":
+		mac, err := macaddr.Parse(body.ScopeID)
+		if err != nil || !s.deviceExists(r.Context(), mac) {
+			writeError(w, http.StatusBadRequest, "invalid_input", "scopeId must be a known device MAC")
+			return
+		}
+		scopeID = mac.String()
 	default:
-		writeError(w, http.StatusBadRequest, "invalid_input", "scopeKind must be fleet or unit")
+		writeError(w, http.StatusBadRequest, "invalid_input", "scopeKind must be fleet, unit, site or device")
 		return
 	}
 	id, raw, expiresAt, err := s.shareStore.Create(body.Hours, body.SingleUse, scopeKind, scopeID)
@@ -118,6 +133,28 @@ func (s *server) handleShareRedeem(w http.ResponseWriter, r *http.Request) {
 		resp["expiresAt"] = expiresAt
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// siteExists (#2266): el sitio es una etiqueta libre de las unidades; existe
+// si alguna unidad configurada lo lleva.
+func (s *server) siteExists(ctx context.Context, site string) bool {
+	for _, rt := range s.adapter.GetRouters(ctx) {
+		if strings.TrimSpace(rt.Site) == site {
+			return true
+		}
+	}
+	return false
+}
+
+// deviceExists (#2266): la MAC debe corresponder a un dispositivo conocido de
+// la flota actual.
+func (s *server) deviceExists(ctx context.Context, mac macaddr.MAC) bool {
+	for _, d := range s.adapter.GetDevices(ctx) {
+		if d.MAC == mac {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *server) handleShareList(w http.ResponseWriter, r *http.Request) {
