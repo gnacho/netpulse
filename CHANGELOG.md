@@ -12,6 +12,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - The connection panel and the Internet node of the topology now show the ISP name and connection type you declare in Settings (fiber, cable, DSL, cellular, satellite, fixed wireless, other), instead of the hardcoded "fiber" label. Both are manual, stored per server, and fill the `isp` field that the topology already rendered but never populated in live mode (#2371).
 - New `netpulse-agent doctor` command: in one pass it reports the config seen (token never printed), optional binaries, ubus objects, a local probe summary, server health and whether the agent SSE stream opens, with `--json` and a single `--report` line for the hardware matrix (#2372).
 - The agent payload wire format is pinned by golden fixtures for each pusher kind (native full push, native wireless-only event push, NetGrip embedded with MQTT, external pusher): byte-for-byte `json.Marshal` comparison plus unmarshal roundtrip, regenerable with `go test ./probe -run TestPayloadGolden -update-golden` (#2372).
+- An agent self-upgrade now keeps the previous binary (`<binary>.prev`) and only counts as successful once the restarted binary confirms to the server: the ok is no longer reported before the restart. If the new binary does not confirm within the window, a detached rollback guard (or the process itself without procd) restores the previous binary, restarts the service and the failure is reported with the reason. A failed restart restores the previous binary immediately (#2372).
 
 ### Changed
 

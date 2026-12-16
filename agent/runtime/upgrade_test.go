@@ -10,10 +10,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestNetpulseArch(t *testing.T) {
@@ -366,9 +368,22 @@ func TestRestartServiceReportsExecFailure(t *testing.T) {
 	}
 }
 
-// #1900 de punta a punta: el agente reporta ok antes de reiniciar y, si el
-// reinicio no arranca, reporta el fallo con el motivo para que el servidor no
-// se quede en "restarting" y la UI no diga que está al día.
+// stubRollbackGuard evita lanzar procesos reales y cuenta las llamadas.
+func stubRollbackGuard(t *testing.T) *int {
+	t.Helper()
+	calls := 0
+	old := startRollbackGuard
+	startRollbackGuard = func(marker, dst, prev string, deadline time.Time) error {
+		calls++
+		return nil
+	}
+	t.Cleanup(func() { startRollbackGuard = old })
+	return &calls
+}
+
+// #2372: el upgrade ya no reporta ok antes de reiniciar. Si el reinicio falla,
+// vuelve al binario anterior en el acto y reporta el motivo para que el
+// servidor no se quede en "restarting" y la UI no diga que está al día (#1900).
 func TestUpgradeReportsRestartFailure(t *testing.T) {
 	var mu sync.Mutex
 	var results []map[string]any
@@ -406,22 +421,237 @@ func TestUpgradeReportsRestartFailure(t *testing.T) {
 	defer func() { currentBinPath = oldPath }()
 	stubNoInitScript(t)
 	stubExecSelf(t, os.ErrPermission)
+	stubRollbackGuard(t)
 
 	handleUpgrade(Options{Server: srv.URL, Slug: "patio", Token: "tok"}, nil, "")
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(results) != 2 {
-		t.Fatalf("resultados = %v, quiero ok y then fallo", results)
+	if len(results) != 1 {
+		t.Fatalf("resultados = %v, quiero solo el fallo (nada de ok antes del reinicio)", results)
+	}
+	if ok, _ := results[0]["ok"].(bool); ok {
+		t.Fatalf("resultado: %v, quiero ok=false", results[0])
+	}
+	if msg, _ := results[0]["error"].(string); !strings.Contains(msg, "reinicio falló") {
+		t.Fatalf("error reportado = %q", msg)
+	}
+	// El binario anterior vuelve a estar en su sitio y no queda marcador.
+	if got, _ := os.ReadFile(exe); string(got) != "viejo" {
+		t.Fatalf("dst tras reinicio fallido = %q, quiero el binario anterior", got)
+	}
+	if _, err := os.Stat(upgradeMarkerPath(exe)); !os.IsNotExist(err) {
+		t.Fatalf("el marcador pendiente debió retirarse: %v", err)
+	}
+}
+
+// #2372: antes de reiniciar se guarda el binario anterior y se deja el
+// marcador pendiente; el ok no se reporta hasta que el binario nuevo arranca
+// y confirma contra el servidor (que borra el marcador).
+func TestUpgradeKeepsPreviousBinaryAndConfirmsAfterRestart(t *testing.T) {
+	var mu sync.Mutex
+	var results []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/agents/patio/binary":
+			data := []byte("binario-nuevo")
+			sum := sha256.Sum256(data)
+			w.Header().Set("Content-Length", "13")
+			w.Header().Set("X-Checksum-Sha256", hex.EncodeToString(sum[:]))
+			_, _ = w.Write(data)
+		case "/api/agents/patio/upgrade-result":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			results = append(results, body)
+			mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	oldTmp := tmpBinPath
+	tmpBinPath = filepath.Join(dir, "agent.new")
+	defer func() { tmpBinPath = oldTmp }()
+	exe := filepath.Join(dir, "netpulse-agent")
+	if err := os.WriteFile(exe, []byte("viejo"), 0o755); err != nil {
+		t.Fatalf("WriteFile exe: %v", err)
+	}
+	oldPath := currentBinPath
+	currentBinPath = func() string { return exe }
+	defer func() { currentBinPath = oldPath }()
+	// Script procd falso: el reinicio "arranca" sin matar el test.
+	initScript := filepath.Join(dir, "init")
+	if err := os.WriteFile(initScript, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldInit := agentInitScript
+	agentInitScript = initScript
+	defer func() { agentInitScript = oldInit }()
+	guardCalls := stubRollbackGuard(t)
+
+	handleUpgrade(Options{Server: srv.URL, Slug: "patio", Token: "tok"}, nil, "")
+
+	if got, _ := os.ReadFile(exe); string(got) != "binario-nuevo" {
+		t.Fatalf("dst = %q, quiero el binario nuevo", got)
+	}
+	if got, _ := os.ReadFile(prevBinaryPath(exe)); string(got) != "viejo" {
+		t.Fatalf("prev = %q, quiero la copia del binario anterior", got)
+	}
+	raw, err := os.ReadFile(upgradeMarkerPath(exe))
+	if err != nil {
+		t.Fatalf("marcador pendiente: %v", err)
+	}
+	meta := parseUpgradeMarker(raw)
+	if meta["prev"] != prevBinaryPath(exe) || meta["dst"] != exe || meta["deadline"] == "" {
+		t.Fatalf("marcador = %v", meta)
+	}
+	if *guardCalls != 1 {
+		t.Fatalf("guard calls = %d, quiero 1", *guardCalls)
+	}
+	mu.Lock()
+	if len(results) != 0 {
+		t.Fatalf("no debía reportarse ok antes de reiniciar: %v", results)
+	}
+	mu.Unlock()
+
+	// El binario nuevo arranca y confirma: POST ok y marcador fuera.
+	confirmPendingUpgrade(Options{Server: srv.URL, Slug: "patio", Token: "tok", Version: "3.0.58"}, nil)
+	if _, err := os.Stat(upgradeMarkerPath(exe)); !os.IsNotExist(err) {
+		t.Fatalf("el marcador debió borrarse al confirmar: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(results) != 1 {
+		t.Fatalf("resultados tras confirmar = %v", results)
 	}
 	if ok, _ := results[0]["ok"].(bool); !ok {
-		t.Fatalf("primer resultado: %v, quiero ok=true antes del reinicio", results[0])
+		t.Fatalf("confirmación = %v, quiero ok=true", results[0])
 	}
-	if ok, _ := results[1]["ok"].(bool); ok {
-		t.Fatalf("segundo resultado: %v, quiero ok=false", results[1])
+}
+
+// #2372: sin procd (no hay guard), si la ventana vence sin confirmar el propio
+// proceso restaura el anterior y deja anotado el fallo; al siguiente arranque
+// se reporta una vez al servidor.
+func TestConfirmPendingUpgradeTimesOutWithoutProcd(t *testing.T) {
+	var mu sync.Mutex
+	var results []map[string]any
+	failResults := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/agents/patio/upgrade-result" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if failResults {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		results = append(results, body)
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "netpulse-agent")
+	if err := os.WriteFile(exe, []byte("nuevo"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if msg, _ := results[1]["error"].(string); !strings.Contains(msg, "reinicio falló") {
-		t.Fatalf("error reportado = %q", msg)
+	prev := prevBinaryPath(exe)
+	if err := os.WriteFile(prev, []byte("viejo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := upgradeMarkerPath(exe)
+	if err := writeUpgradeMarker(marker, prev, exe, time.Now().Add(-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	oldPath := currentBinPath
+	currentBinPath = func() string { return exe }
+	defer func() { currentBinPath = oldPath }()
+	stubNoInitScript(t)
+	calls := stubExecSelf(t, nil)
+
+	opts := Options{Server: srv.URL, Slug: "patio", Token: "tok"}
+	confirmPendingUpgrade(opts, nil)
+
+	if got, _ := os.ReadFile(exe); string(got) != "viejo" {
+		t.Fatalf("dst tras vencer la ventana = %q, quiero el binario anterior", got)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("el marcador debió retirarse tras el rollback: %v", err)
+	}
+	if reason, err := os.ReadFile(upgradeFailedPath(exe)); err != nil || !strings.Contains(string(reason), "rolled back") {
+		t.Fatalf("fallo anotado = %q (%v)", reason, err)
+	}
+	if len(*calls) != 1 || (*calls)[0] != exe {
+		t.Fatalf("exec tras rollback = %v, quiero %q", *calls, exe)
+	}
+
+	// Siguiente arranque (del binario restaurado): reporta el fallo una vez.
+	failResults = false
+	confirmPendingUpgrade(opts, nil)
+	if _, err := os.Stat(upgradeFailedPath(exe)); !os.IsNotExist(err) {
+		t.Fatalf("el fallo anotado debió consumirse: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(results) != 1 {
+		t.Fatalf("resultados = %v, quiero el fallo reportado una vez", results)
+	}
+	if ok, _ := results[0]["ok"].(bool); ok {
+		t.Fatalf("resultado = %v, quiero ok=false", results[0])
+	}
+	if msg, _ := results[0]["error"].(string); !strings.Contains(msg, "rolled back") {
+		t.Fatalf("error = %q, quiero el motivo del rollback", msg)
+	}
+}
+
+// #2372: el script del guard restaura el binario anterior, anota el fallo y
+// reinicia el servicio cuando el plazo vence con el marcador aun presente.
+func TestRollbackGuardScriptRestoresPreviousBinary(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "guard.sh")
+	if err := os.WriteFile(script, []byte(rollbackGuardScriptBody), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(dir, "netpulse-agent")
+	prev := prevBinaryPath(dst)
+	if err := os.WriteFile(dst, []byte("nuevo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(prev, []byte("viejo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := upgradeMarkerPath(dst)
+	if err := writeUpgradeMarker(marker, prev, dst, time.Now().Add(-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	restarted := filepath.Join(dir, "restarted")
+	initScript := filepath.Join(dir, "init")
+	if err := os.WriteFile(initScript, []byte("#!/bin/sh\ntouch "+restarted+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/sh", script, marker, dst, prev, "1", initScript)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("guard: %v (%s)", err, out)
+	}
+	if got, _ := os.ReadFile(dst); string(got) != "viejo" {
+		t.Fatalf("dst = %q, quiero el binario anterior", got)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("el marcador debió retirarse: %v", err)
+	}
+	if reason, err := os.ReadFile(upgradeFailedPath(dst)); err != nil || !strings.Contains(string(reason), "rolled back") {
+		t.Fatalf("fallo anotado = %q (%v)", reason, err)
+	}
+	if _, err := os.Stat(restarted); err != nil {
+		t.Fatalf("el init no se ejecutó: %v", err)
 	}
 }
 
