@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -38,6 +39,24 @@ var execSelf = syscall.Exec
 
 // tmpBinPath es la descarga temporal del binario nuevo antes del swap atómico.
 var tmpBinPath = "/tmp/netpulse-agent.new"
+
+// #2372: upgrade seguro. Antes del swap se guarda una copia del binario
+// anterior (`<dst>.prev`) y se escribe un marcador pendiente
+// (`<dst>.upgrade-pending`) con el plazo de confirmación. El binario nuevo
+// confirma al arrancar contra el servidor; si no lo consigue dentro de la
+// ventana, el guard de rollback (o el propio proceso si no hay procd)
+// restaura el anterior y deja el fallo para reportarlo.
+var (
+	upgradeConfirmWindow = 60 * time.Second
+	upgradeConfirmEvery  = 2 * time.Second
+	rollbackGuardScript  = "/tmp/netpulse-agent-rollback.sh"
+	// startRollbackGuard es una var para los tests (no lanzar procesos reales).
+	startRollbackGuard = spawnRollbackGuard
+)
+
+func prevBinaryPath(dst string) string    { return dst + ".prev" }
+func upgradeMarkerPath(dst string) string { return dst + ".upgrade-pending" }
+func upgradeFailedPath(dst string) string { return dst + ".upgrade-failed" }
 
 // netpulseArch traduce runtime.GOARCH al nombre de binario que sirve el
 // servidor (agentbin: amd64/arm64/armv7). GOARCH "arm" (armv7) no casa con
@@ -184,6 +203,226 @@ func restartService(bin string) error {
 	return nil
 }
 
+// backupBinary guarda una copia del binario en marcha en prev (fsync +
+// rename atómico). Sin esta copia no se hace el swap (#2372).
+func backupBinary(dst, prev string) error {
+	data, err := os.ReadFile(dst)
+	if err != nil {
+		return err
+	}
+	tmp := prev + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Chmod(tmp, 0o755); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, prev); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// writeUpgradeMarker escribe el marcador de upgrade pendiente (atómico).
+func writeUpgradeMarker(marker, prev, dst string, deadline time.Time) error {
+	body := fmt.Sprintf("prev=%s\ndst=%s\ndeadline=%d\n", prev, dst, deadline.Unix())
+	tmp := marker + ".tmp"
+	if err := os.WriteFile(tmp, []byte(body), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, marker); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+func parseUpgradeMarker(raw []byte) map[string]string {
+	out := map[string]string{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			out[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		}
+	}
+	return out
+}
+
+// restoreBinary copia prev sobre dst de forma atómica (tmp + rename).
+func restoreBinary(prev, dst string) error {
+	data, err := os.ReadFile(prev)
+	if err != nil {
+		return err
+	}
+	tmp := dst + ".rollback.tmp"
+	if err := os.WriteFile(tmp, data, 0o755); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, 0o755); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// rollbackBinary restaura el binario anterior y retira el marcador pendiente.
+func rollbackBinary(prev, dst, marker string) error {
+	if err := restoreBinary(prev, dst); err != nil {
+		return err
+	}
+	_ = os.Remove(marker)
+	return nil
+}
+
+// rollbackGuardScriptBody: guard POSIX en segundo plano (setsid) lanzado
+// antes de reiniciar. Si el marcador sigue existiendo al vencer el plazo del
+// upgrade, restaura el binario anterior, deja el fallo anotado para que el
+// binario restaurado lo reporte al arrancar y reinicia el servicio.
+const rollbackGuardScriptBody = `#!/bin/sh
+# netpulse-agent rollback guard (#2372)
+MARKER="$1"; DST="$2"; PREV="$3"; DEADLINE="$4"; INIT="$5"
+[ -f "$MARKER" ] || exit 0
+while [ -f "$MARKER" ]; do
+  NOW=$(date +%s 2>/dev/null || echo 0)
+  if [ "$NOW" -ge "$DEADLINE" ]; then
+    if [ -x "$PREV" ]; then
+      cp "$PREV" "$DST.rollback.tmp" 2>/dev/null && chmod 0755 "$DST.rollback.tmp" 2>/dev/null && mv "$DST.rollback.tmp" "$DST" || exit 1
+      printf 'rolled back: the new binary did not confirm the upgrade within the window\n' > "$DST.upgrade-failed"
+      rm -f "$MARKER"
+      logger -t netpulse-agent "upgrade rolled back: no confirmation before deadline" 2>/dev/null || true
+      [ -x "$INIT" ] && "$INIT" restart >/dev/null 2>&1
+    else
+      rm -f "$MARKER"
+    fi
+    exit 0
+  fi
+  sleep 2
+done
+exit 0
+`
+
+// spawnRollbackGuard escribe y lanza el guard de rollback en segundo plano,
+// fuera del grupo de procesos del servicio para sobrevivir al reinicio.
+func spawnRollbackGuard(marker, dst, prev string, deadline time.Time) error {
+	if _, err := os.Stat(agentInitScript); err != nil {
+		return nil // sin supervisor procd no hay servicio que reiniciar
+	}
+	if err := os.WriteFile(rollbackGuardScript, []byte(rollbackGuardScriptBody), 0o755); err != nil {
+		return err
+	}
+	cmd := exec.Command("/bin/sh", rollbackGuardScript, marker, dst, prev, strconv.FormatInt(deadline.Unix(), 10), agentInitScript)
+	if devNull, err := os.OpenFile(os.DevNull, os.O_RDWR, 0); err == nil {
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = devNull, devNull, devNull
+		defer devNull.Close()
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return nil
+}
+
+// confirmPendingUpgrade (#2372) se llama al arrancar el agente. Si hay un
+// upgrade pendiente de confirmar para este binario, lo reporta al servidor
+// (reintentando hasta el plazo del marcador); al primer 200 borra el marcador
+// y el guard sale. Si el plazo vence sin confirmar: con procd el guard hace
+// el rollback; sin procd lo hace este mismo proceso antes de reiniciar. Si no
+// hay marcador pero si un fallo anotado por el rollback, lo reporta una vez.
+func confirmPendingUpgrade(opts Options, transport http.RoundTripper) {
+	dst := currentBinPath()
+	marker := upgradeMarkerPath(dst)
+	raw, err := os.ReadFile(marker)
+	if err != nil {
+		reportRolledBackUpgrade(opts, transport, dst)
+		return
+	}
+	meta := parseUpgradeMarker(raw)
+	if meta["dst"] != "" && meta["dst"] != dst {
+		return
+	}
+	deadline := time.Now().Add(upgradeConfirmWindow)
+	if v, perr := strconv.ParseInt(meta["deadline"], 10, 64); perr == nil && v > 0 {
+		deadline = time.Unix(v, 0)
+	}
+	prev := meta["prev"]
+	if prev == "" {
+		prev = prevBinaryPath(dst)
+	}
+	log := opts.logger()
+	payload, _ := json.Marshal(map[string]any{"slug": opts.Slug, "ok": true})
+	for {
+		if err := postJSONBytes(opts, transport, "/api/agents/"+opts.Slug+"/upgrade-result", payload); err == nil {
+			_ = os.Remove(marker)
+			log.Info("[netpulse-agent] upgrade confirmed after restart", "version", opts.Version)
+			return
+		}
+		if !time.Now().Before(deadline) {
+			if _, ierr := os.Stat(agentInitScript); ierr == nil {
+				log.Error("[netpulse-agent] upgrade not confirmed in time; the rollback guard will restore the previous binary")
+				return
+			}
+			if err := rollbackBinary(prev, dst, marker); err != nil {
+				log.Error("[netpulse-agent] upgrade: rollback failed", "err", err)
+				return
+			}
+			_ = os.WriteFile(upgradeFailedPath(dst), []byte("rolled back: the new binary did not reach the server within the confirmation window\n"), 0o644)
+			log.Error("[netpulse-agent] upgrade not confirmed in time: previous binary restored")
+			_ = restartService(dst)
+			return
+		}
+		wait := upgradeConfirmEvery
+		if rem := time.Until(deadline); rem < wait {
+			wait = rem
+		}
+		if wait > 0 {
+			time.Sleep(wait)
+		}
+	}
+}
+
+// reportRolledBackUpgrade da por cerrado el upgrade fallido que dejo el
+// rollback (una sola vez: consume el fichero de fallo).
+func reportRolledBackUpgrade(opts Options, transport http.RoundTripper, dst string) {
+	path := upgradeFailedPath(dst)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	_ = os.Remove(path)
+	reason := strings.TrimSpace(string(raw))
+	if reason == "" {
+		reason = "upgrade rolled back: the new binary did not confirm"
+	}
+	opts.logger().Warn("[netpulse-agent] reporting rolled back upgrade", "reason", reason)
+	payload, _ := json.Marshal(map[string]any{"slug": opts.Slug, "ok": false, "error": reason})
+	for i := 0; i < 3; i++ {
+		if err := postJSONBytes(opts, transport, "/api/agents/"+opts.Slug+"/upgrade-result", payload); err == nil {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+}
+
 // verifySha256 comprueba que el fichero descargado coincide con el digest
 // esperado (hex, sin prefijo). Vacío o distinto → error (#284).
 func verifySha256(path, want string) error {
@@ -280,23 +519,45 @@ func handleUpgrade(opts Options, transport http.RoundTripper, data string) {
 	}
 
 	dst := currentBinPath()
+	prev := prevBinaryPath(dst)
 	reportUpgradeProgress(opts, transport, "swapping", 0)
+	// #2372: copia del binario anterior ANTES de tocar dst. Sin copia no hay
+	// vuelta atras: si no se puede guardar, el upgrade no se hace.
+	if err := backupBinary(dst, prev); err != nil {
+		log.Error("[netpulse-agent] upgrade: backup of the previous binary failed", "err", err, "dst", dst)
+		reportUpgradeResult(opts, transport, false, "no se pudo guardar copia del binario anterior: "+err.Error())
+		return
+	}
 	if err := swapBinary(tmpBinPath, dst); err != nil {
 		log.Error("[netpulse-agent] upgrade: swap failed", "err", err, "dst", dst)
 		reportUpgradeResult(opts, transport, false, err.Error())
 		return
 	}
+	// #2372: marcador de upgrade pendiente de confirmar y guard de rollback.
+	marker := upgradeMarkerPath(dst)
+	deadline := time.Now().Add(upgradeConfirmWindow)
+	if err := writeUpgradeMarker(marker, prev, dst, deadline); err != nil {
+		log.Error("[netpulse-agent] upgrade: cannot write the pending marker, restoring the previous binary", "err", err)
+		if rbErr := restoreBinary(prev, dst); rbErr != nil {
+			log.Error("[netpulse-agent] upgrade: restore after marker failure also failed", "err", rbErr)
+		}
+		reportUpgradeResult(opts, transport, false, "no se pudo escribir el marcador de upgrade: "+err.Error())
+		return
+	}
+	if err := startRollbackGuard(marker, dst, prev, deadline); err != nil {
+		log.Warn("[netpulse-agent] upgrade: rollback guard not started", "err", err)
+	}
 
 	log.Info("[netpulse-agent] upgrade: binary swapped, restarting service", "dst", dst)
 	reportUpgradeProgress(opts, transport, "restarting", 0)
-	// Reportar ANTES de reiniciar: el reinicio mata este proceso.
-	reportUpgradeResult(opts, transport, true, "")
+	// #2372: el ok NO se reporta aqui: lo confirma el binario nuevo al
+	// arrancar (o lo desmiente el rollback). Si el reinicio falla, se vuelve
+	// al binario anterior en el acto y se reporta el motivo.
 	if err := restartService(dst); err != nil {
-		// El proceso sigue vivo con el binario viejo en memoria y el nuevo en
-		// disco: sin este aviso el servidor se queda en "restarting" y la UI
-		// dice que la unidad está al día (#1900). El reporte llega porque nadie
-		// ha reemplazado este proceso.
-		log.Error("[netpulse-agent] upgrade: restart failed, new binary is on disk but this process is still running the old one", "err", err, "dst", dst)
+		log.Error("[netpulse-agent] upgrade: restart failed, restoring the previous binary", "err", err, "dst", dst)
+		if rbErr := rollbackBinary(prev, dst, marker); rbErr != nil {
+			log.Error("[netpulse-agent] upgrade: rollback after restart failure failed", "err", rbErr)
+		}
 		reportUpgradeResult(opts, transport, false, "reinicio falló: "+err.Error())
 	}
 }

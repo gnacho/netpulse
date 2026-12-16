@@ -141,6 +141,10 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return err
 	}
+	// #2372: si este arranque es la confirmacion de un upgrade, avisar al
+	// servidor antes de entrar en el bucle (o dejar que el guard restaure el
+	// binario anterior si la ventana vence sin confirmar).
+	confirmPendingUpgrade(opts, transport)
 	client := push.New(opts.Server, opts.Token, &http.Client{Timeout: 10 * time.Second, Transport: transport})
 	log := opts.logger()
 	client.SetLogger(func(format string, args ...any) { log.Debug("[netpulse-agent] " + fmt.Sprintf(format, args)) })
