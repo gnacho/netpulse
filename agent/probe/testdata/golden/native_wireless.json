@@ -1,0 +1,1 @@
+{"router":"rt1","ts":1799999999,"version":"3.0.57","data":{"wireless":{"clients":{"11:22:33:44:55:66":{"signalDbm":-60,"band":"5 GHz"}},"radios":[{"name":"5 GHz","channel":36,"widthMhz":80,"powerDbm":23,"clients":1}]},"dhcp":{"leases":[{"mac":"11:22:33:44:55:66","ip":"192.168.1.50","hostname":"portatil"}]},"arp":{"11:22:33:44:55:66":"192.168.1.50"}}}
