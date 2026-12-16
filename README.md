@@ -313,6 +313,9 @@ is in [docs/ROADMAP.md](docs/ROADMAP.md).
 - **[User manual](docs/manual.en.md)** (also in
   [Spanish](docs/manual.es.md)): every screen explained, menu by menu, with
   step-by-step procedures.
+- **[Security and access](docs/SECURITY.md)**: what NetPulse can access over
+  each channel (SSH, agent, SNMP, pushers), where credentials live, and how to
+  run a unit without root SSH.
 - **[Docker](docs/docker.md)**: optional container install path for the
   server, with compose and GHCR images.
 - **[Website](https://netpulse.cloudless.club)**: the project in five
