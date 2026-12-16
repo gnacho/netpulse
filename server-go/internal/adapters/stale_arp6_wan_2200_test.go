@@ -5,6 +5,8 @@ package adapters
 
 import (
 	"testing"
+
+	"github.com/gnacho/netpulse/agent/macaddr"
 )
 
 func TestGetArpKeepsIPv6NeighbourInterface(t *testing.T) {
@@ -47,7 +49,7 @@ func TestBuildDevicesMarksIPv6WanNeighbour(t *testing.T) {
 	}
 	devs := l.buildDevices(polled, "eth1")
 	for _, d := range devs {
-		if d.MAC != "CC:CC:CC:00:00:01" {
+		if d.MAC != macaddr.MustParse("CC:CC:CC:00:00:01") {
 			continue
 		}
 		if !d.WanSide {

@@ -291,17 +291,20 @@ func TestDeviceLinkDeleteLegacyNonMAC(t *testing.T) {
 	if _, err := s.db.Exec("INSERT INTO device_links (mac, canonical) VALUES (?, ?)", "LEGACY:ALIAS", "02:00:00:00:00:01"); err != nil {
 		t.Fatalf("sembrar device_links: %v", err)
 	}
-	del := func(raw string) int {
+	del := func(raw string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodDelete, "/api/devices/x/link", nil)
 		req.SetPathValue("mac", raw)
 		rec := httptest.NewRecorder()
 		s.handleDeviceLinkDelete(rec, req)
-		return rec.Code
+		return rec
 	}
-	if code := del("no-existe"); code != http.StatusNotFound {
+	if rec := del("  "); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_input") {
+		t.Fatalf("clave vacía: esperaba 400 invalid_input, obtuve %d: %s", rec.Code, rec.Body.String())
+	}
+	if code := del("no-existe").Code; code != http.StatusNotFound {
 		t.Fatalf("clave desconocida: esperaba 404, obtuve %d", code)
 	}
-	if code := del("legacy-alias"); code != http.StatusNoContent {
+	if code := del("legacy-alias").Code; code != http.StatusNoContent {
 		t.Fatalf("fila heredada: esperaba 204, obtuve %d", code)
 	}
 	var n int

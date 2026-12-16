@@ -25,6 +25,7 @@ package adapters
 import (
 	"strings"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/agent/probe"
 )
 
@@ -99,18 +100,20 @@ func foldFacetRouters(routers []Router, devices []Device, overrides []TopologyOv
 	// A facet only folds onto a device that exists right now: parents
 	// indexed by normalized MAC. When devices is nil (router-list-only
 	// call) the caller has already resolved presence, so accept the fold.
-	parentMACs := map[string]bool{}
+	parentMACs := map[macaddr.MAC]bool{}
 	if devices != nil {
 		for _, d := range devices {
-			parentMACs[NormalizeMAC(d.MAC)] = true
+			if d.MAC.IsValid() {
+				parentMACs[d.MAC] = true
+			}
 		}
 	}
 
-	folded := map[string]*DeviceFacet{} // parent MAC → facet pointer
+	folded := map[macaddr.MAC]*DeviceFacet{} // parent MAC → facet pointer
 	kept := make([]Router, 0, len(routers))
 	for _, r := range routers {
 		ov, isTarget := facets[strings.ToLower(r.ID)]
-		parent := NormalizeMAC(strings.TrimSpace(ov.Parent))
+		parent, _ := colonMAC(ov.Parent)
 		if isTarget && (devices == nil || parentMACs[parent]) {
 			online := r.Status == "online"
 			f := &DeviceFacet{RouterID: r.ID, Label: ov.Name, Online: online}
@@ -137,7 +140,7 @@ func foldFacetRouters(routers []Router, devices []Device, overrides []TopologyOv
 		devOut = make([]Device, len(devices))
 		copy(devOut, devices)
 		for i := range devOut {
-			if f, ok := folded[NormalizeMAC(devOut[i].MAC)]; ok {
+			if f, ok := folded[devOut[i].MAC]; ok {
 				cp := *f
 				devOut[i].Facet = &cp
 			}

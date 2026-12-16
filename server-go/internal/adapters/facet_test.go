@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/agent/probe"
 )
 
@@ -16,7 +17,7 @@ func facetRouter(id, name, status string) Router {
 }
 
 func facetDevice(id, mac string) Device {
-	return Device{ID: id, MAC: mac}
+	return Device{ID: id, MAC: macaddr.MustParse(mac)}
 }
 
 func TestFoldFacetRouters(t *testing.T) {
