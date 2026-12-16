@@ -2478,6 +2478,42 @@
     }
   },
   "reports": {
+    "insights": {
+      "error": "无法加载报告。",
+      "noapi": "此服务器未提供 Insights 接口。",
+      "outages": {
+        "title": "故障时间线",
+        "caption": "数据流中的缺口及缺口前刚刚测得的数据。仅作背景，不代表原因。",
+        "days": "最近 {{n}} 天",
+        "empty": "此时间范围内没有超过 15 分钟的缺口。",
+        "cpu": "CPU {{v}} %",
+        "ram": "RAM {{v}} %",
+        "latency": "延迟 {{v}} ms",
+        "rising": "缺口前延迟上升"
+      },
+      "busiest": {
+        "title": "最繁忙时段",
+        "caption": "按所选指标统计的最近 30 天最繁忙时段，数据来自 5 分钟汇总。",
+        "by": "排序依据",
+        "byTraffic": "流量",
+        "byCpu": "CPU",
+        "byLatency": "延迟",
+        "empty": "暂无按小时汇总数据。",
+        "traffic": "{{v}} Mbps",
+        "cpu": "CPU {{v}} %",
+        "latency": "{{v}} ms",
+        "meta": "{{traffic}} Mbps · CPU {{cpu}} % · {{routers}} 台"
+      },
+      "presenceWeek": {
+        "title": "典型一周",
+        "caption": "按星期和小时（UTC）统计的在线客户端小时数，来自最近 14 天的在线历史。",
+        "empty": "在线历史数据尚不足。",
+        "tooltip": "{{day}} {{hour}}:00 · {{hours}} 客户端小时 · {{clients}} 个客户端",
+        "legendLow": "少",
+        "legendHigh": "多",
+        "utc": "小时为 UTC"
+      }
+    },
     "availability": "每设备可用性",
     "coverage": "{{days}}/{{total}} 天有数据",
     "coverageHours": "{{days}}/{{total}} 小时有数据",

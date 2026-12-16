@@ -1686,6 +1686,42 @@
     }
   },
   "reports": {
+    "insights": {
+      "error": "Could not load the report.",
+      "noapi": "This server does not expose the Insights endpoints.",
+      "outages": {
+        "title": "Outage timeline",
+        "caption": "Gaps in the data stream with what was measured just before them. Context only, never a cause.",
+        "days": "Last {{n}} days",
+        "empty": "No gaps longer than 15 minutes in this window.",
+        "cpu": "CPU {{v}} %",
+        "ram": "RAM {{v}} %",
+        "latency": "latency {{v}} ms",
+        "rising": "latency rising before the gap"
+      },
+      "busiest": {
+        "title": "Busiest hours",
+        "caption": "Top hours of the last 30 days by the chosen metric, from the 5-minute rollup.",
+        "by": "Rank by",
+        "byTraffic": "Traffic",
+        "byCpu": "CPU",
+        "byLatency": "Latency",
+        "empty": "No hourly rollup data yet.",
+        "traffic": "{{v}} Mbps",
+        "cpu": "{{v}} % CPU",
+        "latency": "{{v}} ms",
+        "meta": "{{traffic}} Mbps · CPU {{cpu}} % · {{routers}} units"
+      },
+      "presenceWeek": {
+        "title": "Typical week",
+        "caption": "Client-hours online per weekday and hour (UTC), from the last 14 days of presence history.",
+        "empty": "Not enough presence history yet.",
+        "tooltip": "{{day}} {{hour}}:00 · {{hours}} client-hours · {{clients}} clients",
+        "legendLow": "less",
+        "legendHigh": "more",
+        "utc": "Hours in UTC"
+      }
+    },
     "availability": "Availability per unit",
     "coverage": "{{days}}/{{total}} days with data",
     "coverageHours": "{{days}}/{{total}} hours with data",
