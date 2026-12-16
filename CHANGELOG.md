@@ -29,6 +29,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - The dashboard now alerts when the interface carrying a unit's default route changes (the Internet exit of its site): the change must be confirmed in two consecutive probes, the first observation is silent so a server restart announces nothing, and an empty value from old agents is ignored (#2269).
 
 ### Fixed
+- The managed-switch firmware panel now has the complete Chinese translation, matching every key and placeholder of the English catalogue (#2396).
 
 ## [2.58.0] - 2026-12-14
 
