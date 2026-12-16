@@ -903,6 +903,8 @@
     "enrollButton": "生成代码",
     "enrollCodeLabel": "代码：",
     "enrollError": "无法生成代码。此设备是否已接入代理？",
+    "enrollExpires": "{{time}} 后过期",
+    "enrollExpired": "代码已过期，请生成新的",
     "adguard": {
       "blocked": "已拦截",
       "blockedPct": "拦截百分比",

@@ -1200,6 +1200,8 @@
     "enrollButton": "Generate code",
     "enrollCodeLabel": "Code:",
     "enrollError": "Could not generate the code. Does this unit have an enrolled agent?",
+    "enrollExpires": "expires in {{time}}",
+    "enrollExpired": "Code expired; generate a new one",
     "adguard": {
       "blocked": "Blocked",
       "blockedPct": "% blocked",

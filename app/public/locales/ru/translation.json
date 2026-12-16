@@ -1217,6 +1217,8 @@
     "enrollButton": "Создать код",
     "enrollCodeLabel": "Код:",
     "enrollError": "Не удалось создать код. У этого устройства есть подключённый агент?",
+    "enrollExpires": "истекает через {{time}}",
+    "enrollExpired": "Код истёк; сгенерируйте новый",
     "adguard": {
       "blocked": "Заблокировано",
       "blockedPct": "% заблокировано",

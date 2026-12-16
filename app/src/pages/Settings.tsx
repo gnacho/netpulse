@@ -36,6 +36,7 @@ import { useTempUnit } from '@/lib/temperature'
 import { notifyBanner } from '@/lib/update-check'
 import { PALETTES, type PaletteId, type ThemeMode } from '@/lib/theme-boot'
 import TelegramCard from '@/components/TelegramCard'
+import { EnrollCodeBox, type EnrollCodeData } from '@/components/routers/EnrollCodeBox'
 import NtfyCard from '@/components/NtfyCard'
 import MqttCard from '@/components/MqttCard'
 import HttpsCard from '@/components/HttpsCard'
@@ -552,6 +553,9 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
   const [addSnmpPort, setAddSnmpPort] = useState(161)
   const [addSnmpPollInterval, setAddSnmpPollInterval] = useState(60)
   const [submitting, setSubmitting] = useState(false)
+  // #2268: tras crear una unidad, el codigo corto de enrolamiento se genera en
+  // el propio alta (ya existe el slug) y se muestra con su cuenta atras.
+  const [addEnroll, setAddEnroll] = useState<{ slug: string; data: EnrollCodeData } | null>(null)
   const [confirmDeleteFor, setConfirmDeleteFor] = useState<string | null>(null)
   // Aviso tras regenerar el token: "hot" (aplicado en caliente) o "manual".
   // Routers con agente nativo (GET /api/agents): marcan cuáles tienen
@@ -712,11 +716,42 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
     }
   }
 
+  // #2268: genera el codigo corto para una unidad recien creada. Si el router
+  // aun no tiene token de agente (alta nueva, enroll-code responde 404), lo
+  // crea primero con POST /api/agents y vuelve a pedir el codigo.
+  const createEnrollForNewUnit = async (slug: string): Promise<EnrollCodeData | null> => {
+    try {
+      const fetchCode = async (): Promise<EnrollCodeData | 'missing' | null> => {
+        const r = await fetch(`/api/agents/${encodeURIComponent(slug)}/enroll-code`, { method: 'POST' })
+        if (r.ok) {
+          const j = (await r.json()) as { code?: string; curl?: string; expiresAt?: number }
+          if (!j.code || !j.curl) return null
+          return { code: j.code, curl: j.curl, expiresAt: j.expiresAt ?? Date.now() + 10 * 60 * 1000 }
+        }
+        return r.status === 404 ? 'missing' : null
+      }
+      let res = await fetchCode()
+      if (res === 'missing') {
+        const mk = await fetch('/api/agents', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug }),
+        })
+        if (!mk.ok) return null
+        res = await fetchCode()
+      }
+      return res && res !== 'missing' ? res : null
+    } catch {
+      return null
+    }
+  }
+
   const add = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!host.trim() || submitting) return
     setSubmitting(true)
     setError(null)
+    setAddEnroll(null)
     try {
       const res = await fetch('/api/config/routers', {
         method: 'POST',
@@ -751,6 +786,11 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
         return
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      // #2268: el alta devuelve el router creado (su id es el slug). Si es una
+      // unidad de agente, se genera ya el codigo corto para el router.
+      const created = (await res.json().catch(() => null)) as { router?: { id?: string } } | null
+      const createdSlug = created?.router?.id ?? ''
+      const enrollUnit = type === 'openwrt' || type === 'glinet'
       setHost('')
       setName('')
       setType('openwrt')
@@ -772,6 +812,10 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
       await load()
       refresh()
       onSaved()
+      if (enrollUnit && createdSlug) {
+        const data = await createEnrollForNewUnit(createdSlug)
+        if (data) setAddEnroll({ slug: createdSlug, data })
+      }
     } catch {
       setError(t('settings.routers.errorGeneric'))
     } finally {
@@ -1218,6 +1262,26 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
         )}
         {error && <p className="mt-2 text-caption text-danger">{error}</p>}
         </form>
+        )}
+        {/* #2268: codigo corto de enrolamiento generado en el propio alta. */}
+        {addEnroll && (
+          <div className="mt-3 rounded-xl border border-border bg-elevated px-3.5 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 truncate text-sm font-semibold text-text-primary">
+                {t('routerDetail.enrollTitle')} · <span className="font-mono">{addEnroll.slug}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddEnroll(null)}
+                aria-label={t('common.close')}
+                className="shrink-0 rounded-lg px-2 py-1 text-caption text-text-muted transition-colors hover:bg-hover hover:text-text-primary"
+              >
+                {t('common.close')}
+              </button>
+            </div>
+            <p className="mt-0.5 text-caption text-text-muted">{t('routerDetail.enrollHint')}</p>
+            <EnrollCodeBox data={addEnroll.data} />
+          </div>
         )}
       </div>
 
