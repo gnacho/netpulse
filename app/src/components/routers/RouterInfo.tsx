@@ -96,6 +96,12 @@ export function RouterInfo({ router, extras }: { router: Router; extras?: Router
           ) : ex.firmwareUpdated ? (
             <StatusPill tone="ok" label={t('routerDetail.info.updated')} />
           ) : null}
+          {/* #2346: serie OpenWrt sin soporte de seguridad (independiente del target). */}
+          {router.firmwareSeriesEol && (
+            <span title={t('routers.firmwareEolHint', { series: router.firmwareSeriesEol })}>
+              <StatusPill tone="warn" label={t('routers.firmwareEolBadge', { series: router.firmwareSeriesEol })} />
+            </span>
+          )}
         </span>
       ),
     },

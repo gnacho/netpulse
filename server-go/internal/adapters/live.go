@@ -403,6 +403,9 @@ type Live struct {
 	fwReleases      []string
 	fwReleasesTs    int64
 	fwUnknownTarget map[string]string
+	// #2346: episodios abiertos del aviso de serie OpenWrt sin soporte de
+	// seguridad (routerID → serie alertada). Protegido por mu.
+	fwSeriesEOL map[string]string
 
 	// snmpFdbCount (#928): último conteo de entradas FDB por router SNMP,
 	// para loguear solo cuando el resultado cambia.
@@ -620,6 +623,7 @@ func NewLive(cfg *config.Config, d *db.DB, initial []RouterConfig, pool *SSHPool
 		lastGood:             map[string]*Router{},
 		lastStatus:           map[string]string{},
 		fwAlert:              map[string]fwAlertState{},
+		fwSeriesEOL:          map[string]string{},
 		fwUnknownTarget:      map[string]string{},
 		boardCache:           map[string]*BoardInfo{},
 		layoutCache:          map[string][]PortLayout{},
@@ -1753,6 +1757,145 @@ func (l *Live) evalFirmwareUnknownTarget(routerID, name, target string) {
 	})
 }
 
+// supportedOpenWrtSeries (#2346): serie estable soportada segun la lista de
+// releases publicados: la mayor X.Y con al menos un release final (sin -rc).
+// Una serie nueva que solo existe en rc aun no cuenta como soportada y la
+// anterior sigue siendolo. ok=false = no se puede saber (lista vacia o sin
+// versiones parseables): nunca se afirma que la serie sea "fine".
+func supportedOpenWrtSeries(releases []string) (string, bool) {
+	bestMajor, bestMinor := -1, -1
+	for _, raw := range releases {
+		v := strings.TrimSpace(raw)
+		if v == "" || strings.Contains(v, "-rc") {
+			continue
+		}
+		parts := strings.Split(v, ".")
+		if len(parts) < 2 {
+			continue
+		}
+		maj, err1 := strconv.Atoi(parts[0])
+		min, err2 := strconv.Atoi(parts[1])
+		if err1 != nil || err2 != nil || maj < 0 || min < 0 {
+			continue
+		}
+		if maj > bestMajor || (maj == bestMajor && min > bestMinor) {
+			bestMajor, bestMinor = maj, min
+		}
+	}
+	if bestMajor < 0 {
+		return "", false
+	}
+	return fmt.Sprintf("%d.%d", bestMajor, bestMinor), true
+}
+
+// firmwareSeries devuelve la serie X.Y del firmware instalado ("OpenWrt
+// 24.10.8 r33051-..." -> "24.10"). false si no hay version parseable.
+func firmwareSeries(firmware string) (string, bool) {
+	v := parseReleaseVersion(firmware)
+	if v == "" {
+		return "", false
+	}
+	parts := strings.Split(v, ".")
+	if len(parts) < 2 {
+		return "", false
+	}
+	maj, err1 := strconv.Atoi(parts[0])
+	min, err2 := strconv.Atoi(parts[1])
+	if err1 != nil || err2 != nil || maj < 0 || min < 0 {
+		return "", false
+	}
+	return fmt.Sprintf("%d.%d", maj, min), true
+}
+
+// compareSeries compara dos series X.Y numericamente.
+func compareSeries(a, b string) int {
+	var an, bn [2]int
+	pa := strings.Split(a, ".")
+	pb := strings.Split(b, ".")
+	for i := 0; i < 2 && i < len(pa); i++ {
+		an[i], _ = strconv.Atoi(pa[i])
+	}
+	for i := 0; i < 2 && i < len(pb); i++ {
+		bn[i], _ = strconv.Atoi(pb[i])
+	}
+	if an[0] != bn[0] {
+		if an[0] < bn[0] {
+			return -1
+		}
+		return 1
+	}
+	if an[1] != bn[1] {
+		if an[1] < bn[1] {
+			return -1
+		}
+		return 1
+	}
+	return 0
+}
+
+// evalFirmwareSeriesEOL (#2346): aviso de serie OpenWrt sin soporte de
+// seguridad, independiente del target configurado. Un episodio por unidad
+// (ID estable) que se actualiza si cambia la serie y se resuelve cuando la
+// serie vuelve a estar soportada. Con la lista de releases vacia o ilegible
+// no se puede saber: no se emite ni se resuelve, y se devuelve lo que ya se
+// supiera. Devuelve la serie sin soporte ("" si no la hay o no se sabe).
+func (l *Live) evalFirmwareSeriesEOL(routerID, name, firmware string) string {
+	id := "alert-fw-series-eol-" + routerID
+	series, ok := firmwareSeries(firmware)
+	if !ok {
+		l.clearFirmwareSeriesEOL(routerID, id)
+		return ""
+	}
+	l.mu.Lock()
+	supported, known := supportedOpenWrtSeries(l.fwReleases)
+	if !known {
+		prev := l.fwSeriesEOL[routerID]
+		l.mu.Unlock()
+		return prev
+	}
+	if compareSeries(series, supported) >= 0 {
+		prev, active := l.fwSeriesEOL[routerID]
+		delete(l.fwSeriesEOL, routerID)
+		l.mu.Unlock()
+		if active && prev != "" {
+			l.engine.Resolve(id)
+		}
+		return ""
+	}
+	if l.fwSeriesEOL == nil {
+		l.fwSeriesEOL = map[string]string{}
+	}
+	if prev, active := l.fwSeriesEOL[routerID]; active && prev == series {
+		l.mu.Unlock()
+		return series
+	}
+	l.fwSeriesEOL[routerID] = series
+	l.mu.Unlock()
+	l.engine.EmitOrUpdate(AlertEvent{
+		ID: id, Category: alerts.CatSystem, Urgent: false,
+		Severity: "warn", RouterID: routerID,
+		Title:       "Firmware series no longer supported",
+		Description: fmt.Sprintf("%s: OpenWrt %s no longer receives security fixes; check the device support list before upgrading", name, series),
+		Hint:        alerts.HintFor(alerts.HintFirmwareSeriesEOL),
+		Type:        alerts.HintFirmwareSeriesEOL,
+		Vars:        map[string]string{"router": name, "series": series},
+		Time:        "just now",
+	})
+	return series
+}
+
+// clearFirmwareSeriesEOL resuelve el episodio de serie sin soporte de una
+// unidad (firmware desconocido o serie ya soportada).
+func (l *Live) clearFirmwareSeriesEOL(routerID, id string) {
+	l.mu.Lock()
+	prev, active := l.fwSeriesEOL[routerID]
+	delete(l.fwSeriesEOL, routerID)
+	l.mu.Unlock()
+	if active && prev != "" {
+		l.engine.Resolve(id)
+	}
+}
+
 // buildRouter construye el Router del contrato (index.js:221-249).
 // countBand acumula un cliente en la banda del desglose (issue #645). La
 // banda "—" (desconocida) no cae en ninguna: suma ≤ total de clientes.
@@ -2157,6 +2300,13 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 	} else {
 		// Sin target configurado: el aviso de target desconocido queda resuelto.
 		l.evalFirmwareUnknownTarget(p.cfg.ID, name, "")
+	}
+	// #2346: serie OpenWrt sin soporte de seguridad, independiente del target
+	// (una unidad al dia de su target puede correr una serie ya sin parches).
+	if p.board != nil && r.Firmware != "" {
+		r.FirmwareSeriesEOL = l.evalFirmwareSeriesEOL(p.cfg.ID, name, r.Firmware)
+	} else {
+		l.clearFirmwareSeriesEOL(p.cfg.ID, "alert-fw-series-eol-"+p.cfg.ID)
 	}
 	if p.temp > thr {
 		r.HotMetric = "temp"
