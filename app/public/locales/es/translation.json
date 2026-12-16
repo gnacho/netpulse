@@ -1686,6 +1686,42 @@
     }
   },
   "reports": {
+    "insights": {
+      "error": "No se pudo cargar el informe.",
+      "noapi": "Este servidor no expone los endpoints de Insights.",
+      "outages": {
+        "title": "Cronología de caídas",
+        "caption": "Huecos en el flujo de datos con lo medido justo antes. Solo contexto, nunca una causa.",
+        "days": "Últimos {{n}} días",
+        "empty": "Sin huecos de más de 15 minutos en esta ventana.",
+        "cpu": "CPU {{v}} %",
+        "ram": "RAM {{v}} %",
+        "latency": "latencia {{v}} ms",
+        "rising": "latencia subiendo antes del hueco"
+      },
+      "busiest": {
+        "title": "Horas punta",
+        "caption": "Las horas con más carga de los últimos 30 días según la métrica elegida, del rollup de 5 minutos.",
+        "by": "Ordenar por",
+        "byTraffic": "Tráfico",
+        "byCpu": "CPU",
+        "byLatency": "Latencia",
+        "empty": "Todavía no hay datos del rollup horario.",
+        "traffic": "{{v}} Mbps",
+        "cpu": "CPU {{v}} %",
+        "latency": "{{v}} ms",
+        "meta": "{{traffic}} Mbps · CPU {{cpu}} % · {{routers}} unidades"
+      },
+      "presenceWeek": {
+        "title": "Semana típica",
+        "caption": "Horas-cliente online por día de la semana y hora (UTC), de los últimos 14 días de histórico de presencia.",
+        "empty": "Todavía no hay suficiente histórico de presencia.",
+        "tooltip": "{{day}} {{hour}}:00 · {{hours}} horas-cliente · {{clients}} clientes",
+        "legendLow": "menos",
+        "legendHigh": "más",
+        "utc": "Horas en UTC"
+      }
+    },
     "availability": "Disponibilidad por equipo",
     "coverage": "{{days}}/{{total}} días con datos",
     "coverageHours": "{{days}}/{{total}} horas con datos",

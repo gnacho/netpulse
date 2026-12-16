@@ -9,6 +9,7 @@ import { relTimeFromTs } from '@/i18n'
 import { routerName } from '@/data/mock'
 import { useNetPulse } from '@/data/DataProvider'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { InsightsReports } from '@/components/InsightsReports'
 
 // ---------------------------------------------------------------------------
 // Tipos del contrato GET /api/reports/availability (server-go/internal/httpapi/reports.go)
@@ -527,6 +528,9 @@ export default function Reports() {
             </ul>
             <p className="mt-4 text-caption text-text-muted">{t('reports.footnote')}</p>
           </section>
+
+          {/* #2374: Insights (caidas, horas punta y semana tipica de presencia) */}
+          <InsightsReports />
 
           {/* #1493: histórico de presencia por cliente (datos ya capturados) */}
           <ClientPresenceSection />

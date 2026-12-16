@@ -560,6 +560,10 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	mux.HandleFunc("GET /api/system/info", s.handleSystemInfo)
 	mux.HandleFunc("GET /api/reports/weekly", s.handleWeeklyReport)
 	mux.HandleFunc("GET /api/reports/availability", s.handleAvailabilityReport)
+	// #2374: Insights (caidas, horas punta y mapa semanal de presencia).
+	mux.HandleFunc("GET /api/reports/outages", s.handleOutagesReport)
+	mux.HandleFunc("GET /api/reports/busiest", s.handleBusiestReport)
+	mux.HandleFunc("GET /api/reports/presence-week", s.handlePresenceWeekReport)
 	mux.Handle("GET /api/config-backup", auth.RequireAdmin(http.HandlerFunc(s.handleConfigBackupList)))
 	mux.HandleFunc("POST /api/config-backup", s.handleConfigBackupUpload)
 	mux.Handle("GET /api/config-backup/{id}", auth.RequireAdmin(http.HandlerFunc(s.handleConfigBackupDownload)))
