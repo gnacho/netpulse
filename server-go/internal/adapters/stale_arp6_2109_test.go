@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/agent/probe"
 )
 
@@ -77,10 +78,10 @@ func TestGetArpConfirmsStaleIPv6FromTheUnit(t *testing.T) {
 	c := &OpenWrtClient{Host: "192.168.2.11", pool: pool}
 
 	arp, stale, _ := c.GetArp()
-	if arp["CC:CC:CC:00:00:77"] != "fe80::1" {
+	if arp[macaddr.MustParse("CC:CC:CC:00:00:77")] != "fe80::1" {
 		t.Fatalf("pareja IPv6 no confirmada: %+v", arp)
 	}
-	if stale["CC:CC:CC:00:00:77"] {
+	if stale[macaddr.MustParse("CC:CC:CC:00:00:77")] {
 		t.Fatalf("una entrada confirmada no puede quedar stale: %v", stale)
 	}
 	pings := pool.ping6Calls()

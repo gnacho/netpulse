@@ -20,13 +20,15 @@ func TestGetArpKeepsIPv6NeighbourInterface(t *testing.T) {
 	c := &OpenWrtClient{Host: "192.168.2.11", pool: pool}
 
 	arp, _, devs := c.GetArp()
-	if arp["CC:CC:CC:00:00:01"] != "fe80::a8bb:ccff:fe00:1" {
+	wanMAC := macaddr.MustParse("CC:CC:CC:00:00:01")
+	lanMAC := macaddr.MustParse("AA:AA:AA:AA:AA:03")
+	if arp[wanMAC] != "fe80::a8bb:ccff:fe00:1" {
 		t.Fatalf("la pareja IPv6 no se confirmó: %+v", arp)
 	}
-	if got := devs["CC:CC:CC:00:00:01"]; got != "eth1" {
+	if got := devs[wanMAC]; got != "eth1" {
 		t.Fatalf("interfaz del vecino IPv6: %q, esperaba eth1 (%+v)", got, devs)
 	}
-	if got := devs["AA:AA:AA:AA:AA:03"]; got != "br-lan" {
+	if got := devs[lanMAC]; got != "br-lan" {
 		t.Fatalf("la interfaz IPv4 se perdió: %q (%+v)", got, devs)
 	}
 }
@@ -36,20 +38,21 @@ func TestGetArpKeepsIPv6NeighbourInterface(t *testing.T) {
 func TestBuildDevicesMarksIPv6WanNeighbour(t *testing.T) {
 	l := NewLive(nil, nil, nil, nil)
 	l.gatewayCfg = &RouterConfig{ID: "gw", Name: "Gateway", IsGateway: true}
+	wanMAC := macaddr.MustParse("CC:CC:CC:00:00:01")
 	polled := map[string]*routerPolled{
 		"gw": {
 			cfg: RouterConfig{ID: "gw", Name: "Gateway", IsGateway: true},
-			arp: map[string]string{
-				"CC:CC:CC:00:00:01": "fe80::a8bb:ccff:fe00:1",
+			arp: map[macaddr.MAC]string{
+				wanMAC: "fe80::a8bb:ccff:fe00:1",
 			},
-			arpDevs: map[string]string{
-				"CC:CC:CC:00:00:01": "eth1",
+			arpDevs: map[macaddr.MAC]string{
+				wanMAC: "eth1",
 			},
 		},
 	}
 	devs := l.buildDevices(polled, "eth1")
 	for _, d := range devs {
-		if d.MAC != macaddr.MustParse("CC:CC:CC:00:00:01") {
+		if d.MAC != wanMAC {
 			continue
 		}
 		if !d.WanSide {
