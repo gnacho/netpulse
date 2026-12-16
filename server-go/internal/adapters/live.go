@@ -527,10 +527,14 @@ type Live struct {
 	// using, per router id, plus a candidate not yet believed. Memory
 	// only: after a restart the first poll records in silence rather than
 	// announcing a change that happened while nobody was looking.
-	uplinkWatch   map[string]*uplinkWatch
-	backhaulCache map[string]backhaulCacheEntry
-	lldpCache     map[string]lldpCacheEntry
-	wanInfoCache  map[string]wanInfoCacheEntry
+	uplinkWatch map[string]*uplinkWatch
+	// internetExitWatch (#2269): última interfaz confirmada con la ruta por
+	// defecto por unidad (la salida a Internet de su sitio) y candidato en
+	// observación. Protegido por mu.
+	internetExitWatch map[string]*internetExitWatch
+	backhaulCache     map[string]backhaulCacheEntry
+	lldpCache         map[string]lldpCacheEntry
+	wanInfoCache      map[string]wanInfoCacheEntry
 	// roams derivados (#1740): último salto emitido por MAC, para no rebotar
 	// A→B→A cuando buildDevices corre con una foto cacheada del poll
 	// (attributedDevices) y la atribución guardada es más nueva. Mutex
@@ -672,6 +676,7 @@ func NewLive(cfg *config.Config, d *db.DB, initial []RouterConfig, pool *SSHPool
 		offlineAlertNum:      3,
 		wanDown:              map[string]int{},
 		uplinkWatch:          map[string]*uplinkWatch{},
+		internetExitWatch:    map[string]*internetExitWatch{},
 		backhaulCache:        map[string]backhaulCacheEntry{},
 		lldpCache:            map[string]lldpCacheEntry{},
 		wanInfoCache:         map[string]wanInfoCacheEntry{},
@@ -2582,6 +2587,9 @@ func (l *Live) pollAll(ctx context.Context) map[string]*routerPolled {
 			// Any router can have two lines; this is not a gateway-only
 			// arrangement.
 			l.trackUplinkChange(res.cfg, res.p, time.Now())
+			// #2269: cambio de la interfaz que lleva la ruta por defecto (la
+			// salida a Internet de la unidad y de su sitio).
+			l.trackInternetExitChange(res.cfg, res.p, time.Now())
 			continue
 		}
 		fails := l.failCount[res.cfg.ID] + 1
@@ -2856,6 +2864,67 @@ func (l *Live) trackUplinkChange(cfg RouterConfig, p *routerPolled, now time.Tim
 	from := w.active
 	w.active, w.candidate, w.since = active, "", time.Time{}
 	l.emitUplinkChange(cfg, p.multiWan, from, active)
+}
+
+// internetExitWatch is the last confirmed default-route interface of a unit
+// (#2269) and the candidate seen but not believed yet.
+type internetExitWatch struct {
+	current   string
+	candidate string
+	seen      int
+}
+
+// trackInternetExitChange alerts when the default-route interface of a unit
+// changes (the Internet exit of its site). The first observation is silent,
+// so a deploy does not announce history, and a change must be seen twice in a
+// row to rule out a transient probe. An empty value means the source does not
+// report the default route (old agent) and is ignored: it is never a change.
+// Must be called with l.mu held.
+func (l *Live) trackInternetExitChange(cfg RouterConfig, p *routerPolled, now time.Time) {
+	if p == nil || p.sysInfo == nil {
+		return
+	}
+	observed := strings.TrimSpace(p.sysInfo.DefaultRoute)
+	if observed == "" {
+		return
+	}
+	w := l.internetExitWatch[cfg.ID]
+	if w == nil {
+		l.internetExitWatch[cfg.ID] = &internetExitWatch{current: observed}
+		return
+	}
+	if observed == w.current {
+		w.candidate, w.seen = "", 0
+		return
+	}
+	if observed != w.candidate {
+		w.candidate, w.seen = observed, 1
+		return
+	}
+	w.seen++
+	if w.seen < 2 {
+		return
+	}
+	from := w.current
+	w.current, w.candidate, w.seen = observed, "", 0
+	name := cfg.Name
+	if name == "" {
+		name = cfg.Host
+	}
+	vars := map[string]string{"router": name, "from": from, "to": observed}
+	if cfg.Site != "" {
+		vars["site"] = cfg.Site
+	}
+	l.engine.Emit(AlertEvent{
+		ID:       fmt.Sprintf("alert-internet-exit-%s-%d", cfg.ID, now.UnixMilli()),
+		Category: alerts.CatInternet, Urgent: true, Severity: "warn",
+		Title:       "Internet exit changed to " + observed,
+		Description: fmt.Sprintf("%s: default route moved from %s to %s", name, from, observed),
+		Hint:        alerts.HintFor(alerts.HintInternetExit),
+		Type:        alerts.HintInternetExit,
+		Vars:        vars,
+		Time:        "just now", RouterID: cfg.ID,
+	})
 }
 
 // emitUplinkChange reports the move. Coming back to the preferred

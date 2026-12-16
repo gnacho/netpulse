@@ -154,6 +154,10 @@ const (
 	HintWanSlow           = "wan-slow"
 	HintUplinkSwitch      = "uplink-switched"
 	HintSnmpFailing       = "snmp-failing"
+	// #2269: la interfaz que lleva la ruta por defecto de una unidad cambia
+	// (wan -> wg0, failover de otra linea, etc.). Es la salida a Internet del
+	// sitio; se avisa el cambio, sin afirmar la causa.
+	HintInternetExit = "internet-exit-changed"
 )
 
 // Additional stable alert-type slugs (issue #712): recovery/info/beacon/rearmer
@@ -223,6 +227,7 @@ var Hints = map[string]string{
 	HintUplinkSwitch:      "Check the line that dropped: the router goes back to it on its own once it recovers.",
 	HintWanSlow:           "Restart the router and the modem/ONT and run the test again; if it stays low, contact your ISP (line degradation or congestion in your area).",
 	HintSnmpFailing:       "Check the SNMP community string and switch port: the device answers ping but not polling.",
+	HintInternetExit:      "The unit changed the interface carrying the default route. Check whether it was an expected failover, a VPN tunnel or a manual change.",
 }
 
 // HintFor returns the suggestion for a slug, or "" when it does not exist.
