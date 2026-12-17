@@ -1191,7 +1191,10 @@ func (l *Live) polledFromAgent(cfg RouterConfig, p *probe.Payload) *routerPolled
 		// línea de 24 h no tiene de dónde salir, así que la puerta mira el
 		// dato, no el kind.
 		if out.agentKind != "external" || portsCarryTraffic(out.ports) {
-			l.recordPortSamples(cfg.ID, out.ports)
+			// ts del payload, no el reloj del server: un payload restaurado
+			// tras un reinicio conserva su marca y el siguiente push no
+			// comprime el trafico del paron en pocos segundos (#2287).
+			l.recordPortSamples(cfg.ID, out.ports, time.Unix(p.Ts, 0))
 		}
 		// #551: tráfico por cliente (nlbwmon preferente, hostapd fallback).
 		// now = ts del payload (no el reloj del server) para que el dt del

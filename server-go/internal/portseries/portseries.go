@@ -307,13 +307,35 @@ func deriveBps(pts []PortPoint) {
 		if dt <= 0 {
 			continue
 		}
+		limitMbps := pts[i].SpeedMbps
+		if pts[i-1].SpeedMbps > limitMbps {
+			limitMbps = pts[i-1].SpeedMbps
+		}
 		if pts[i].RxBytes >= pts[i-1].RxBytes {
-			pts[i].RxBps = float64(pts[i].RxBytes-pts[i-1].RxBytes) * 8 / dt
+			rxBps := float64(pts[i].RxBytes-pts[i-1].RxBytes) * 8 / dt
+			if plausibleLinkBps(rxBps, limitMbps) {
+				pts[i].RxBps = rxBps
+			}
 		}
 		if pts[i].TxBytes >= pts[i-1].TxBytes {
-			pts[i].TxBps = float64(pts[i].TxBytes-pts[i-1].TxBytes) * 8 / dt
+			txBps := float64(pts[i].TxBytes-pts[i-1].TxBytes) * 8 / dt
+			if plausibleLinkBps(txBps, limitMbps) {
+				pts[i].TxBps = txBps
+			}
 		}
 	}
+}
+
+// plausibleLinkBps: descarta una tasa por encima de la velocidad del enlace
+// (con margen para cabeceras, 10%). Cubre saltos de contadores con marcas de
+// tiempo comprimidas (payload restaurado tras reiniciar el server, #2287) o
+// contadores que dan un salto anormal. speedMbps 0 = velocidad desconocida,
+// no se descarta nada.
+func plausibleLinkBps(bps float64, speedMbps int) bool {
+	if speedMbps <= 0 {
+		return true
+	}
+	return bps <= float64(speedMbps)*1e6*1.1
 }
 
 // HourlyFpsTotal devuelve el tráfico agregado del router en frames/s por

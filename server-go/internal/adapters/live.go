@@ -1622,7 +1622,7 @@ func (l *Live) pollRouter(ctx context.Context, cfg RouterConfig) (*routerPolled,
 	if temp != nil {
 		tempV = *temp
 	}
-	l.recordPortSamples(cfg.ID, portsGood)
+	l.recordPortSamples(cfg.ID, portsGood, time.Now())
 	// #551: tráfico por cliente. La vía SSH no sondea nlbwmon (el router
 	// gestionado por SSH raramente lo corre); la fuente resuelta es hostapd
 	// bytes por estación cuando el driver los expone. Gate de frescura:
@@ -3595,17 +3595,16 @@ func parseSpeedMbps(s string) int {
 
 // recordPortSamples persists per-port time series samples (issue #302).
 // Called after port stats are collected (SSH or agent path).
-func (l *Live) recordPortSamples(routerID string, ports []EthPort) {
+func (l *Live) recordPortSamples(routerID string, ports []EthPort, ts time.Time) {
 	if l.db == nil || l.db.PortSeries == nil || len(ports) == 0 {
 		return
 	}
-	now := time.Now()
 	for _, p := range ports {
 		if p.ID == "" {
 			continue
 		}
 		_ = l.db.PortSeries.RecordSample(portseries.PortSample{
-			RouterID: routerID, PortID: p.ID, TS: now,
+			RouterID: routerID, PortID: p.ID, TS: ts,
 			RxBytes: p.RxBytes, TxBytes: p.TxBytes,
 			RxErrors: p.RxErrs, TxErrors: p.TxErrs,
 			RxBps: p.RxBps, TxBps: p.TxBps,

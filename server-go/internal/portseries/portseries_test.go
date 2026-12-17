@@ -402,3 +402,26 @@ func TestBucketRetentionOutlivesDailyRollup(t *testing.T) {
 			BucketRetentionMS, dailyRollupWindow.Milliseconds())
 	}
 }
+
+// #2287: una tasa por encima de la velocidad del enlace (con margen del 10%)
+// se descarta, como la de una muestra con marcas de tiempo comprimidas. Con
+// velocidad desconocida (0) no se filtra nada.
+func TestDeriveBpsDropsImplausibleSpike(t *testing.T) {
+	base := time.Now().Truncate(time.Second)
+	pts := []PortPoint{
+		{TS: base, SpeedMbps: 1000},
+		{TS: base.Add(time.Second), RxBytes: 30_000_000_000, TxBytes: 1_000_000_000, SpeedMbps: 1000},
+		{TS: base.Add(2 * time.Second), RxBytes: 30_125_000_000, TxBytes: 1_125_000_000, SpeedMbps: 1000},
+		{TS: base.Add(3 * time.Second), RxBytes: 30_128_750_000, TxBytes: 1_128_750_000, SpeedMbps: 0},
+	}
+	deriveBps(pts)
+	if pts[1].RxBps != 0 || pts[1].TxBps != 0 {
+		t.Fatalf("pico imposible no descartado: %+v", pts[1])
+	}
+	if pts[2].RxBps != 1_000_000_000 || pts[2].TxBps != 1_000_000_000 {
+		t.Fatalf("1 Gbps en enlace de 1 Gbps deberia valer: %+v", pts[2])
+	}
+	if pts[3].RxBps != 30_000_000 || pts[3].TxBps != 30_000_000 {
+		t.Fatalf("velocidad desconocida no deberia filtrar: %+v", pts[3])
+	}
+}
