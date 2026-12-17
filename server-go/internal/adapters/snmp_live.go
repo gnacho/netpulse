@@ -226,7 +226,7 @@ func (l *Live) pollRouterSNMP(cfg RouterConfig) (*routerPolled, error) {
 	// #661: el path SNMP nunca persistía las muestras de puerto, así que el
 	// historial de tráfico del switch quedaba vacío aunque el sondeo leyera los
 	// contadores correctamente. Ahora se registran (misma ruta que SSH/agente).
-	l.recordPortSamples(cfg.ID, ethPorts)
+	l.recordPortSamples(cfg.ID, ethPorts, time.Now())
 
 	// FDB → mapa MAC→puerto. Antes se descartaban las entradas cuyo ifIndex no
 	// resolvía a un puerto conocido, lo que dejaba el switch con 0 dispositivos

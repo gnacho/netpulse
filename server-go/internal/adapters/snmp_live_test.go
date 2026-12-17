@@ -158,7 +158,7 @@ func TestRecordPortSamplesPersistsBytes(t *testing.T) {
 	now := time.Now()
 	l.recordPortSamples("sw1", []EthPort{
 		{ID: "snmp-1", RxBytes: 1000, TxBytes: 2000, RxBps: 10, TxBps: 20, Speed: "1 Gbps"},
-	})
+	}, now)
 
 	pts, err := d.PortSeries.GetSeries("sw1", "snmp-1", now.Add(-time.Minute), now.Add(time.Minute), "raw")
 	if err != nil {
