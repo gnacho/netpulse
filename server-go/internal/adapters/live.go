@@ -1844,6 +1844,13 @@ func compareSeries(a, b string) int {
 	return 0
 }
 
+// isOpenWrtUnitType: solo las unidades que corren firmware OpenWrt tienen
+// una serie OpenWrt que vigilar. managed-switch, external y demas tipos no
+// cuentan aunque su board traiga una version que parezca X.Y (#2403).
+func isOpenWrtUnitType(typ string) bool {
+	return typ == "" || typ == "openwrt" || typ == "glinet"
+}
+
 // evalFirmwareSeriesEOL (#2346): aviso de serie OpenWrt sin soporte de
 // seguridad, independiente del target configurado. Un episodio por unidad
 // (ID estable) que se actualiza si cambia la serie y se resuelve cuando la
@@ -1899,10 +1906,12 @@ func (l *Live) evalFirmwareSeriesEOL(routerID, name, firmware string) string {
 // unidad (firmware desconocido o serie ya soportada).
 func (l *Live) clearFirmwareSeriesEOL(routerID, id string) {
 	l.mu.Lock()
-	prev, active := l.fwSeriesEOL[routerID]
+	_, active := l.fwSeriesEOL[routerID]
 	delete(l.fwSeriesEOL, routerID)
 	l.mu.Unlock()
-	if active && prev != "" {
+	// Has cubre el episodio persistido tras un reinicio, cuando el mapa en
+	// memoria aun no lo ha visto (#2403).
+	if l.engine != nil && (active || l.engine.Has(id)) {
 		l.engine.Resolve(id)
 	}
 }
@@ -2318,7 +2327,8 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 	}
 	// #2346: serie OpenWrt sin soporte de seguridad, independiente del target
 	// (una unidad al dia de su target puede correr una serie ya sin parches).
-	if p.board != nil && r.Firmware != "" {
+	// #2403: solo unidades OpenWrt, no switches gestionados ni pushers.
+	if isOpenWrtUnitType(p.cfg.Type) && p.board != nil && r.Firmware != "" {
 		r.FirmwareSeriesEOL = l.evalFirmwareSeriesEOL(p.cfg.ID, name, r.Firmware)
 	} else {
 		l.clearFirmwareSeriesEOL(p.cfg.ID, "alert-fw-series-eol-"+p.cfg.ID)

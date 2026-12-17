@@ -3,6 +3,8 @@ package adapters
 import (
 	"strings"
 	"testing"
+
+	"github.com/gnacho/netpulse/server-go/internal/alerts"
 )
 
 // #2346: la serie soportada es la mayor X.Y con un release final; una serie
@@ -145,6 +147,87 @@ func TestBuildRouterFirmwareSeriesEOLUnknownReleases(t *testing.T) {
 	}
 	if n := len(l.AlertsEngine().List()); n != 0 {
 		t.Fatalf("alertas=%d, esperaba 0", n)
+	}
+}
+
+// #2403: un switch gestionado no corre OpenWrt, aunque su firmware anuncie
+// una version que parezca X.Y, y no debe marcarse ni alertar.
+func TestBuildRouterFirmwareSeriesEOLIgnoresNonOpenWrtTypes(t *testing.T) {
+	for _, typ := range []string{"managed-switch", "external"} {
+		t.Run(typ, func(t *testing.T) {
+			l := NewLive(nil, nil, nil, nil)
+			l.SetFirmwareReleases([]string{"25.12.6", "24.10.8"}, 1)
+			p := &routerPolled{
+				cfg:   RouterConfig{ID: "sw1", Name: "Switch", Host: "192.168.8.9", Type: typ},
+				board: boardWithDesc("OpenWrt 0.1"),
+			}
+			if got := l.buildRouter(p, nil).FirmwareSeriesEOL; got != "" {
+				t.Fatalf("%s no deberia marcar serie OpenWrt, obtuve %q", typ, got)
+			}
+			if n := len(l.AlertsEngine().List()); n != 0 {
+				t.Fatalf("alertas=%d, esperaba 0", n)
+			}
+		})
+	}
+
+	// Una unidad openwrt con esa misma version si tiene serie que vigilar.
+	l := NewLive(nil, nil, nil, nil)
+	l.SetFirmwareReleases([]string{"25.12.6", "24.10.8"}, 1)
+	p := &routerPolled{
+		cfg:   RouterConfig{ID: "r1", Name: "Router", Host: "192.168.8.2", Type: "openwrt"},
+		board: boardWithDesc("OpenWrt 0.1"),
+	}
+	if got := l.buildRouter(p, nil).FirmwareSeriesEOL; got != "0.1" {
+		t.Fatalf("openwrt con serie 0.1 deberia marcarse, obtuve %q", got)
+	}
+}
+
+// #2403: si una unidad deja de ser OpenWrt, el episodio se resuelve aunque
+// solo exista en el motor (persistido tras un reinicio).
+func TestFirmwareSeriesEOLResolvesWhenTypeLeavesOpenWrt(t *testing.T) {
+	l := NewLive(nil, nil, nil, nil)
+	l.SetFirmwareReleases([]string{"25.12.6"}, 1)
+	p := &routerPolled{
+		cfg:   RouterConfig{ID: "r1", Name: "Router", Host: "192.168.8.2", Type: "openwrt"},
+		board: boardWithDesc("OpenWrt 0.1"),
+	}
+	if got := l.buildRouter(p, nil).FirmwareSeriesEOL; got != "0.1" {
+		t.Fatalf("FirmwareSeriesEOL=%q, esperaba 0.1", got)
+	}
+	if !l.AlertsEngine().Has("alert-fw-series-eol-r1") {
+		t.Fatalf("esperaba el episodio activo")
+	}
+	p.cfg.Type = "managed-switch"
+	if got := l.buildRouter(p, nil).FirmwareSeriesEOL; got != "" {
+		t.Fatalf("un managed-switch no deberia conservar la serie, obtuve %q", got)
+	}
+	if l.AlertsEngine().Has("alert-fw-series-eol-r1") {
+		t.Fatalf("el episodio deberia haberse resuelto al dejar de ser OpenWrt")
+	}
+
+	// Reinicio: el mapa en memoria esta vacio, el episodio sigue en el motor.
+	l2 := NewLive(nil, nil, nil, nil)
+	l2.SetFirmwareReleases([]string{"25.12.6"}, 1)
+	l2.AlertsEngine().Emit(AlertEvent{
+		ID:       "alert-fw-series-eol-sw2",
+		Category: alerts.CatSystem,
+		Type:     alerts.HintFirmwareSeriesEOL,
+		Severity: "warn",
+		Title:    "Firmware series no longer supported",
+		RouterID: "sw2",
+	})
+	if !l2.AlertsEngine().Has("alert-fw-series-eol-sw2") {
+		t.Fatalf("el episodio persistido deberia estar en el motor")
+	}
+	p2 := &routerPolled{
+		cfg:   RouterConfig{ID: "sw2", Name: "Switch", Host: "192.168.8.10", Type: "managed-switch"},
+		board: boardWithDesc("OpenWrt 0.1"),
+	}
+	if got := l2.buildRouter(p2, nil).FirmwareSeriesEOL; got != "" {
+		t.Fatalf("un managed-switch no deberia marcar serie, obtuve %q", got)
+	}
+	if l2.AlertsEngine().Has("alert-fw-series-eol-sw2") {
+		t.Fatalf("el episodio persistido deberia resolverse en el siguiente poll")
 	}
 }
 
