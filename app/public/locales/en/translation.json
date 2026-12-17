@@ -1861,17 +1861,11 @@
       "svg": "Download SVG",
       "png": "Download PNG"
     },
-
     "search": {
-
       "placeholder": "Search by name, IP or MAC",
-
       "count": "{{current}} of {{total}}",
-
       "noResults": "No matches",
-
       "clear": "Clear search"
-
     },
     "routerAria": "{{name}}, {{model}}, {{clients}} clients",
     "sent": "Sent",
@@ -3704,6 +3698,61 @@
         "title": "Chinese and Russian",
         "body": "The whole interface in Chinese and in Russian, catalogs complete and reviewed, with the language selector in the header. Dates and numbers follow each language too, not only the labels.",
         "caption": "Navigation, dates and numbers follow the selected language."
+      },
+      "privacy-mode": {
+        "title": "Share a screenshot without your addresses",
+        "body": "Privacy mode blurs IPs, MACs, device names, hostnames and SSIDs across the whole panel while labels stay readable. The choice is remembered per browser and changes no data, so switching it off brings every value back at once.",
+        "caption": "Only the presentation changes. Nothing is stored differently."
+      },
+      "topology-search": {
+        "title": "Find a node on the map",
+        "body": "The topology has a search box that matches routers, distribution nodes and devices by name, IP or MAC, with or without separators. Enter cycles through the matches and Escape clears the search and restores the view you had.",
+        "caption": "Sample map. The match is centred and framed without moving any node."
+      },
+      "insights": {
+        "title": "Reports that explain the quiet gaps",
+        "body": "Insights adds an outage timeline with what was measured before each gap, the busiest hours of the last 30 days by traffic, CPU or latency, and a typical-week presence heatmap. All three reuse data the server already keeps.",
+        "caption": "Context only. A gap never claims a cause."
+      },
+      "firmware-eol": {
+        "title": "A firmware series past its support is flagged",
+        "body": "When an OpenWrt series no longer receives security fixes, the unit gets its own badge and alert derived from the cached releases index, even if its target matches the installed version. The hint links to the device support list instead of promising an upgrade.",
+        "caption": "Sample unit. A series available only as rc does not count as supported yet."
+      },
+      "share-links": {
+        "title": "Share the fleet without an account",
+        "body": "Read-only share links show the dashboard to someone without a user: expiring, revocable and hashed at rest. A link can cover the whole fleet or one unit, and Settings has a card to create and revoke them.",
+        "caption": "Sample link. The shared view stays read only and never exposes admin actions."
+      },
+      "enroll-code": {
+        "title": "Enroll a unit with a short code",
+        "body": "Instead of a long token, an agent enrolls with eight characters valid for ten minutes and single use. The router page generates the code and the curl line to run, with a live countdown to expiry.",
+        "caption": "Sample code. Each code is single use and expires on its own."
+      },
+      "switch-firmware": {
+        "title": "Update a managed switch from the panel",
+        "body": "Managed switches on RTLPlayground firmware can now update from the firmware page. The image is checked on the server by size, alignment and CRC before it is written, one flash per switch, and the board has no A/B slot so the warning stays visible.",
+        "caption": "Sample switch. Type the slug to confirm before writing firmware."
+      },
+      "name-source-order": {
+        "title": "Choose which name source wins",
+        "body": "Settings > Device names reorders the five automatic name sources once for the whole fleet, and the server resolves each client with the first one that has something to propose. A manual name and a known-MAC alias always win, and a client with its own source selected is untouched.",
+        "caption": "Sample order. Sources the fleet cannot produce are not listed."
+      },
+      "alert-exceptions": {
+        "title": "Mute an alert until a date",
+        "body": "Exceptions silence one kind of alert for a host or target until a chosen date, with a note, and count how many times they matched. Expired exceptions stay visible with their badge so it is clear why nothing fired.",
+        "caption": "Sample exceptions. Matching alerts are dropped before they reach the feed."
+      },
+      "name-candidates": {
+        "title": "Every name a client could have",
+        "body": "The client detail lists every name the sources propose, in the order the server uses: reservation, DHCP, mDNS, reverse DNS, alias or manual. The name in use stays highlighted, so a wrong or missing name can be explained without guessing.",
+        "caption": "Sample client. Manual names and known-MAC aliases win over announcements."
+      },
+      "client-discovery": {
+        "title": "Decide which networks count as clients",
+        "body": "Each logical network on a non-gateway unit can be Automatic, On or Off in the Client discovery panel. Automatic ignores the network that carries the uplink, while a wireless association or a bridge entry still wins, and turning one Off never erases its history.",
+        "caption": "Sample unit. Automatic leaves the uplink network out of the client list."
       }
     }
   },

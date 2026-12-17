@@ -1861,17 +1861,11 @@
       "svg": "Descargar SVG",
       "png": "Descargar PNG"
     },
-
     "search": {
-
       "placeholder": "Buscar por nombre, IP o MAC",
-
       "count": "{{current}} de {{total}}",
-
       "noResults": "Sin resultados",
-
       "clear": "Limpiar búsqueda"
-
     },
     "routerAria": "{{name}}, {{model}}, {{clients}} clientes",
     "sent": "Enviado",
@@ -3704,6 +3698,61 @@
         "title": "Chino y ruso",
         "body": "La interfaz entera en chino y en ruso, con los catálogos completos y revisados, y el selector de idioma en la cabecera. Las fechas y los números también siguen a cada idioma, no solo las etiquetas.",
         "caption": "Navegación, fechas y números siguen al idioma elegido."
+      },
+      "privacy-mode": {
+        "title": "Comparte una captura sin tus direcciones",
+        "body": "El modo privacidad difumina IPs, MACs, nombres de dispositivo, hostnames y SSIDs en todo el panel mientras las etiquetas siguen legibles. La elección se recuerda por navegador y no cambia ningún dato, así que al apagarlo vuelven todos los valores de golpe.",
+        "caption": "Solo cambia la presentación. Nada se guarda distinto."
+      },
+      "topology-search": {
+        "title": "Encuentra un nodo en el mapa",
+        "body": "La topología tiene un buscador que encuentra routers, nodos de distribución y dispositivos por nombre, IP o MAC, con o sin separadores. Enter recorre las coincidencias y Escape limpia la búsqueda y restaura la vista anterior.",
+        "caption": "Mapa de muestra. La coincidencia se centra y enmarca sin mover ningún nodo."
+      },
+      "insights": {
+        "title": "Informes que explican los huecos",
+        "body": "Insights añade una cronología de cortes con lo medido antes de cada hueco, las horas más cargadas de los últimos 30 días por tráfico, CPU o latencia y un mapa semanal de presencia. Los tres reutilizan datos que el servidor ya guardaba.",
+        "caption": "Solo contexto. Un corte nunca afirma una causa."
+      },
+      "firmware-eol": {
+        "title": "Una serie de firmware sin soporte tiene su aviso",
+        "body": "Cuando una serie de OpenWrt deja de recibir parches de seguridad, la unidad recibe su propio badge y alerta derivados del índice de releases en caché, aunque su objetivo coincida con la versión instalada. El aviso enlaza a la lista de soporte de dispositivos en vez de prometer una actualización.",
+        "caption": "Unidad de muestra. Una serie solo disponible en rc aún no cuenta como soportada."
+      },
+      "share-links": {
+        "title": "Comparte la flota sin cuenta",
+        "body": "Los enlaces de solo lectura enseñan el panel a quien no tiene usuario: caducan, se revocan y se guardan con hash. Un enlace puede cubrir toda la flota o una unidad, y Ajustes tiene una tarjeta para crearlos y revocarlos.",
+        "caption": "Enlace de muestra. La vista compartida es solo lectura y no expone acciones de administración."
+      },
+      "enroll-code": {
+        "title": "Da de alta una unidad con un código corto",
+        "body": "En vez de un token largo, el agente se enrola con ocho caracteres válidos diez minutos y de un solo uso. La ficha del router genera el código y el curl que se ejecuta, con cuenta atrás en vivo hasta caducar.",
+        "caption": "Código de muestra. Cada código es de un solo uso y caduca solo."
+      },
+      "switch-firmware": {
+        "title": "Actualiza un switch gestionado desde el panel",
+        "body": "Los switches gestionados con firmware RTLPlayground ya se pueden actualizar desde la página de firmware. La imagen se valida en el servidor por tamaño, alineación y CRC antes de escribirla, un flasheo por switch, y la placa no tiene slot A/B así que el aviso sigue visible.",
+        "caption": "Switch de muestra. Escribe el slug para confirmar antes de escribir el firmware."
+      },
+      "name-source-order": {
+        "title": "Elige qué fuente de nombre manda",
+        "body": "Ajustes > Nombres de dispositivo ordena una vez para toda la flota las cinco fuentes automáticas de nombre, y el servidor resuelve cada cliente con la primera que tenga algo que proponer. Un nombre manual y un alias de MAC conocida siempre ganan, y un cliente con su propia fuente elegida no se toca.",
+        "caption": "Orden de muestra. Las fuentes que la flota no puede producir no aparecen."
+      },
+      "alert-exceptions": {
+        "title": "Silencia una alerta hasta una fecha",
+        "body": "Las excepciones silencian un tipo de alerta para un host o destino hasta una fecha elegida, con una nota, y cuentan cuántas veces coincidieron. Las caducadas siguen visibles con su badge para entender por qué no saltó nada.",
+        "caption": "Excepciones de muestra. Las alertas coincidentes se descartan antes de llegar al registro."
+      },
+      "name-candidates": {
+        "title": "Todos los nombres que podría tener un cliente",
+        "body": "La ficha del cliente lista todos los nombres que proponen las fuentes, en el orden que usa el servidor: reserva, DHCP, mDNS, DNS inverso, alias o manual. El nombre en uso queda resaltado, así un nombre raro o ausente se explica sin adivinar.",
+        "caption": "Cliente de muestra. El nombre manual y el alias de MAC conocida ganan sobre los anuncios."
+      },
+      "client-discovery": {
+        "title": "Decide qué redes cuentan como clientes",
+        "body": "Cada red lógica de una unidad que no es gateway puede estar en Automático, Activado o Desactivado en el panel de Descubrimiento de clientes. Automático ignora la red que lleva el uplink, mientras una asociación WiFi o una entrada del bridge siguen mandando, y apagar una nunca borra su historial.",
+        "caption": "Unidad de muestra. Automático deja la red del uplink fuera de la lista de clientes."
       }
     }
   },

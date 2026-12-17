@@ -104,6 +104,7 @@ all it takes. In the app the URL is built by `changelogUrl()` in
 
 ## Checklist
 
+- [ ] Cards added to `app/src/whatsnew/registry.tsx` with their demos and copy in the four catalogs, so `/whatsnew` shows the release when the app updates.
 - [ ] One capture per headline change, generated from the app, not recorded.
 - [ ] English, plain, no em dash, no semicolon.
 - [ ] Every fixed entry names the symptom, with the issue number.
