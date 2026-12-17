@@ -1,4 +1,19 @@
-import { Activity, BellOff, Languages, Radar, Shapes, Tag } from 'lucide-react'
+import {
+  Activity,
+  ArrowUpDown,
+  BellOff,
+  EyeOff,
+  HardDrive,
+  KeyRound,
+  Languages,
+  Link2,
+  Radar,
+  Search,
+  Shapes,
+  ShieldAlert,
+  Tag,
+  TriangleAlert,
+} from 'lucide-react'
 import type { WhatsNewCard } from './types'
 import { IconPickerDemo } from './cards/IconPickerDemo'
 import { DnsDemo } from './cards/DnsDemo'
@@ -6,6 +21,17 @@ import { PresenceDemo } from './cards/PresenceDemo'
 import { LanguagesDemo } from './cards/LanguagesDemo'
 import { AlertActionsDemo } from './cards/AlertActionsDemo'
 import { NameSourceDemo } from './cards/NameSourceDemo'
+import { PrivacyModeDemo } from './cards/PrivacyModeDemo'
+import { TopologySearchDemo } from './cards/TopologySearchDemo'
+import { InsightsDemo } from './cards/InsightsDemo'
+import { FirmwareEolDemo } from './cards/FirmwareEolDemo'
+import { ShareLinksDemo } from './cards/ShareLinksDemo'
+import { EnrollCodeDemo } from './cards/EnrollCodeDemo'
+import { SwitchFirmwareDemo } from './cards/SwitchFirmwareDemo'
+import { NameSourceOrderDemo } from './cards/NameSourceOrderDemo'
+import { AlertExceptionsDemo } from './cards/AlertExceptionsDemo'
+import { NameCandidatesDemo } from './cards/NameCandidatesDemo'
+import { ClientDiscoveryDemo } from './cards/ClientDiscoveryDemo'
 
 /**
  * Registro de novedades (#2116): la única fuente de qué se cuenta de cada
@@ -18,6 +44,94 @@ import { NameSourceDemo } from './cards/NameSourceDemo'
  * tema ni al idioma.
  */
 export const CARDS: WhatsNewCard[] = [
+  {
+    id: 'privacy-mode',
+    version: '2.59.0',
+    icon: EyeOff,
+    author: 'gnacho',
+    pr: 2385,
+    Demo: PrivacyModeDemo,
+  },
+  {
+    id: 'topology-search',
+    version: '2.59.0',
+    icon: Search,
+    author: 'gnacho',
+    pr: 2376,
+    Demo: TopologySearchDemo,
+  },
+  {
+    id: 'insights',
+    version: '2.59.0',
+    icon: Activity,
+    author: 'gnacho',
+    pr: 2386,
+    Demo: InsightsDemo,
+  },
+  {
+    id: 'firmware-eol',
+    version: '2.59.0',
+    icon: TriangleAlert,
+    author: 'gnacho',
+    pr: 2378,
+    Demo: FirmwareEolDemo,
+  },
+  {
+    id: 'share-links',
+    version: '2.58.0',
+    icon: Link2,
+    author: 'gnacho',
+    pr: 2335,
+    Demo: ShareLinksDemo,
+  },
+  {
+    id: 'enroll-code',
+    version: '2.58.0',
+    icon: KeyRound,
+    author: 'gnacho',
+    pr: 2333,
+    Demo: EnrollCodeDemo,
+  },
+  {
+    id: 'switch-firmware',
+    version: '2.58.0',
+    icon: HardDrive,
+    author: 'gnacho',
+    pr: 2355,
+    Demo: SwitchFirmwareDemo,
+  },
+  {
+    id: 'name-source-order',
+    version: '2.57.0',
+    icon: ArrowUpDown,
+    author: 'gnacho',
+    pr: 2284,
+    Demo: NameSourceOrderDemo,
+  },
+  {
+    id: 'alert-exceptions',
+    version: '2.57.0',
+    icon: ShieldAlert,
+    author: 'gnacho',
+    pr: 2301,
+    Demo: AlertExceptionsDemo,
+  },
+  {
+    id: 'name-candidates',
+    version: '2.56.0',
+    icon: Tag,
+    author: 'gnacho',
+    pr: 2279,
+    Demo: NameCandidatesDemo,
+  },
+  {
+    id: 'client-discovery',
+    version: '2.56.0',
+    icon: Radar,
+    author: 'gnacho',
+    pr: 2235,
+    Demo: ClientDiscoveryDemo,
+  },
   {
     id: 'alert-actions',
     version: '2.55.0',

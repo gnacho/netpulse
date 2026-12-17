@@ -37,7 +37,7 @@ function Card({ card }: { card: WhatsNewCard }) {
   const Icon = card.icon
   const { Demo } = card
   return (
-    <article className="flex h-full flex-col rounded-xl border border-border bg-surface p-4">
+    <article className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-surface p-4">
       <div className="flex items-start gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-elevated text-accent">
           <Icon className="h-4.5 w-4.5" strokeWidth={1.75} aria-hidden="true" />
@@ -99,7 +99,7 @@ export function WhatsNew() {
               </span>
             )}
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {cardsForVersion(v).map((card) => (
               <Card key={card.id} card={card} />
             ))}

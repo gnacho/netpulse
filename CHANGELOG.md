@@ -7,6 +7,9 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+### Fixed
+- The in-app What's new page shows the cards for 2.56.0 to 2.59.0 again, with demos of the new interactions and copy in the four languages, and the release checklist requires them before tagging (#2401).
+
 ## [2.59.0] - 2026-12-16
 
 ### Added
