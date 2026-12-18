@@ -8,6 +8,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 ## [Unreleased]
 
 ### Fixed
+- A router can show a comfortable RAM percentage (RSS-based) while `MemAvailable` is actually tight, because reclaimable cache and kernel buffers do not count as used processes. Health score and a dedicated alert now also watch that real headroom, and the router page shows it as a subtitle next to the RAM used figure (#2407).
 - The in-app What's new page shows the cards for 2.56.0 to 2.59.0 again, with demos of the new interactions and copy in the four languages, and the release checklist requires them before tagging (#2401).
 - The firmware end-of-support alert no longer fires on managed switches or external units, which do not run OpenWrt, and an existing episode is resolved on the next poll (#2403).
 - Port traffic history no longer shows impossible spikes after a server restart: agent samples use the payload timestamp, and rates above the link speed are dropped on read, which also hides points already stored (#2287).

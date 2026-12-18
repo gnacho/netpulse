@@ -130,8 +130,14 @@ type routerPolled struct {
 	// hasRam: mismo contrato para la RAM. Solo una fuente que declara memoria
 	// (Mem.Total>0 en el payload del agente/pusher) la pone; un SNMP sin
 	// lectura de memoria sigue sirviendo nil.
-	hasRam   bool
-	sysDescr string
+	hasRam bool
+	// memHeadroom/hasMemHeadroom (#2407): señal de presión real de memoria
+	// (MemAvailable/total), independiente de ram (RSS-based). hasMemHeadroom
+	// sigue el mismo contrato que hasRam: solo una fuente que reporta
+	// Available>0 la pone.
+	memHeadroom    int
+	hasMemHeadroom bool
+	sysDescr       string
 	// sysName (#1256): hostname que el usuario define en el equipo; para
 	// SNMP alimenta el Name visible de la unidad en flota.
 	sysName string
@@ -406,6 +412,9 @@ type Live struct {
 	// #2346: episodios abiertos del aviso de serie OpenWrt sin soporte de
 	// seguridad (routerID → serie alertada). Protegido por mu.
 	fwSeriesEOL map[string]string
+	// #2407: episodios abiertos del aviso de bajo margen real de memoria
+	// (routerID → banda alertada, 1 warn / 2 critical). Protegido por mu.
+	memHeadroomAlert map[string]int
 
 	// snmpFdbCount (#928): último conteo de entradas FDB por router SNMP,
 	// para loguear solo cuando el resultado cambia.
@@ -1600,6 +1609,9 @@ func (l *Live) pollRouter(ctx context.Context, cfg RouterConfig) (*routerPolled,
 	if mem.Total > 0 {
 		ramPct = memUsagePct(mem.Total, mem.Free, mem.Buffered, mem.Cached, mem.Available, mem.Used)
 	}
+	// #2407: señal de presión real de memoria (MemAvailable/total), aparte
+	// del ramPct de arriba (RSS-based). Ver memHeadroomPct.
+	memHeadroom, hasMemHeadroom := memHeadroomPct(mem.Total, mem.Available)
 
 	isGw := gw != nil && cfg.ID == gw.ID
 	var latencyMs, lossPct *float64
@@ -1637,6 +1649,7 @@ func (l *Live) pollRouter(ctx context.Context, cfg RouterConfig) (*routerPolled,
 	return &routerPolled{
 		cfg: cfg, client: client, sysInfo: sysInfo, board: board,
 		cpu: cpuV, ram: ramPct, temp: tempV,
+		memHeadroom: memHeadroom, hasMemHeadroom: hasMemHeadroom,
 		hasCpu: cpu != nil, hasRam: mem.Total > 0, hasTemp: temp != nil,
 		uptimeSec: sysInfo.Uptime, net: net, leases: leases, reservations: reservations, arp: arp, arpStale: arpStale, arpDevs: arpDevs, glClients: glClients,
 		wireless: wirelessGood, ports: portsGood, radios: radiosGood,
@@ -1916,6 +1929,55 @@ func (l *Live) clearFirmwareSeriesEOL(routerID, id string) {
 	}
 }
 
+// evalMemHeadroom (#2407): aviso de margen real de memoria bajo, basado en
+// MemAvailable/total (ver memHeadroomPct), independiente del ram RSS-based
+// que ya penaliza el health score por su lado (y que tiene su propia
+// penalización arriba, sin alerta dedicada). Un router puede ir con ram
+// bajo y aun así muy poco margen real, porque el resto lo retiene el kernel
+// (slab, buffers de red, NSS/WiFi) sin que RSS lo vea. Un episodio por
+// unidad (ID estable), que se actualiza si cambia de banda (warn/critical)
+// y se resuelve cuando el margen vuelve a superar memHeadroomWarnPct.
+// known=false (el agente no reportó MemAvailable en este ciclo) resuelve
+// cualquier episodio abierto: no se sostiene una alerta sobre un dato que
+// dejó de llegar.
+func (l *Live) evalMemHeadroom(routerID, name string, headroomPct int, known bool) {
+	id := "alert-mem-headroom-" + routerID
+	l.mu.Lock()
+	if l.memHeadroomAlert == nil {
+		l.memHeadroomAlert = map[string]int{}
+	}
+	prevBand, active := l.memHeadroomAlert[routerID]
+	if !known || headroomPct >= memHeadroomWarnPct {
+		delete(l.memHeadroomAlert, routerID)
+		l.mu.Unlock()
+		if active {
+			l.engine.Resolve(id)
+		}
+		return
+	}
+	band, severity := 1, "warn"
+	if headroomPct < memHeadroomCriticalPct {
+		band, severity = 2, "critical"
+	}
+	if active && prevBand == band {
+		// Episodio en curso sin cambio de banda: nada que hacer.
+		l.mu.Unlock()
+		return
+	}
+	l.memHeadroomAlert[routerID] = band
+	l.mu.Unlock()
+	l.engine.EmitOrUpdate(AlertEvent{
+		ID: id, Category: alerts.CatSystem, Urgent: band == 2,
+		Severity: severity, RouterID: routerID,
+		Title:       "Low memory headroom",
+		Description: fmt.Sprintf("%s: only %d%% of RAM available, regardless of per-process usage", name, headroomPct),
+		Hint:        alerts.HintFor(alerts.HintLowMemoryHeadroom),
+		Type:        alerts.HintLowMemoryHeadroom,
+		Vars:        map[string]string{"router": name, "headroomPct": strconv.Itoa(headroomPct)},
+		Time:        "just now",
+	})
+}
+
 // buildRouter construye el Router del contrato (index.js:221-249).
 // countBand acumula un cliente en la banda del desglose (issue #645). La
 // banda "—" (desconocida) no cae en ninguna: suma ≤ total de clientes.
@@ -2145,6 +2207,17 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 	if p.ram > 90 {
 		health -= 15
 	}
+	// #2407: margen real de memoria (MemAvailable/total), aparte del ram
+	// RSS-based de arriba: un router puede ir con ram bajo y aun así muy
+	// poco margen porque el resto lo retiene el kernel (slab, buffers de
+	// red, NSS/WiFi), que RSS no ve.
+	if p.hasMemHeadroom {
+		if p.memHeadroom < memHeadroomCriticalPct {
+			health -= 20
+		} else if p.memHeadroom < memHeadroomWarnPct {
+			health -= 10
+		}
+	}
 	// issue #241: firmware fuera del target configurado penaliza la salud.
 	// #1412: la comparación es por versión de release parseada; un target más
 	// viejo que lo instalado (downgrade) no se penaliza como "desactualizado".
@@ -2333,6 +2406,10 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 	} else {
 		l.clearFirmwareSeriesEOL(p.cfg.ID, "alert-fw-series-eol-"+p.cfg.ID)
 	}
+	// #2407: margen real de memoria, aparte de la penalización de health de
+	// arriba. Con hasMemHeadroom=false (agente sin available en este ciclo)
+	// resuelve cualquier episodio abierto.
+	l.evalMemHeadroom(p.cfg.ID, name, p.memHeadroom, p.hasMemHeadroom)
 	if p.temp > thr {
 		r.HotMetric = "temp"
 	}
@@ -5787,7 +5864,11 @@ type liveExtras struct {
 	// UsedMb (#1501): RAM en uso en MiB con la misma fórmula del porcentaje
 	// (memUsedBytes); el front la pinta directamente en vez de derivarla de
 	// pct × total, que acumulaba el error de redondeo.
-	UsedMb              int           `json:"usedMb,omitempty"`
+	UsedMb int `json:"usedMb,omitempty"`
+	// AvailMb (#2407): MemAvailable en MiB, la señal de presión real de
+	// memoria (ver memHeadroomPct), aparte de UsedMb (RSS-based). El front la
+	// pinta como subtítulo en la tarjeta de RAM junto al uso por procesos.
+	AvailMb             int           `json:"availMb,omitempty"`
 	BandSplit           demoBandSplit `json:"bandSplit"`
 	TrafficNow          float64       `json:"trafficNow"`
 	GatewayLatencySpark []float64     `json:"gatewayLatencySpark"`
@@ -6005,6 +6086,9 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 			extras.RamMb = int(math.Round(p.sysInfo.Memory.Total / (1024 * 1024)))
 			m := p.sysInfo.Memory
 			extras.UsedMb = int(math.Round(memUsedBytes(m.Total, m.Free, m.Buffered, m.Cached, m.Available, m.Used) / (1024 * 1024)))
+			if m.Available > 0 {
+				extras.AvailMb = int(math.Round(m.Available / (1024 * 1024)))
+			}
 		}
 		if p.sysInfo != nil && p.sysInfo.Timezone != "" {
 			extras.Timezone = p.sysInfo.Timezone

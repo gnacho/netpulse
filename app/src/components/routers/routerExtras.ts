@@ -188,6 +188,8 @@ export interface RouterExtras {
   ramMb: number
   /** RAM en uso en MiB según el backend (#1501); si falta, se deriva de pct. */
   usedMb?: number
+  /** MemAvailable en MiB según el backend (#2407); margen real, aparte del RSS de usedMb. */
+  availMb?: number
   bandSplit: BandSplit
   /** Zona horaria del router (p. ej. 'Europe/Madrid'); vacía si se desconoce. */
   timezone?: string
@@ -407,19 +409,31 @@ export function perfSeries(router: Router, range: '1h' | '24h' | '7d'): PerfPoin
   return points
 }
 
-export function perfCaptions(router: Router, data: PerfPoint[], totalMb?: number, usedMb?: number, unit: TempUnit = 'c'): { cpu: string; ram: string; temp: string } {
+export function perfCaptions(
+  router: Router,
+  data: PerfPoint[],
+  totalMb?: number,
+  usedMb?: number,
+  unit: TempUnit = 'c',
+  availMb?: number,
+): { cpu: string; ram: string; temp: string } {
   // totalMb es la RAM total real (live, del backend). En demo (sin totalMb)
   // se usa el resolver demo, igual que antes.
   const total = totalMb && totalMb > 0 ? totalMb : getRouterExtras(router.id).ramMb
   // #1501: el backend envía el uso autoritativo; derivarlo de pct × total
   // acumulaba el error de redondeo del porcentaje.
   const used = usedMb && usedMb > 0 ? usedMb : Math.round(((router.ram ?? 0) / 100) * total)
+  // #2407: usedMb es RSS por proceso y puede ir holgado mientras MemAvailable
+  // (caché/buffers del kernel ya no reclamables de forma rápida) va apretado.
+  // Si el agente lo reporta, se añade como margen real, aparte del uso.
+  const ramCaption = (base: string): string =>
+    availMb && availMb > 0 ? `${base} · ${i18n.t('routerDetail.perf.ramAvail', { avail: availMb })}` : base
   if (data.length === 0) {
     const cpu = router.cpu ?? 0
     const temp = router.temp ?? 0
     return {
       cpu: i18n.t('routerDetail.perf.peakCpu', { pct: cpu, t: '—' }),
-      ram: i18n.t('routerDetail.perf.ramUsed', { used, total }),
+      ram: ramCaption(i18n.t('routerDetail.perf.ramUsed', { used, total })),
       temp: i18n.t('routerDetail.perf.maxTemp', { temp: fmtTemp(temp, unit) }),
     }
   }
@@ -427,7 +441,7 @@ export function perfCaptions(router: Router, data: PerfPoint[], totalMb?: number
   const tempMax = data.reduce((m, p) => (p.temp > m.temp ? p : m), data[0]!)
   return {
     cpu: i18n.t('routerDetail.perf.peakCpu', { pct: cpuMax.cpu, t: cpuMax.t }),
-    ram: i18n.t('routerDetail.perf.ramUsed', { used, total }),
+    ram: ramCaption(i18n.t('routerDetail.perf.ramUsed', { used, total })),
     temp: i18n.t('routerDetail.perf.maxTemp', { temp: fmtTemp(tempMax.temp, unit) }),
   }
 }

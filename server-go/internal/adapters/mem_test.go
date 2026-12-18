@@ -46,3 +46,31 @@ func TestMemUsagePct(t *testing.T) {
 		}
 	}
 }
+
+// TestMemHeadroomPct (#2407): señal de presión real de memoria
+// (MemAvailable/total), aparte de memUsagePct (RSS-based). 0 o negativo en
+// total/available es "no sabido" (known=false), no "cero de margen": el
+// agente que no reporta available no debe leerse como "memoria agotada".
+func TestMemHeadroomPct(t *testing.T) {
+	cases := []struct {
+		name         string
+		total, avail float64
+		wantPct      int
+		wantKnown    bool
+	}{
+		{name: "openwrt-2-2 del reportero", total: 444652 * 1024, avail: 117048 * 1024, wantPct: 26, wantKnown: true},
+		{name: "margen amplio", total: 1000, avail: 800, wantPct: 80, wantKnown: true},
+		{name: "margen critico", total: 1000, avail: 50, wantPct: 5, wantKnown: true},
+		{name: "sin available: no sabido", total: 1000, avail: 0, wantPct: 0, wantKnown: false},
+		{name: "sin total: no sabido", total: 0, avail: 100, wantPct: 0, wantKnown: false},
+		{name: "available mayor que total: tope 100", total: 100, avail: 500, wantPct: 100, wantKnown: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pct, known := memHeadroomPct(tc.total, tc.avail)
+			if pct != tc.wantPct || known != tc.wantKnown {
+				t.Errorf("memHeadroomPct(%v, %v) = %d, %v; esperaba %d, %v", tc.total, tc.avail, pct, known, tc.wantPct, tc.wantKnown)
+			}
+		})
+	}
+}
