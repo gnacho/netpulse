@@ -66,7 +66,7 @@ function PerfTooltip({
 /** ② Rendimiento (router-detail.md §②) — 3 áreas con crosshair sincronizado.
  * En live usa las series reales que sirve el backend (por router y rango);
  * en demo conserva la serie sintética canónica. */
-export function RouterPerformance({ router, liveSeries, totalRamMb, usedRamMb }: { router: Router; liveSeries?: PerfSeriesLive; totalRamMb?: number; usedRamMb?: number }) {
+export function RouterPerformance({ router, liveSeries, totalRamMb, usedRamMb, availRamMb }: { router: Router; liveSeries?: PerfSeriesLive; totalRamMb?: number; usedRamMb?: number; availRamMb?: number }) {
   const { t } = useTranslation()
   const { isDemo } = useNetPulse()
   const [tempUnit] = useTempUnit()
@@ -81,8 +81,8 @@ export function RouterPerformance({ router, liveSeries, totalRamMb, usedRamMb }:
     return [{ t: '', cpu: router.cpu ?? 0, ram: router.ram ?? 0, temp: router.temp ?? 0 }]
   }, [isDemo, router, range, liveSeries])
   const captions = useMemo(
-    () => perfCaptions(router, data, isDemo ? undefined : totalRamMb, isDemo ? undefined : usedRamMb, tempUnit),
-    [router, data, isDemo, totalRamMb, usedRamMb, tempUnit],
+    () => perfCaptions(router, data, isDemo ? undefined : totalRamMb, isDemo ? undefined : usedRamMb, tempUnit, isDemo ? undefined : availRamMb),
+    [router, data, isDemo, totalRamMb, usedRamMb, tempUnit, availRamMb],
   )
 
   // #441: null cuando la fuente no reporta vitals (el panel no se monta,

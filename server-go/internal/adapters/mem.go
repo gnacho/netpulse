@@ -51,6 +51,39 @@ func memUsageKnown(free, buffered, cached, available, used float64) bool {
 // server envíe la cifra de uso autoritativa (#1501): derivarla en el front
 // desde el porcentaje redondeado (pct × total) acumula hasta ~2% de error
 // visible en el texto "X MB used of Y MB".
+// memHeadroomWarnPct/memHeadroomCriticalPct (#2407): umbrales de la señal de
+// presión real de memoria (MemAvailable/total), independiente del ram
+// RSS-based de arriba. Un equipo puede ir con ram bajo y aun así con muy
+// poco margen real porque el resto lo retiene el kernel (slab, buffers de
+// red, NSS/WiFi) sin que VmRSS lo vea; eso es justo lo que MemAvailable
+// estima. Dos bandas, igual que CPU/temp en buildRouter: warn penaliza algo
+// la salud, critical penaliza más y marca la alerta como urgente.
+const (
+	memHeadroomWarnPct     = 15
+	memHeadroomCriticalPct = 8
+)
+
+// memHeadroomPct devuelve el % de RAM disponible (MemAvailable/total): la
+// señal de presión real de memoria del issue #2407, a usar en el health
+// score y en la alerta dedicada de bajo margen, en vez de (o además de)
+// memUsagePct, que es RSS-based y no ve lo que retiene el kernel. known=false
+// cuando el agente no reportó `available` (0 no distingue "sin dato" de
+// "memoria agotada", y un valor real de cero megas libres es en la práctica
+// inobservable, el kernel empieza a reclamar mucho antes).
+func memHeadroomPct(total, available float64) (pct int, known bool) {
+	if total <= 0 || available <= 0 {
+		return 0, false
+	}
+	pct = int(math.Round(available / total * 100))
+	if pct < 0 {
+		pct = 0
+	}
+	if pct > 100 {
+		pct = 100
+	}
+	return pct, true
+}
+
 func memUsedBytes(total, free, buffered, cached, available, usedProc float64) float64 {
 	if total <= 0 {
 		return 0

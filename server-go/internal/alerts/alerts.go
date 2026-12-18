@@ -158,6 +158,11 @@ const (
 	// (wan -> wg0, failover de otra linea, etc.). Es la salida a Internet del
 	// sitio; se avisa el cambio, sin afirmar la causa.
 	HintInternetExit = "internet-exit-changed"
+	// #2407: poco margen real de RAM (MemAvailable/total), independiente del
+	// uso por procesos (ram, RSS-based): un router con ram bajo puede tener
+	// igualmente poco margen porque el resto lo retiene el kernel (slab,
+	// buffers de red, NSS/WiFi), que RSS no ve.
+	HintLowMemoryHeadroom = "low-memory-headroom"
 )
 
 // Additional stable alert-type slugs (issue #712): recovery/info/beacon/rearmer
@@ -228,6 +233,7 @@ var Hints = map[string]string{
 	HintWanSlow:           "Restart the router and the modem/ONT and run the test again; if it stays low, contact your ISP (line degradation or congestion in your area).",
 	HintSnmpFailing:       "Check the SNMP community string and switch port: the device answers ping but not polling.",
 	HintInternetExit:      "The unit changed the interface carrying the default route. Check whether it was an expected failover, a VPN tunnel or a manual change.",
+	HintLowMemoryHeadroom: "Available memory is low even if per-process usage looks fine; restarting the router reclaims cache and kernel buffers. If it keeps happening, check for a runaway service or consider a unit with more RAM.",
 }
 
 // HintFor returns the suggestion for a slug, or "" when it does not exist.

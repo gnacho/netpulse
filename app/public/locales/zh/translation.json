@@ -1022,6 +1022,7 @@
       "maxTemp": "最高 {{temp}}",
       "peakCpu": "峰值 {{pct}}%（{{t}}）",
       "ramUsed": "已用 {{used}} MB / 共 {{total}} MB",
+      "ramAvail": "可用 {{avail}} MB",
       "tableCaption": "性能数据（{{range}}）",
       "unavailableTitle": "无系统指标",
       "unavailableBody": "该设备通过 SNMP 或信标推送器（网管交换机）监控：不上报 CPU、内存或温度，因此没有图表可显示。"
@@ -1348,6 +1349,7 @@
     "hints": {
       "firmware-series-eol": "该 OpenWrt 系列不再接收安全更新。升级前请检查设备是否支持当前系列：https://openwrt.org/toh/start（安全政策：https://openwrt.org/docs/guide-developer/security）。",
       "internet-exit-changed": "设备更改了承载默认路由的接口。请检查这是预期的故障切换、VPN 隧道还是手动更改。",
+      "low-memory-headroom": "即使单进程占用看起来正常，可用内存仍然偏低；重启路由器可释放缓存和内核缓冲区。如果反复出现，请检查是否有失控的服务，或考虑换用内存更大的设备。",
       "agent-down": "检查路由器电源与连接。若无法恢复，请从 LuCI 重装探针。",
       "agent-down-ssh": "检查路由器的电源与连接。若无法恢复，请从 LuCI 重装探针。",
       "agent-outdated": "从“设置 > 探针”更新探针（更新按钮）。若是 NetGrip 面板，请从其自己的面板更新。",
@@ -1579,6 +1581,10 @@
       "firmware-series-eol": {
         "title": "OpenWrt 系列不再受支持",
         "description": "{{router}}：OpenWrt {{series}} 不再接收安全更新；升级前请检查设备支持列表"
+      },
+      "low-memory-headroom": {
+        "title": "内存余量偏低",
+        "description": "{{router}}：仅剩 {{headroomPct}}% 的可用内存，与单进程占用无关"
       },
       "internet-exit-changed": {
         "title": "互联网出口已更改为 {{to}}",

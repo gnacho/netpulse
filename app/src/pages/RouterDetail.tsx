@@ -385,7 +385,7 @@ export default function RouterDetail() {
             </div>
           </section>
         ) : (
-          <RouterPerformance router={router} liveSeries={detail?.series} totalRamMb={detail?.extras?.ramMb} usedRamMb={detail?.extras?.usedMb} />
+          <RouterPerformance router={router} liveSeries={detail?.series} totalRamMb={detail?.extras?.ramMb} usedRamMb={detail?.extras?.usedMb} availRamMb={detail?.extras?.availMb} />
         )}
       </div>
 
