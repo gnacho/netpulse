@@ -432,8 +432,14 @@ type Live struct {
 	// por mu; en memoria (no persiste entre reinicios).
 	snmpPollStats map[string]*snmpPollStat
 	// ping (issue #930): probe ICMP inyectable para el ping de respaldo del
-	// sondeo SNMP. nil/nulo en tests sin mock; el default real es pingHost.
+	// sondeo SNMP. SOLO inyección: nil en producción, donde el default lo
+	// pone `reachable` (pingHostChecked con respaldo TCP, #2427). Si se
+	// rellenara por defecto, `reachable` daría por comprobada toda prueba.
 	ping func(host string) bool
+	// pingCheck (#2427): variante que además dice si la prueba pudo hacerse.
+	// Separada de `ping` para no cambiar el significado de la inyección que ya
+	// usaban los tests previos ("el ICMP va y esto contesta, o no").
+	pingCheck func(host string) (up, tested bool)
 	// snmpLastMetricsTick (issue #414): polledAt del último tick que se persistió
 	// en la tabla metrics, para evitar filas duplicadas cuando se reutiliza el
 	// snapshot cacheado de un router SNMP.
@@ -651,7 +657,11 @@ func NewLive(cfg *config.Config, d *db.DB, initial []RouterConfig, pool *SSHPool
 		snmpBrMac:            map[string]macaddr.MAC{},
 		snmpHr:               map[string]snmpHrEntry{},
 		snmpPollStats:        map[string]*snmpPollStat{},
-		ping:                 pingHost,
+		// #2427: aquí había `ping: pingHost`, y eso anulaba el arreglo entero
+		// en producción: `reachable` veía el campo no nulo, se creía que la
+		// prueba siempre se había podido hacer y no llegaba nunca ni al
+		// respaldo TCP ni al tercer estado. El default vive ahora dentro de
+		// `reachable`, y estos campos quedan SOLO como punto de inyección.
 		snmpLastMetricsTick:  map[string]int64{},
 		lastPolled:           map[string]*routerPolled{},
 		failCount:            map[string]int{},
