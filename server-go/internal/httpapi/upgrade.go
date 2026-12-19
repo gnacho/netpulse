@@ -567,7 +567,7 @@ func (s *server) handleAgentsUpgradeAll(w http.ResponseWriter, r *http.Request) 
 			failed++
 		}
 	}
-	log.Printf("[netpulse] upgrade-all: %d/%d enviados, %d reinstalados, %d fallos, %d en cola, %d externos", sent, len(out), reinstalled, failed, queued, external)
+	log.Printf("[netpulse] upgrade-all: %d/%d sent, %d reinstalled, %d failed, %d queued, %d external", sent, len(out), reinstalled, failed, queued, external)
 	msg := fmt.Sprintf("upgrade enviado a %d de %d agentes", sent, len(out))
 	if reinstalled > 0 {
 		msg += fmt.Sprintf(", %d reinstalados por SSH", reinstalled)
@@ -715,7 +715,7 @@ func (s *server) autoUpgradeAgents() {
 			}
 		}
 	}
-	log.Printf("[netpulse] agent auto-upgrade: %d actualizados, %d fallos, %d en cola, %d omitidos de %d agentes (versión %s)",
+	log.Printf("[netpulse] agent auto-upgrade: %d upgraded, %d failed, %d queued, %d skipped out of %d agents (version %s)",
 		upgraded, failed, queued, skipped, len(slugs), agentbin.EmbeddedAgentVersion)
 	if failed > 0 || queued > 0 || upgraded < pending {
 		// No se persiste: algo quedó sin aplicar (fallo, en cola o un agente
