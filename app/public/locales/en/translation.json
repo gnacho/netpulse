@@ -476,6 +476,9 @@
       "wireguardDown": "WireGuard down",
       "wireguardPeerDown": "WireGuard peer {{name}} down",
       "wireguardPeersDown": "{{n}} important WireGuard peers down",
+      "noData": "No data",
+      "wanDown": "WAN down",
+      "wifiWeakClients": "weak Wi-Fi signal on {{weak}} of {{total}} clients",
       "subscores": {
         "wan": "WAN",
         "wifi": "Wi-Fi",

@@ -27,7 +27,7 @@ func TestHealthPenaltyWithoutVisibleAlertIsThePhantomCount(t *testing.T) {
 	wg := &WireGuardStats{Interface: "wg0", Status: "active", Peers: []WGPeer{
 		{Key: "k1", Name: "Site B", Active: false, Urgent: true},
 	}}
-	h := computeHealth(nil, nil, wg)
+	h := computeHealth(nil, nil, wg, nil)
 	if len(h.Breakdown) != 1 {
 		t.Fatalf("breakdown de salud: %d entradas, esperaba 1 (peer urgente caído): %+v", len(h.Breakdown), h.Breakdown)
 	}

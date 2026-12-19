@@ -484,6 +484,9 @@
       "wireguardDown": "WireGuard недоступен",
       "wireguardPeerDown": "Пир WireGuard {{name}} недоступен",
       "wireguardPeersDown": "Важных пиров WireGuard недоступно: {{n}}",
+      "noData": "Нет данных",
+      "wanDown": "WAN недоступен",
+      "wifiWeakClients": "слабый сигнал Wi-Fi у {{weak}} из {{total}} клиентов",
       "subscores": {
         "wan": "WAN",
         "wifi": "Wi-Fi",

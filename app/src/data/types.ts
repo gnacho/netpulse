@@ -225,7 +225,9 @@ export interface HealthScore {
   caption: string
   note: string
   breakdown: { label: string; delta: number }[]
-  subscores?: { key: string; label: string; score: number }[]
+  // noData (#2450): no hay fuente para esa dimensión, así que no hay nota.
+  // La barra se pinta neutra y sin cifra en vez de un 100 que nadie midió.
+  subscores?: { key: string; label: string; score: number; noData?: boolean }[]
 }
 
 export interface AdGuardStats {

@@ -397,7 +397,7 @@ func TestWGInterfacesNotExecutedNoFallback(t *testing.T) {
 	if stats.Status != "inactive" {
 		t.Errorf("Status = %q, want inactive", stats.Status)
 	}
-	if h := computeHealth(nil, nil, stats); h.Score != 100 {
+	if h := computeHealth(nil, nil, stats, nil); h.Score != 100 {
 		t.Errorf("health = %d, want 100 (sin WireGuard no hay penalización, %+v)", h.Score, h.Breakdown)
 	}
 }

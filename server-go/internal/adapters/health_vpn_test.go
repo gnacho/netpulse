@@ -9,7 +9,7 @@ import (
 // La interfaz caída (interfaces descubiertas pero ninguna responde, quirk
 // #714) resta y aparece en el breakdown.
 func TestComputeHealthWireGuardInterfaceDown(t *testing.T) {
-	h := computeHealth(nil, nil, &WireGuardStats{Interface: "wg0", Status: "inactive"})
+	h := computeHealth(nil, nil, &WireGuardStats{Interface: "wg0", Status: "inactive"}, nil)
 	if h.Score != 90 {
 		t.Fatalf("score: %d, want 90 (-10 interfaz caída)", h.Score)
 	}
@@ -27,7 +27,7 @@ func TestComputeHealthWireGuardInterfaceDown(t *testing.T) {
 // Sin interfaces WireGuard en el router (Interface vacío con estado
 // "inactive", quirk #714) NO penaliza: no hay VPN que vigilar.
 func TestComputeHealthNoWireGuardNoPenalty(t *testing.T) {
-	h := computeHealth(nil, nil, &WireGuardStats{Interface: "", Status: "inactive"})
+	h := computeHealth(nil, nil, &WireGuardStats{Interface: "", Status: "inactive"}, nil)
 	if h.Score != 100 {
 		t.Fatalf("score: %d, want 100 (sin WG no hay penalización)", h.Score)
 	}
@@ -45,7 +45,7 @@ func TestComputeHealthUrgentPeerDown(t *testing.T) {
 			{ID: "b", Name: "Site B", Active: false, Urgent: true},
 		},
 	}
-	h := computeHealth(nil, nil, wg)
+	h := computeHealth(nil, nil, wg, nil)
 	if h.Score != 94 {
 		t.Fatalf("score: %d, want 94 (-6 un peer urgente caído)", h.Score)
 	}
@@ -72,7 +72,7 @@ func TestComputeHealthUrgentPeersCapped(t *testing.T) {
 			{ID: "d", Name: "D", Active: false, Urgent: true},
 		},
 	}
-	h := computeHealth(nil, nil, wg)
+	h := computeHealth(nil, nil, wg, nil)
 	if h.Score != 88 {
 		t.Fatalf("score: %d, want 88 (-12 acotado pese a 4 urgentes)", h.Score)
 	}
@@ -85,7 +85,7 @@ func TestComputeHealthInterfaceDownSkipsPeers(t *testing.T) {
 		Interface: "wg0", Status: "inactive",
 		Peers: []WGPeer{{ID: "b", Name: "Site B", Active: false, Urgent: true}},
 	}
-	h := computeHealth(nil, nil, wg)
+	h := computeHealth(nil, nil, wg, nil)
 	if h.Score != 90 {
 		t.Fatalf("score: %d, want 90 (solo la interfaz, sin doble penalización)", h.Score)
 	}
@@ -97,7 +97,7 @@ func TestComputeHealthNormalPeerDownIgnored(t *testing.T) {
 		Interface: "wg0", Status: "active",
 		Peers: []WGPeer{{ID: "b", Name: "Laptop", Active: false}},
 	}
-	h := computeHealth(nil, nil, wg)
+	h := computeHealth(nil, nil, wg, nil)
 	if h.Score != 100 {
 		t.Fatalf("score: %d, want 100 (peer normal caído no penaliza)", h.Score)
 	}

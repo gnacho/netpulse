@@ -476,6 +476,9 @@
       "wireguardDown": "WireGuard caído",
       "wireguardPeerDown": "peer WireGuard {{name}} caído",
       "wireguardPeersDown": "{{n}} peers WireGuard importantes caídos",
+      "noData": "Sin datos",
+      "wanDown": "WAN caída",
+      "wifiWeakClients": "señal WiFi débil en {{weak}} de {{total}} clientes",
       "subscores": {
         "wan": "WAN",
         "wifi": "Wi-Fi",

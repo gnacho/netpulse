@@ -228,6 +228,10 @@ const HEALTH_BREAKDOWN_RE = {
   // cortesía del final y un usuario en EN/RU/ZH las leía en castellano.
   wgPeer: /^peer WireGuard (.+) caído$/,
   wgPeers: /^(\d+) peers WireGuard importantes caídos$/,
+  // #2450: las dos razones que estrenan las subnotas WAN y Wi-Fi. Se cablean
+  // a la vez que se emiten para no repetir lo de #2451, donde tres etiquetas
+  // vivieron meses llegando en castellano a quien lee en otro idioma.
+  wifiWeak: /^señal WiFi débil en (\d+) de (\d+) clientes$/,
 }
 
 /**
@@ -252,5 +256,10 @@ export function healthBreakdownLabel(label: string): string {
   if (wgPeers) return i18n.t('common.health.wireguardPeersDown', { n: wgPeers[1] })
   const wgPeer = HEALTH_BREAKDOWN_RE.wgPeer.exec(t)
   if (wgPeer) return i18n.t('common.health.wireguardPeerDown', { name: wgPeer[1] })
+  if (t === 'WAN caída') return i18n.t('common.health.wanDown')
+  const weak = HEALTH_BREAKDOWN_RE.wifiWeak.exec(t)
+  if (weak) {
+    return i18n.t('common.health.wifiWeakClients', { weak: weak[1], total: weak[2] })
+  }
   return label
 }

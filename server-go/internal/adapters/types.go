@@ -46,6 +46,12 @@ type Subscore struct {
 	Key   string `json:"key"`   // "wan"|"wifi"|"infra"|"services"
 	Label string `json:"label"` // display name
 	Score int    `json:"score"` // 0-100
+	// NoData (#2450): no hay fuente para esta dimensión, así que no hay nota
+	// que dar. Existe porque la alternativa es peor: WAN y WiFi salían a 100
+	// pasara lo que pasara y una barra verde afirmaba algo que nadie había
+	// medido. Con esto la UI pinta "sin datos" en vez de un sobresaliente
+	// inventado. Score se ignora cuando está puesto.
+	NoData bool `json:"noData,omitempty"`
 }
 
 // WANRangeStat es el resumen de un rango. Samples = 0 significa que no hay
