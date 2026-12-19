@@ -1122,6 +1122,7 @@
       "ipv6": "IPv6",
       "title": "WAN 网络",
       "totalToday": "今日总量",
+      "measuredOn": "测量接口",
       "speedtestTitle": "实测速率",
       "speedtestEmpty": "暂无测速。请在设置中启用或运行一次测速。",
       "speedtestRun": "运行测速",

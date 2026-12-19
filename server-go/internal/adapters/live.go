@@ -1586,7 +1586,11 @@ func (l *Live) pollRouter(ctx context.Context, cfg RouterConfig) (*routerPolled,
 	// #2048: el tráfico del router es el de su WAN, no la suma de todas las
 	// bocas (que cuenta la bajada dos veces: entra por la WAN y sale por la
 	// LAN). Sin WAN identificable se mantiene el agregado.
-	net := pickRouterNet(netAgg, wanIface.Port, ifRates)
+	// #2418: con PPPoE los contadores que miden los dos sentidos son los de la
+	// boca física, no los del device lógico ni los de su VLAN.
+	wanRateIface := probe.WanRateIface(wanIface, ifRates)
+	wanIface.RateIface = wanRateIface
+	net := pickRouterNet(netAgg, wanRateIface, ifRates)
 	leases := client.GetDhcpLeases()
 	reservations := client.GetDhcpReservations()
 	arp, arpStale, arpDevs := client.GetArp()
@@ -5297,6 +5301,8 @@ func (l *Live) defaultWan(gw *RouterConfig) WAN {
 			wan.Gateway = wi.Gateway
 			wan.DNS = wi.DNS
 			wan.IPv6 = wi.IPv6
+			// #2418: de qué interfaz salen las cifras de tráfico.
+			wan.RateIface = wi.RateIface
 		}
 	}
 	// Resumen del día desde la BD (issue #169): pico de hoy, media y total
