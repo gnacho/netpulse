@@ -284,6 +284,12 @@ func run() error {
 			collReader = cr
 			log.Printf("[netpulse] collector sidecar: %s", collPath)
 		}
+	} else {
+		// #2429: sin COLLECTOR_DB el servidor ignora al colector, y el síntoma
+		// (la UI sin datos del colector) es idéntico al de un colector recién
+		// arrancado, así que nadie lo nota. Medido: un colector sano al lado
+		// con 397.230 buckets escritos que nada leía.
+		log.Printf("[netpulse] no collector sidecar configured (COLLECTOR_DB unset): collector series will not be served")
 	}
 	if err := wifisle.EnsureSchema(dbHandle); err != nil {
 		return fmt.Errorf("wifi sle schema: %w", err)

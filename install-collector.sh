@@ -44,6 +44,59 @@ err()   { printf '%s✗ %s%s\n' "$C_R" "$*" "$C_0" >&2; }
 fatal() { _c=$1; shift; err "$*"; exit "$_c"; }
 run()   { if [ "$DRY_RUN" -eq 1 ]; then info "[dry-run] $*"; else "$@"; fi; }
 
+# wire_collector_db RUTA_DB — le dice al SERVIDOR dónde está la base del
+# colector, que es lo único que faltaba para que el sidecar sirva de algo.
+#
+# El servidor lee esa ruta de COLLECTOR_DB y este instalador nunca la ponía
+# (#2429): dejaba un colector muestreando para siempre en un fichero que nadie
+# leía. Medido en una instalación real: 397.230 buckets escritos y
+# `/api/collector/metrics` respondiendo `available:false`.
+#
+# Se escribe como drop-in y no tocando la unidad ni el .env del servidor: así
+# es idempotente, se ve de un vistazo de dónde salió y `systemctl revert` lo
+# deshace. Las rutas y el propio systemctl son inyectables para poder probar
+# esto sin un systemd delante (tests/install-collector.test.sh).
+wire_collector_db() {
+    _db="$1"
+    _unit="${SERVER_SERVICE:-netpulse-go}"
+    _sysd="${SYSTEMD_DIR:-/etc/systemd/system}"
+    _ctl="${SYSTEMCTL:-systemctl}"
+
+    # Sin unidad del servidor aquí, no hay nada que cablear: el servidor puede
+    # estar en otra máquina, y en ese caso callarse sería dejar al operador con
+    # el mismo agujero sin saberlo.
+    if ! ${SUDO:-} $_ctl cat "$_unit" >/dev/null 2>&1; then
+        info "no $_unit unit on this host: the server cannot be wired from here"
+        info "on the host running the server, add COLLECTOR_DB and restart it:"
+        info "  systemctl edit $_unit    # [Service] Environment=COLLECTOR_DB=$_db"
+        return 0
+    fi
+
+    _dir="$_sysd/$_unit.service.d"
+    run ${SUDO:-} mkdir -p "$_dir"
+    if [ "${DRY_RUN:-0}" -eq 1 ]; then
+        info "[dry-run] would write $_dir/10-collector-db.conf with COLLECTOR_DB=$_db"
+    else
+        ${SUDO:-} tee "$_dir/10-collector-db.conf" >/dev/null <<EOF
+# Written by install-collector.sh (#2429). The server reads the collector's
+# time-series database from this path; without it the sidecar is invisible to
+# the server and everything it samples goes unread.
+[Service]
+Environment=COLLECTOR_DB=$_db
+EOF
+    fi
+    run ${SUDO:-} $_ctl daemon-reload
+    # El reinicio es lo que hace efectivo el cableado. Si el servidor no está
+    # corriendo no se arranca: eso es decisión de quien lo instaló, no de este
+    # script.
+    if ${SUDO:-} $_ctl is-active --quiet "$_unit" 2>/dev/null; then
+        run ${SUDO:-} $_ctl restart "$_unit"
+        ok "server wired to the collector DB and restarted ($_unit)"
+    else
+        ok "server wired to the collector DB ($_unit, not running: it will pick it up on start)"
+    fi
+}
+
 usage() {
     cat <<EOF
 NetPulse Collector — installer (TCP latency probes + time-series SQLite)
@@ -60,6 +113,13 @@ Repo: https://github.com/$GH_REPO
 EOF
     exit 0
 }
+
+# Cargable sin ejecutar nada (tests/install-collector.test.sh): es la única
+# forma de tener un gate real sobre el cableado, porque el cuerpo del script
+# instala binarios y reinicia servicios.
+if [ -n "${NETPULSE_INSTALL_LIB_ONLY:-}" ]; then
+    return 0 2>/dev/null || exit 0
+fi
 
 for arg in "$@"; do
     case "$arg" in
@@ -326,6 +386,11 @@ if [ "$DRY_RUN" -eq 0 ]; then
             || warn "service is up but healthz didn't answer yet (give it a few seconds)"
     fi
 fi
+
+# El sidecar no sirve de nada hasta que el servidor sabe dónde está su base
+# (#2429). Va después del arranque a propósito: si el colector no levanta, el
+# script ya ha salido y no se toca la unidad del servidor para nada.
+wire_collector_db "$STATE_DIR/data/metrics.db"
 
 # ------------------------------------------------------------------ summary --
 printf '\n%s================ %s installed ================%s\n' "$C_G" "$APP_NAME" "$C_0"

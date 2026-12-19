@@ -280,6 +280,12 @@ curl -fsSL --retry 3 -o /tmp/netpulse-install-collector.sh https://raw.githubuse
 
 Each probe is a TCP connection to the router that is closed without authenticating, so a router with dropbear logs it as `Child connection` followed by `Exit before auth: Exited normally`. That is the probe, not a failed login. `PROBE_PORT` (default `22`) points it at a listener that does not log every connection, for example the router's web UI on `80`, and `PROBE_INTERVAL` (default `5s`) sets how often it runs.
 
+The server reads the collector's series from the path in `COLLECTOR_DB`, and the installer writes it for you as a systemd drop-in when the server runs on the same host. When it does not, set it yourself on the server host, otherwise the collector samples into a database nobody reads:
+
+```bash
+systemctl edit netpulse-go   # [Service] Environment=COLLECTOR_DB=/var/lib/netpulse-collector/data/metrics.db
+```
+
 **Docker.** If you prefer containers over systemd, a server image with the
 embedded UI and agent binaries is published on every release:
 

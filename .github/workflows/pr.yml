@@ -54,11 +54,17 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: ShellCheck (deploy/)
-        run: shellcheck -S warning deploy/*.sh deploy/tests/*.sh
+      # install-collector.sh quedaba fuera del lint pese a ser el script que
+      # más cosas toca del sistema (usuarios, unidades, el entorno del
+      # servidor). Entra aquí con el arreglo de #2429.
+      - name: ShellCheck (deploy/ + instaladores)
+        run: shellcheck -S warning install-collector.sh deploy/*.sh deploy/tests/*.sh
 
       - name: Tests de las funciones de update.sh
         run: bash deploy/tests/update-fetch.test.sh
+
+      - name: Tests del cableado servidor-colector (install-collector.sh)
+        run: bash deploy/tests/install-collector.test.sh
 
   server:
     runs-on: ubuntu-latest
