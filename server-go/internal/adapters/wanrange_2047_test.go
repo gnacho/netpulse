@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -64,7 +65,7 @@ func TestWanRangeStatSingleSampleHasNoVolume(t *testing.T) {
 	d := openLiveTestDB(t)
 	l := &Live{db: d, now: fixedNow}
 	insertMetric(t, d, "gw", fixedNow().Add(-5*time.Minute), 40e6)
-	st, ok := l.wanRangeStat("gw", fixedNow().Add(-time.Hour), time.Hour)
+	st, ok := l.wanRangeStat("gw", fixedNow().Add(-time.Hour), time.Hour, math.MaxFloat64)
 	if !ok {
 		t.Fatal("una muestra basta para el pico y la media")
 	}
@@ -94,7 +95,7 @@ func TestWanRangeStatUsesBucketsForLongRanges(t *testing.T) {
 	ins(now.AddDate(0, 0, -20), 10, 40e6, 30e6)
 	ins(now.AddDate(0, 0, -10), 10, 20e6, 10e6)
 
-	st, ok := l.wanRangeStat("gw", now.AddDate(0, 0, -30), 30*24*time.Hour)
+	st, ok := l.wanRangeStat("gw", now.AddDate(0, 0, -30), 30*24*time.Hour, math.MaxFloat64)
 	if !ok {
 		t.Fatal("sin resumen de 30d")
 	}

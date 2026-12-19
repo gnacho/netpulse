@@ -759,6 +759,24 @@ func NetDevBps(prevRx, prevTx, rx, tx, dt float64) (rxBps, txBps *float64) {
 	return &rb, &tb
 }
 
+// LinkSpeedMargin: margen sobre la velocidad nominal del enlace al juzgar si
+// una tasa derivada es plausible. Cubre cabeceras y el redondeo de la propia
+// velocidad negociada.
+const LinkSpeedMargin = 1.1
+
+// PlausibleLinkBps: false cuando una tasa derivada supera la velocidad del
+// enlace con margen, es decir cuando el delta de contadores no cabe en el
+// medio físico. Captura saltos de contador y los intervalos comprimidos que
+// aparecen cuando las marcas de tiempo de dos muestras están más juntas que
+// el tráfico que separan (#2287, #2410). speedMbps 0 = velocidad desconocida,
+// y entonces no se descarta nada.
+func PlausibleLinkBps(bps float64, speedMbps int) bool {
+	if speedMbps <= 0 {
+		return true
+	}
+	return bps <= float64(speedMbps)*1e6*LinkSpeedMargin
+}
+
 var pingLossRe = regexp.MustCompile(`(\d+(?:\.\d+)?)% packet loss`)
 
 // #1281: GNU iputils imprime min/avg/max/MDEV (4 numeros) pero busybox

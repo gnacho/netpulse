@@ -1,6 +1,10 @@
 package adapters
 
-import "github.com/gnacho/netpulse/agent/probe"
+import (
+	"math"
+
+	"github.com/gnacho/netpulse/agent/probe"
+)
 
 // pickRouterNet decide qué tasa se publica como tráfico del router (#2048).
 //
@@ -25,4 +29,48 @@ func pickRouterNet(agg *NetDevBps, wan string, ifRates map[string]probe.IfRate) 
 		return &NetDevBps{}
 	}
 	return agg
+}
+
+// routerNetCapMbps: techo de plausibilidad para la tasa publicada como tráfico
+// del router (#2410). Es la suma de las velocidades negociadas de sus bocas, o
+// sea lo máximo que el equipo puede mover por sus cables, se haya medido la
+// WAN o el agregado. Una tasa por encima de eso no es tráfico: es un salto de
+// contador o un intervalo comprimido. Sin velocidades conocidas devuelve 0 y
+// no se descarta nada.
+func routerNetCapMbps(ports []EthPort) int {
+	total := 0
+	for _, p := range ports {
+		if mb := parseSpeedMbps(p.Speed); mb > 0 {
+			total += mb
+		}
+	}
+	return total
+}
+
+// capBpsOrMax traduce el techo de bocas a bps para las consultas de resumen.
+// Sin velocidades conocidas devuelve un techo efectivamente infinito, de modo
+// que la consulta es siempre la misma y no hay dos ramas que mantener.
+func capBpsOrMax(capMbps int) float64 {
+	if capMbps <= 0 {
+		return math.MaxFloat64
+	}
+	return float64(capMbps) * 1e6 * probe.LinkSpeedMargin
+}
+
+// dropImplausibleNet pone a nil la dirección que supere el techo, igual que
+// hace portseries con las bocas desde #2287: una lectura imposible se descarta
+// en vez de guardarse, porque el rollup la promueve a un bucket que vive un
+// año y envenena las cifras de 30 días mucho después de que la muestra cruda
+// se haya purgado (#2410). La otra dirección se conserva si es plausible.
+func dropImplausibleNet(net *NetDevBps, capMbps int) *NetDevBps {
+	if net == nil || capMbps <= 0 {
+		return net
+	}
+	if net.RxBps != nil && !probe.PlausibleLinkBps(*net.RxBps, capMbps) {
+		net.RxBps = nil
+	}
+	if net.TxBps != nil && !probe.PlausibleLinkBps(*net.TxBps, capMbps) {
+		net.TxBps = nil
+	}
+	return net
 }
