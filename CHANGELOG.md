@@ -7,6 +7,8 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+## [2.60.0] - 2026-12-19
+
 ### Added
 - The collector now reports its version, so a stale sidecar stops being invisible. It has no update path, so an installation keeps whatever build it was first installed with, and nothing anywhere said so: the audited one was four months and fifty versions behind the server next to it. The version travels through the collector's own database, which the server already reads, rather than through its health endpoint, which listens on loopback and may belong to another machine. Settings shows it next to the app version, flagged when it is older, and a collector too old to report a version at all says precisely that, since not reporting one is itself the answer. Updating the collector is still a manual step.
 
