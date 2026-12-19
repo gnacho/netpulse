@@ -30,6 +30,20 @@ const (
 	bufferCap = 10000
 	// dropLogEvery limita el spam del aviso de drops (como mucho 1 aviso/intervalo).
 	dropLogEvery = time.Minute
+	// Umbral del VACUUM: fracción de páginas libres y mínimo absoluto. Un 25%
+	// libre sí justifica reescribir; el 9% que deja la purga diaria no.
+	vacuumFreeRatio    = 0.25
+	vacuumMinFreePages = 1000
+	// Tamaño al que vuelve el WAL tras un checkpoint. Con un escritor y flush
+	// cada segundo el WAL de trabajo es de kilobytes; 16 MB solo acota los
+	// picos sin forzar truncados en la escritura normal.
+	walSizeLimitBytes = 16 << 20
+	// Caché de páginas en KiB. Medido sobre la base de 68 MB de una instancia
+	// real, ejecutando el trabajo del job nocturno: con 64 MB de caché el
+	// proceso se queda en 88 MB de RSS y con 8 MB en 32 MB, con la misma
+	// duración dentro del ruido de medida. Eran 56 MB de residente a cambio de
+	// nada, en un daemon pensado también para equipos con poca memoria.
+	cacheSizeKiB = 8000
 )
 
 type Metric struct {
@@ -61,7 +75,12 @@ type TimeSeries struct {
 }
 
 func NewTimeSeries(path string) (*TimeSeries, error) {
-	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)&_pragma=cache_size(-64000)&_pragma=busy_timeout(5000)", path)
+	// journal_size_limit acota el fichero WAL al que se vuelve tras un
+	// checkpoint. Sin él, cualquier transacción grande (un VACUUM, o una purga
+	// acumulada tras días parado) deja el WAL en su tamaño máximo histórico
+	// para siempre, porque el checkpoint automático recicla el espacio sin
+	// devolverlo. Es la red de seguridad del checkpoint del job nocturno.
+	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)&_pragma=cache_size(%d)&_pragma=busy_timeout(5000)&_pragma=journal_size_limit(%d)", path, -cacheSizeKiB, walSizeLimitBytes)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -242,8 +261,9 @@ func (t *TimeSeries) flushLocked() {
 	t.buffer = t.buffer[:0]
 }
 
-// NightlyJob ejecuta el orden obligatorio: rollup → purga →
-// checkpoint → optimize → VACUUM condicional.
+// NightlyJob ejecuta el orden obligatorio: rollup → purga → optimize →
+// ANALYZE → VACUUM condicional → checkpoint. El checkpoint cierra la lista
+// porque cada paso anterior escribe en el WAL.
 func (t *TimeSeries) NightlyJob() {
 	t.mu.Lock()
 	t.flushLocked()
@@ -278,9 +298,6 @@ func (t *TimeSeries) NightlyJob() {
 	if _, err := t.db.Exec("DELETE FROM buckets WHERE bucket_ts < ?", now-bucketRetentionS); err != nil {
 		slog.Error("NightlyJob: purga buckets", "err", err)
 	}
-	if _, err := t.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
-		slog.Error("NightlyJob: checkpoint", "err", err)
-	}
 	if _, err := t.db.Exec("PRAGMA optimize"); err != nil {
 		slog.Error("NightlyJob: optimize", "err", err)
 	}
@@ -291,12 +308,42 @@ func (t *TimeSeries) NightlyJob() {
 	if err := t.db.QueryRow("PRAGMA freelist_count").Scan(&freelist); err != nil {
 		slog.Error("NightlyJob: freelist_count", "err", err)
 	}
-	if freelist > 1000 {
+	var pageCount int
+	if err := t.db.QueryRow("PRAGMA page_count").Scan(&pageCount); err != nil {
+		slog.Error("NightlyJob: page_count", "err", err)
+	}
+	if shouldVacuum(freelist, pageCount) {
 		if _, err := t.db.Exec("VACUUM"); err != nil {
 			slog.Error("NightlyJob: vacuum", "err", err)
 		}
 	}
+
+	// El checkpoint va al final, después de las purgas, de ANALYZE y sobre todo
+	// del VACUUM: ese reescribe cada página de la base dentro del WAL, así que
+	// truncar antes deja un WAL del tamaño de la base entera hasta el job del
+	// día siguiente. En la instancia medida eran 68 MB de WAL junto a 68 MB de
+	// base, el doble de disco del necesario en un daemon pensado para equipos
+	// con poco espacio.
+	if _, err := t.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		slog.Error("NightlyJob: checkpoint", "err", err)
+	}
 	slog.Info("NightlyJob completado", "duracion", time.Since(start), "freelist", freelist)
+}
+
+// shouldVacuum decide si compensa reescribir la base entera. El criterio es la
+// fracción de páginas libres, no un número absoluto: en una base que ha crecido,
+// la purga diaria de un solo día ya supera cualquier umbral fijo y la
+// reescritura completa deja de ser excepcional para volverse diaria, lo que en
+// la flash de un router es justo lo que no se quiere. El mínimo absoluto evita
+// vacuar una base recién creada, donde cualquier fracción es ruido.
+func shouldVacuum(freelist, pageCount int) bool {
+	if freelist < vacuumMinFreePages {
+		return false
+	}
+	if pageCount <= 0 {
+		return false
+	}
+	return float64(freelist)/float64(pageCount) >= vacuumFreeRatio
 }
 
 // RunNightlyJob programa el job a hour:min local cada día hasta ctx.Done().
