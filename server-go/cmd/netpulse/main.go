@@ -388,6 +388,20 @@ func run() error {
 					return ""
 				}
 			})
+			// #2419: check de colector desactualizado. La referencia es la
+			// versión del servidor (mismo repo que el colector); la versión
+			// observada sale de la BD del colector, ya abierta de solo lectura.
+			live.SetServerVersionSource(func() string { return httpapi.Version })
+			live.SetCollectorVersionSource(func() (string, bool) {
+				if collReader == nil {
+					return "", false
+				}
+				info, err := collReader.Info()
+				if err != nil {
+					return "", false
+				}
+				return info.Version, true
+			})
 			// Dead Man's Switch (P6): periodo de confirmación antes de
 			// alertar caída de agente (default 3 min, config por env).
 			if v := os.Getenv("NETPULSE_AGENT_DOWN_CONFIRM_S"); v != "" {
