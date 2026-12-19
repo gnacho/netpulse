@@ -3078,7 +3078,7 @@ func (l *Live) trackUplinkChange(cfg RouterConfig, p *routerPolled, now time.Tim
 	}
 	from := w.active
 	w.active, w.candidate, w.since = active, "", time.Time{}
-	l.emitUplinkChange(cfg, p.multiWan, from, active)
+	l.emitUplinkChange(cfg, p.multiWan, from, active, now)
 }
 
 // internetExitWatch is the last confirmed default-route interface of a unit
@@ -3145,7 +3145,7 @@ func (l *Live) trackInternetExitChange(cfg RouterConfig, p *routerPolled, now ti
 // emitUplinkChange reports the move. Coming back to the preferred
 // connection is its own event: after a failover, "it is over" is the part
 // somebody is waiting for. Must be called with l.mu held.
-func (l *Live) emitUplinkChange(cfg RouterConfig, mw *MultiWanInfo, from, to string) {
+func (l *Live) emitUplinkChange(cfg RouterConfig, mw *MultiWanInfo, from, to string, now time.Time) {
 	name := cfg.Name
 	if name == "" {
 		name = cfg.Host
@@ -3160,7 +3160,13 @@ func (l *Live) emitUplinkChange(cfg RouterConfig, mw *MultiWanInfo, from, to str
 		}
 	}
 	ev := AlertEvent{
-		ID:       fmt.Sprintf("alert-uplink-%s-%d", cfg.ID, time.Now().UnixMilli()),
+		// #2452: el desambiguador sale del instante del propio evento, no de
+		// time.Now(). Un fallo y su recuperación son dos alertas distintas y
+		// el ID es lo que las separa en el feed, así que no puede depender de
+		// un reloj que el llamante no controla: dos eventos dentro del mismo
+		// milisegundo compartían ID. Mismo patrón que alert-internet-exit,
+		// aquí al lado, que ya usa el now que recibe.
+		ID:       fmt.Sprintf("alert-uplink-%s-%d", cfg.ID, now.UnixMilli()),
 		Category: alerts.CatInternet,
 		// The internet category only lets urgent events through by
 		// default, so a quiet one here would simply never be seen.
