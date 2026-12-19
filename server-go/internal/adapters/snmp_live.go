@@ -722,13 +722,21 @@ func pingHostChecked(host string) (bool, bool) {
 		return false, false
 	}
 	defer c.Close()
+	// #2442: en un socket ICMP de datagrama el ID del eco lo manda el kernel,
+	// que reescribe la petición con el puerto local y devuelve la respuesta con
+	// ese mismo puerto. El PID no viaja nunca. Se guarda el puerto para poder
+	// reconocer la respuesta propia.
+	socketID := 0
+	if ua, ok := c.LocalAddr().(*net.UDPAddr); ok {
+		socketID = ua.Port & 0xffff
+	}
 	msg := icmp.Message{
 		Type: ipv4.ICMPTypeEcho,
 		Code: 0,
 		Body: &icmp.Echo{
 			ID:   os.Getpid() & 0xffff,
 			Seq:  1,
-			Data: []byte("netpulse"),
+			Data: []byte(icmpEchoPayload),
 		},
 	}
 	b, err := msg.Marshal(nil)
@@ -744,7 +752,7 @@ func pingHostChecked(host string) (bool, bool) {
 	}
 	rb := make([]byte, 1500)
 	for {
-		n, _, err := c.ReadFrom(rb)
+		n, peer, err := c.ReadFrom(rb)
 		if err != nil {
 			// Sonda enviada y nada de vuelta: ESTE sí es el "no contesta".
 			return false, true
@@ -753,12 +761,61 @@ func pingHostChecked(host string) (bool, bool) {
 		if err != nil {
 			continue
 		}
-		if rm.Type == ipv4.ICMPTypeEchoReply {
-			if echo, ok := rm.Body.(*icmp.Echo); ok && echo.ID == os.Getpid()&0xffff {
-				return true, true
-			}
+		if echoReplyIsOurs(rm, peerIP(peer), ip.IP, socketID, os.Getpid()&0xffff) {
+			return true, true
 		}
 	}
+}
+
+// icmpEchoPayload: el cuerpo del eco. Viaja de ida y vuelta sin que el kernel
+// lo toque, así que sirve para distinguir la respuesta propia de la de otra
+// sonda en vuelo sobre el mismo socket.
+const icmpEchoPayload = "netpulse"
+
+// peerIP extrae la IP del remitente sin asumir el tipo: un socket de datagrama
+// ("udp4") entrega *net.UDPAddr y uno crudo ("ip4:icmp") entrega *net.IPAddr.
+func peerIP(addr net.Addr) net.IP {
+	switch a := addr.(type) {
+	case *net.UDPAddr:
+		return a.IP
+	case *net.IPAddr:
+		return a.IP
+	}
+	return nil
+}
+
+// echoReplyIsOurs decide si una respuesta recibida es la del eco que acabamos
+// de enviar (#2442).
+//
+// El fallo que arregla: se exigía que el ID del eco fuese el PID, pero en un
+// socket de datagrama el kernel lo reescribe con el puerto local, así que la
+// comparación NUNCA coincidía y la lectura se agotaba por deadline. El valor
+// devuelto entonces era "sonda enviada y nada de vuelta", es decir, el aparato
+// está caído, para cualquier host vivo. Medido contra un switch que responde en
+// 0,377 ms: ID recibido 42917 (el puerto), ID exigido 22516 (el PID).
+//
+// Se aceptan los dos IDs porque los dos son legítimos según el tipo de socket:
+// el puerto en datagrama, el PID en crudo (donde el kernel no toca nada). El
+// remitente y el cuerpo se comprueban para no dar por viva una máquina por la
+// respuesta de otra sonda que compartiera el socket.
+func echoReplyIsOurs(rm *icmp.Message, from, want net.IP, socketID, pid int) bool {
+	if rm == nil || rm.Type != ipv4.ICMPTypeEchoReply {
+		return false
+	}
+	echo, ok := rm.Body.(*icmp.Echo)
+	if !ok {
+		return false
+	}
+	// Una respuesta de otra IP no dice nada del host preguntado. Si el socket
+	// no entregó remitente no se descarta por eso: el dato que importa es el
+	// eco, y descartarlo devolvería el falso "caído" que se está arreglando.
+	if from != nil && want != nil && !from.Equal(want) {
+		return false
+	}
+	if string(echo.Data) != icmpEchoPayload {
+		return false
+	}
+	return echo.ID == socketID || echo.ID == pid
 }
 
 type snmpPortSample struct {
