@@ -7,6 +7,9 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+### Fixed
+- The alert feed no longer accumulates copies of the same alert. A condition that re-fired outside the five minute dedup window was prepended as a second entry with the same id, while the table that persists it keys on that id and kept one row, so the feed and the log disagreed and a restart quietly repaired the feed by rebuilding it from the table. Measured on a live instance: 58 alerts for 57 distinct ids. With a cap of 100 entries, one flapping alert could fill the feed with itself and evict everything else. The id of a failover alert also stopped depending on the wall clock, since a failover and its recovery are two different events and the id is what keeps them apart.
+
 ## [2.60.0] - 2026-12-19
 
 ### Added

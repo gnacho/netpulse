@@ -639,6 +639,26 @@ func (e *Engine) insertaLocked(ev AlertEvent, now time.Time, skipDedup bool) boo
 		ev.Time = "just now"
 	}
 	ev.Read = false
+	// #2452: una condición que se re-dispara fuera de la ventana de dedup no
+	// debe dejar una segunda copia con el MISMO ID en el feed. El resto del
+	// motor ya trata el ID como clave: persistLocked escribe con ON
+	// CONFLICT(id) DO UPDATE, EmitVolatile reemplaza en sitio y List deriva
+	// el leído de readSet[ID]. insertaLocked era el único camino que apilaba,
+	// así que el feed y alert_log divergían dentro de un mismo uptime y un
+	// reinicio "arreglaba" el feed al reconstruirlo de la tabla. Con
+	// MaxEvents=100 y la ventana de 5 min, una alerta que aletea podía
+	// llenar el feed entero consigo misma y desalojar al resto.
+	// El leído NO se toca aquí: se deriva de readSet en List(), igual que
+	// antes. La política de episodio nuevo tras reinicio sigue siendo cosa
+	// de EmitOrUpdate (#1094), que es quien decide re-abrir la alerta.
+	if ev.ID != "" {
+		for i := range e.list {
+			if e.list[i].ID == ev.ID {
+				e.list = append(e.list[:i], e.list[i+1:]...)
+				break
+			}
+		}
+	}
 	e.list = append([]AlertEvent{ev}, e.list...)
 	if len(e.list) > MaxEvents {
 		e.list = e.list[:MaxEvents]
