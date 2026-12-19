@@ -473,6 +473,9 @@
       "adguardInactive": "AdGuard inactivo",
       "routerOffline": "{{name}} offline",
       "routerTemp": "temp. {{name}}",
+      "wireguardDown": "WireGuard caído",
+      "wireguardPeerDown": "peer WireGuard {{name}} caído",
+      "wireguardPeersDown": "{{n}} peers WireGuard importantes caídos",
       "subscores": {
         "wan": "WAN",
         "wifi": "Wi-Fi",

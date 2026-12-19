@@ -223,6 +223,11 @@ export function dayAbbr(index: number): string {
 const HEALTH_BREAKDOWN_RE = {
   offline: /^(.+) offline$/,
   temp: /^temp\. (.+)$/,
+  // #2451: las tres formas que emite el desglose de WireGuard (#1442). Se
+  // quedaron sin cablear cuando se añadieron, así que caían en el return de
+  // cortesía del final y un usuario en EN/RU/ZH las leía en castellano.
+  wgPeer: /^peer WireGuard (.+) caído$/,
+  wgPeers: /^(\d+) peers WireGuard importantes caídos$/,
 }
 
 /**
@@ -238,5 +243,14 @@ export function healthBreakdownLabel(label: string): string {
   if (off) return i18n.t('common.health.routerOffline', { name: off[1] })
   const temp = HEALTH_BREAKDOWN_RE.temp.exec(t)
   if (temp) return i18n.t('common.health.routerTemp', { name: temp[1] })
+  if (t === 'WireGuard caído') return i18n.t('common.health.wireguardDown')
+  // El plural va con {{n}} y no con {{count}} a propósito: el servidor solo
+  // emite esta forma a partir de dos peers (uno tiene la suya), así que la
+  // pluralización de i18next no aporta nada y sí obligaría a mantener
+  // _one/_other en los cuatro catálogos.
+  const wgPeers = HEALTH_BREAKDOWN_RE.wgPeers.exec(t)
+  if (wgPeers) return i18n.t('common.health.wireguardPeersDown', { n: wgPeers[1] })
+  const wgPeer = HEALTH_BREAKDOWN_RE.wgPeer.exec(t)
+  if (wgPeer) return i18n.t('common.health.wireguardPeerDown', { name: wgPeer[1] })
   return label
 }

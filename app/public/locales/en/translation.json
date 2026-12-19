@@ -473,6 +473,9 @@
       "adguardInactive": "AdGuard inactive",
       "routerOffline": "{{name}} offline",
       "routerTemp": "{{name}} temperature",
+      "wireguardDown": "WireGuard down",
+      "wireguardPeerDown": "WireGuard peer {{name}} down",
+      "wireguardPeersDown": "{{n}} important WireGuard peers down",
       "subscores": {
         "wan": "WAN",
         "wifi": "Wi-Fi",
