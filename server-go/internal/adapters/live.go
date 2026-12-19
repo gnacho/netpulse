@@ -1179,21 +1179,57 @@ type histPoint struct {
 	cpu, ram, temp int
 }
 
-// routerCapBps: techo de plausibilidad del router en bps, a partir de las
-// velocidades de sus bocas en el último sondeo (#2410). Las filas ya guardadas
-// por encima de ese techo se excluyen al leer en vez de borrarse: el clamp de
-// ingesta corta las nuevas, pero un bucket envenenado vive un año y seguiría
-// distorsionando el pico, la media y el total de 30 días en una instancia que
-// acaba de actualizar. Sin velocidades conocidas devuelve un techo infinito y
-// la consulta se comporta como antes.
-func (l *Live) routerCapBps(routerID string) float64 {
+// routerCapBps: techo de plausibilidad del router en bps para bajada y subida
+// (#2410). Las filas ya guardadas por encima de ese techo se excluyen al leer
+// en vez de borrarse: el clamp de ingesta corta las nuevas, pero un bucket
+// envenenado vive un año y seguiría distorsionando el pico, la media y el total
+// de 30 días en una instancia que acaba de actualizar. Sin techo conocido
+// devuelve infinito y la consulta se comporta como antes.
+//
+// El techo base es la suma de las bocas del equipo, pero en el gateway lo que
+// se mide es la línea, no el equipo: un router con una boca de 2,5 Gbps y tres
+// gigabit da un techo de ~6 Gbps y deja pasar 2,5 Gbps de WAN sobre una línea
+// de 1 Gbps (#2412). Cuando la velocidad contratada está configurada manda
+// ella, que es además la referencia que la app ya usa para la alerta de WAN
+// lenta.
+func (l *Live) routerCapBps(routerID string) (float64, float64) {
+	// La lectura del kv va fuera del lock para no retener el mutex del
+	// poller durante una consulta a la BD.
+	rxContract := l.contractedCapBps(wanSpeedDownKey)
+	txContract := l.contractedCapBps(wanSpeedUpKey)
+
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	p := l.lastPolled[routerID]
 	if p == nil {
-		return math.MaxFloat64
+		return math.MaxFloat64, math.MaxFloat64
 	}
-	return capBpsOrMax(routerNetCapMbps(p.ports))
+	ports := capBpsOrMax(routerNetCapMbps(p.ports))
+	rx, tx := ports, ports
+	if gw := pickGatewayCfg(l.lastPolled); gw != nil && gw.ID == routerID {
+		rx = minCapBps(rx, rxContract)
+		tx = minCapBps(tx, txContract)
+	}
+	return rx, tx
+}
+
+// contractedCapBps traduce una velocidad contratada del kv (en Mbps) al techo
+// en bps, con margen para el sobreaprovisionamiento del operador. Devuelve 0
+// cuando el ajuste no está puesto, que es lo normal en una instalación recién
+// hecha: entonces no hay techo contratado y manda el de las bocas.
+func (l *Live) contractedCapBps(key string) float64 {
+	if l.db == nil {
+		return 0
+	}
+	var raw string
+	if err := l.db.QueryRow("SELECT value FROM kv WHERE key = ?", key).Scan(&raw); err != nil {
+		return 0
+	}
+	mbps, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil || mbps <= 0 {
+		return 0
+	}
+	return mbps * 1e6 * contractedSpeedMargin
 }
 
 // metricsHistory consulta las métricas históricas (index.js:122-147).
@@ -1206,9 +1242,9 @@ func (l *Live) metricsHistoryBuckets(routerID string, span, bucket int64, fmtLab
 		return []histPoint{}
 	}
 	now := time.Now().UnixMilli()
-	// #2410: un bucket por encima de lo que cabe en los cables del equipo
-	// aplasta el resto de la curva, así que no entra en el punto.
-	capBps := l.routerCapBps(routerID)
+	// #2410: un bucket por encima de lo que cabe en el enlace aplasta el
+	// resto de la curva, así que no entra en el punto.
+	rxCap, txCap := l.routerCapBps(routerID)
 	rows, err := l.db.Query(
 		`SELECT (bucket_ts / ?) AS win,
 		        MAX(CASE WHEN rx_max <= ? THEN rx_max END) AS rx,
@@ -1217,7 +1253,7 @@ func (l *Live) metricsHistoryBuckets(routerID string, span, bucket int64, fmtLab
 		        MIN(bucket_ts) AS t0
 		 FROM metrics_buckets WHERE router_id = ? AND bucket_ts >= ?
 		 GROUP BY win ORDER BY win`,
-		bucket, capBps, capBps, routerID, now-span)
+		bucket, rxCap, txCap, routerID, now-span)
 	if err != nil {
 		return []histPoint{}
 	}
@@ -1287,10 +1323,18 @@ func (l *Live) metricsHistory(routerID, rang string) []histPoint {
 	if rang == "30d" {
 		return l.metricsHistoryBuckets(routerID, span, bucket, fmtLabel)
 	}
+	// Mismo techo que el resumen (#2410, #2412): el raw se purga a los siete
+	// días, así que sin filtrar al leer una instancia recién actualizada
+	// seguiría viendo el pico imposible en el gráfico de 24 h durante toda
+	// esa semana, que es justo donde se ve.
+	rxCap, txCap := l.routerCapBps(routerID)
 	rows, err := l.db.Query(
-		`SELECT (ts / ?) AS bucket, MAX(rx_bps) AS rx, MAX(tx_bps) AS tx, AVG(cpu) AS cpu, AVG(ram) AS ram, AVG(temp) AS temp, MIN(ts) AS t0
+		`SELECT (ts / ?) AS bucket,
+		        MAX(CASE WHEN rx_bps <= ? THEN rx_bps END) AS rx,
+		        MAX(CASE WHEN tx_bps <= ? THEN tx_bps END) AS tx,
+		        AVG(cpu) AS cpu, AVG(ram) AS ram, AVG(temp) AS temp, MIN(ts) AS t0
 		 FROM metrics WHERE router_id = ? AND ts >= ? GROUP BY bucket ORDER BY bucket`,
-		bucket, routerID, now-span)
+		bucket, rxCap, txCap, routerID, now-span)
 	if err != nil {
 		return []histPoint{}
 	}
@@ -1348,9 +1392,9 @@ func (l *Live) wanDayStats(gwID string) wanDayStatsResult {
 	startOfDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).UnixMilli()
 	start24h := now.Add(-24 * time.Hour).UnixMilli()
 
-	// #2410: el techo de los cables deja fuera las muestras imposibles, que
-	// de lo contrario serían siempre "el pico de hoy".
-	capBps := l.routerCapBps(gwID)
+	// #2410: el techo del enlace deja fuera las muestras imposibles, que de
+	// lo contrario serían siempre "el pico de hoy".
+	capBps, _ := l.routerCapBps(gwID)
 
 	// Pico de hoy: fila con MAX(rx_bps) y su ts (la hora del pico).
 	row := l.db.QueryRow(
@@ -1407,7 +1451,7 @@ func (l *Live) wanRangeStats(gwID string) map[string]WANRangeStat {
 	}
 	// #2410: un solo techo para los cuatro rangos; se calcula aquí porque
 	// routerCapBps toma el mutex y no conviene hacerlo cuatro veces.
-	capBps := l.routerCapBps(gwID)
+	capBps, _ := l.routerCapBps(gwID)
 	out := make(map[string]WANRangeStat, len(wanRangeSpans))
 	for _, r := range wanRangeSpans {
 		if st, ok := l.wanRangeStat(gwID, now.Add(-r.span), r.span, capBps); ok {
