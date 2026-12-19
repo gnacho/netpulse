@@ -116,6 +116,9 @@ if [ "$UNINSTALL" -eq 1 ]; then
         run $SUDO systemctl stop "$SERVICE_NAME" 2>/dev/null || true
         run $SUDO systemctl disable "$SERVICE_NAME" 2>/dev/null || true
         run $SUDO rm -f "/etc/systemd/system/$SERVICE_NAME.service"
+        # #2445: leaving the sysctl behind would keep granting ICMP to a group
+        # that no longer runs anything.
+        run $SUDO rm -f "/etc/sysctl.d/90-$APP_NAME-icmp.conf"
         # Units de reinicio bajo demanda (issue #4): si existen, quitarlas
         if [ -f "/etc/systemd/system/$SERVICE_NAME-restart.path" ]; then
             run $SUDO systemctl disable --now "$SERVICE_NAME-restart.path" 2>/dev/null
@@ -325,6 +328,24 @@ if ! id "$APP_NAME" >/dev/null 2>&1; then
     ok "system user $APP_NAME created"
 fi
 run $SUDO install -d -m 0750 -o "$APP_NAME" -g "$APP_NAME" "$STATE_DIR"
+
+# ICMP for the reachability probe (#2445). Without this the server cannot open
+# a datagram ICMP socket, falls back to TCP, and reports "could not be
+# verified" for devices it can in fact reach. Only the service's own group is
+# allowed, which is the least privilege that works and, unlike widening the
+# range to every gid, is a value the kernel accepts inside a container: an LXC
+# maps a bounded range of gids and refuses a range outside it. Not fatal: a box
+# that forbids the write keeps the TCP fallback.
+NETPULSE_GID="$(getent group "$APP_NAME" | cut -d: -f3)"
+if [ -n "$NETPULSE_GID" ] && [ -d /etc/sysctl.d ]; then
+    printf 'net.ipv4.ping_group_range = %s %s\n' "$NETPULSE_GID" "$NETPULSE_GID" \
+        | $SUDO tee "/etc/sysctl.d/90-$APP_NAME-icmp.conf" >/dev/null 2>&1 || true
+    if $SUDO sysctl -p "/etc/sysctl.d/90-$APP_NAME-icmp.conf" >/dev/null 2>&1; then
+        ok "ICMP enabled for group $APP_NAME (gid $NETPULSE_GID)"
+    else
+        warn "could not enable ICMP for group $APP_NAME; reachability will use the TCP fallback"
+    fi
+fi
 
 # SELinux: context fix, degrade to warning
 if command -v getenforce >/dev/null 2>&1 && [ "$(getenforce)" = "Enforcing" ]; then

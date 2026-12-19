@@ -185,8 +185,9 @@ curl -fsSL --retry 3 -o /tmp/netpulse-install.sh https://raw.githubusercontent.c
 
 The installer is plain, readable shell ([inspect it first](install.sh)): it
 detects distro and arch, downloads the release verified against
-`checksums.txt`, sets up a sandboxed `netpulse` systemd service and prints
-the initial admin password once. Re-running the same line updates;
+`checksums.txt`, sets up a sandboxed `netpulse` systemd service, allows that
+one group to open ICMP sockets so reachability can be measured rather than
+guessed, and prints the initial admin password once. Re-running the same line updates;
 `sh install.sh --uninstall` removes.
 
 **2. Open the app** at `http://<server-ip>:3000`, log in with the printed

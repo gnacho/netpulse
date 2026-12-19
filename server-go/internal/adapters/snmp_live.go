@@ -415,7 +415,7 @@ func (l *Live) recordSnmpSuccess(cfg RouterConfig) {
 	l.mu.Unlock()
 
 	if wasOpen {
-		log.Printf("[netpulse] SNMP recuperado %s", cfg.LogLabel())
+		log.Printf("[netpulse] SNMP recovered %s", cfg.LogLabel())
 		failID := fmt.Sprintf("alert-snmp-failing-%s", cfg.ID)
 		l.engine.Resolve(failID)
 		l.engine.Emit(AlertEvent{
@@ -679,9 +679,34 @@ var icmpUnavailableOnce sync.Once
 
 func warnICMPUnavailable(err error) {
 	icmpUnavailableOnce.Do(func() {
-		log.Printf("[netpulse] ICMP no disponible para este proceso (%v): el ping de respaldo usará TCP. "+
-			"Para habilitarlo: sysctl -w net.ipv4.ping_group_range=\"0 2147483647\" o AmbientCapabilities=CAP_NET_RAW en la unidad (#2427)", err)
+		log.Printf("[netpulse] no unprivileged ICMP for this process (%v): the fallback ping will use TCP. %s",
+			err, icmpEnableHint(os.Getgid()))
 	})
+}
+
+// icmpEnableHint: la receta para habilitar el socket ICMP de datagrama, con el
+// gid REAL del proceso (#2445).
+//
+// Lo que arregla: antes se imprimía `ping_group_range="0 2147483647"`, un valor
+// que el kernel RECHAZA dentro de un contenedor, que es justo donde este aviso
+// suele aparecer. Un LXC mapea un rango acotado de gids y el rango no puede
+// nombrar uno fuera del mapeo. Medido en el CT auditado:
+//
+//	sysctl -w net.ipv4.ping_group_range="0 2147483647"
+//	  -> sysctl: setting key "net.ipv4.ping_group_range": Invalid argument
+//
+// El socket solo necesita el grupo con el que corre el servicio, así que se
+// nombra ese gid y nada más: funciona dentro del contenedor (el gid está por
+// definición dentro del mapeo), es el mínimo privilegio, y no hace falta
+// CAP_NET_RAW, que el socket de datagrama no usa.
+func icmpEnableHint(gid int) string {
+	if gid < 0 {
+		gid = 0
+	}
+	return fmt.Sprintf("to enable it, allow this service's group to open ICMP sockets: "+
+		"sysctl -w net.ipv4.ping_group_range=\"%d %d\" "+
+		"(persist it in /etc/sysctl.d/). Do not widen the range to every gid: inside a container the kernel "+
+		"rejects a range outside its gid mapping (#2445)", gid, gid)
 }
 
 // tcpAlive: ¿hay algo escuchando o rechazando en los puertos de gestión
