@@ -1378,7 +1378,9 @@
       "wan-slow": "重启路由器和调制解调器/ONT 并重测。若仍然偏低，请联系运营商（线路劣化或你所在区域拥塞）。",
       "wifi-weak": "让客户端靠近某个接入点，或调整 AP 位置。",
       "snmp-failing": "检查该设备的 SNMP 团体字和所配置的 SNMP 端口：故障出在轮询本身。",
-      "snmp-failing-redundant": "该设备的端口数据仍通过其他来源持续上报，监控并未中断。请修复设备上的 SNMP，或为其关闭 SNMP 轮询。"
+      "snmp-failing-redundant": "该设备的端口数据仍通过其他来源持续上报，监控并未中断。请修复设备上的 SNMP，或为其关闭 SNMP 轮询。",
+      "wan-direction-stall": "请检查线路和路由器：某一方向的流量已数小时未被测量，而另一方向仍在传输。如果线路本身正常，那么上报计数器的一方没有看到该方向。",
+      "wan-direction-stall-source": "该设备尚未确定其流量计数器来自哪个接口，且其线路为 VLAN 上的 PPPoE：启用硬件流量卸载时，回程路径不经过逻辑设备及其 VLAN，因此下行读数为零。请更新该设备上的代理或采集器；线路很可能正常。"
     },
     "types": {
       "wifi-no-ip": {
@@ -1616,6 +1618,22 @@
       "unverified-mac": {
         "title": "{{router}} 上的未证实设备",
         "description": "{{mac}} 在 {{where}} 已存在 {{minutes}} 分钟，但没有租约、ARP、ND 或 mDNS"
+      },
+      "wan-direction-stall": {
+        "title": "{{router}} 有一个方向的流量未被测量",
+        "description": "{{router}} 已有 {{hours}} 小时未测量到某一方向的流量，而另一方向达到 {{peer}} Mbps",
+        "results": {
+          "downloadStalled": "{{router}} 已有 {{hours}} 小时未测量到任何下行流量，而上行达到 {{peer}} Mbps",
+          "uploadStalled": "{{router}} 已有 {{hours}} 小时未测量到任何上行流量，而下行达到 {{peer}} Mbps"
+        }
+      },
+      "wan-direction-restored": {
+        "title": "{{router}} 恢复流量测量",
+        "description": "{{router}} 在 {{hours}} 小时后重新报告两个方向的流量",
+        "results": {
+          "downloadRestored": "{{router}} 在 {{hours}} 小时后恢复下行测量",
+          "uploadRestored": "{{router}} 在 {{hours}} 小时后恢复上行测量"
+        }
       }
     },
     "viewDevice": "查看设备",

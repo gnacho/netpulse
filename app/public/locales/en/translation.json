@@ -183,7 +183,9 @@
       "wan-slow": "Restart the router and the modem/ONT and run the test again; if it stays low, contact your ISP (line degradation or congestion in your area).",
       "wifi-weak": "Move the client closer to an access point or relocate the AP.",
       "snmp-failing": "Check the SNMP community string and the SNMP port set for this device: the failure is in the polling itself.",
-      "snmp-failing-redundant": "Port data for this device keeps arriving through another source, so monitoring is not down. Either fix SNMP on the device or turn SNMP polling off for it."
+      "snmp-failing-redundant": "Port data for this device keeps arriving through another source, so monitoring is not down. Either fix SNMP on the device or turn SNMP polling off for it.",
+      "wan-direction-stall": "Check the line and the router: traffic in one direction has not been measured for hours while the other keeps moving. If the line itself is fine, whatever reports its counters is not seeing that direction.",
+      "wan-direction-stall-source": "This unit has not resolved which interface its traffic counters come from, and its line is PPPoE over a VLAN: with hardware flow offloading the return path does not go through the logical device or its VLAN, so the download reads as zero. Update the agent or collector on that unit; the line is probably fine."
     },
     "types": {
       "wifi-no-ip": {
@@ -421,6 +423,22 @@
       "unverified-mac": {
         "title": "Unverified device on {{router}}",
         "description": "{{mac}} has been in {{where}} for {{minutes}} min with no lease, ARP, ND or mDNS"
+      },
+      "wan-direction-stall": {
+        "title": "Traffic in one direction is not being measured on {{router}}",
+        "description": "{{router}} has not measured traffic in one direction for {{hours}} h while the other reached {{peer}} Mbps",
+        "results": {
+          "downloadStalled": "{{router}} has not measured any download for {{hours}} h while the upload reached {{peer}} Mbps",
+          "uploadStalled": "{{router}} has not measured any upload for {{hours}} h while the download reached {{peer}} Mbps"
+        }
+      },
+      "wan-direction-restored": {
+        "title": "Traffic is being measured again on {{router}}",
+        "description": "{{router}} is reporting both directions again after {{hours}} h",
+        "results": {
+          "downloadRestored": "{{router}} is measuring downloads again after {{hours}} h",
+          "uploadRestored": "{{router}} is measuring uploads again after {{hours}} h"
+        }
       }
     },
     "viewDevice": "View device",

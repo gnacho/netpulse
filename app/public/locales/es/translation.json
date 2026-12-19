@@ -183,7 +183,9 @@
       "wan-slow": "Reinicia el router y el módem/ONT y repite el test; si sigue bajo, contacta con tu operador (degrada la línea o hay saturación en tu área).",
       "wifi-weak": "Acerca el cliente a un punto de acceso o reubica el AP.",
       "snmp-failing": "Revisa la community SNMP y el puerto SNMP configurado para este equipo: lo que falla es el sondeo en sí.",
-      "snmp-failing-redundant": "Los datos de puerto de este equipo siguen llegando por otra vía, así que la monitorización no está caída. O arreglas el SNMP en el equipo, o desactivas su sondeo SNMP."
+      "snmp-failing-redundant": "Los datos de puerto de este equipo siguen llegando por otra vía, así que la monitorización no está caída. O arreglas el SNMP en el equipo, o desactivas su sondeo SNMP.",
+      "wan-direction-stall": "Revisa la línea y el router: una dirección del tráfico lleva horas sin medirse mientras la otra sigue moviéndose. Si la línea está bien, lo que no ve esa dirección es lo que reporta sus contadores.",
+      "wan-direction-stall-source": "Esta unidad no ha resuelto de qué interfaz salen sus contadores y su línea es PPPoE sobre VLAN: con flow offloading por hardware el camino de vuelta no pasa por el device lógico ni por su VLAN, así que la bajada se lee como cero. Actualiza el agente o el colector de esa unidad; la línea seguramente está bien."
     },
     "types": {
       "wifi-no-ip": {
@@ -421,6 +423,22 @@
       "unverified-mac": {
         "title": "Dispositivo sin verificar en {{router}}",
         "description": "{{mac}} lleva {{minutes}} min en {{where}} sin lease, ARP, ND ni mDNS"
+      },
+      "wan-direction-stall": {
+        "title": "Una dirección del tráfico no se está midiendo en {{router}}",
+        "description": "{{router}} lleva {{hours}} h sin medir tráfico en una dirección mientras la otra llegó a {{peer}} Mbps",
+        "results": {
+          "downloadStalled": "{{router}} lleva {{hours}} h sin medir nada de bajada mientras la subida llegó a {{peer}} Mbps",
+          "uploadStalled": "{{router}} lleva {{hours}} h sin medir nada de subida mientras la bajada llegó a {{peer}} Mbps"
+        }
+      },
+      "wan-direction-restored": {
+        "title": "El tráfico vuelve a medirse en {{router}}",
+        "description": "{{router}} vuelve a reportar las dos direcciones tras {{hours}} h",
+        "results": {
+          "downloadRestored": "{{router}} vuelve a medir la bajada tras {{hours}} h",
+          "uploadRestored": "{{router}} vuelve a medir la subida tras {{hours}} h"
+        }
       }
     },
     "viewDevice": "Ver dispositivo",
