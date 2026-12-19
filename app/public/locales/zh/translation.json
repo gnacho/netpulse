@@ -91,6 +91,9 @@
       "wireguardDown": "WireGuard 已断开",
       "wireguardPeerDown": "WireGuard 对等端 {{name}} 已断开",
       "wireguardPeersDown": "{{n}} 个重要 WireGuard 对等端已断开",
+      "noData": "无数据",
+      "wanDown": "WAN 已断开",
+      "wifiWeakClients": "{{total}} 个客户端中有 {{weak}} 个 Wi-Fi 信号弱",
       "subscores": {
         "wan": "WAN",
         "wifi": "Wi-Fi",

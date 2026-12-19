@@ -96,17 +96,28 @@ export function HeroStrip({ compact = false }: { compact?: boolean }) {
           <span className="w-20 shrink-0 text-right text-[10px] font-medium uppercase tracking-wider text-text-muted">
             {subscoreLabel(s.key, s.label)}
           </span>
-          <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-border">
-            <div
-              className={cn(
-                'h-full rounded-full transition-all duration-500',
-                s.score >= 90 ? 'bg-ok' : s.score >= 70 ? 'bg-warn' : 'bg-danger',
-              )}
-              style={{ width: `${s.score}%` }}
-            />
+          {/* #2450: sin fuente no hay barra que llenar. WAN y Wi-Fi salían
+              siempre a 100 y pintaban verde pasara lo que pasara en la red,
+              que es peor que no decir nada. */}
+          <div
+            className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-border"
+            title={s.noData ? t('common.health.noData') : undefined}
+          >
+            {!s.noData && (
+              <div
+                className={cn(
+                  'h-full rounded-full transition-all duration-500',
+                  s.score >= 90 ? 'bg-ok' : s.score >= 70 ? 'bg-warn' : 'bg-danger',
+                )}
+                style={{ width: `${s.score}%` }}
+              />
+            )}
           </div>
-          <span className="w-6 text-right font-mono text-[10px] text-text-secondary">
-            {s.score}
+          <span
+            className="w-6 text-right font-mono text-[10px] text-text-secondary"
+            title={s.noData ? t('common.health.noData') : undefined}
+          >
+            {s.noData ? '—' : s.score}
           </span>
         </div>
       ))}

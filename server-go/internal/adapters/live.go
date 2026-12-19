@@ -5219,13 +5219,64 @@ func (l *Live) emitTempAlert(cfg RouterConfig, router Router) {
 }
 
 // computeHealth (index.js:462-486).
-func computeHealth(routers []Router, adguard *AdGuardStats, wg *WireGuardStats) HealthScore {
+// Umbrales de la subnota WAN (#2450). La latencia no tiene ajuste en
+// Ajustes como sí lo tienen la temperatura o la señal débil, así que estos
+// valores son el default del producto y no una preferencia del usuario:
+// 100 ms es donde una línea fija deja de sentirse inmediata y 250 ms donde
+// una videollamada ya molesta. Por debajo de 100 ms no se penaliza nada.
+const (
+	wanLatencyOkMs   = 100.0
+	wanLatencyBadMs  = 250.0
+	wanLatencyMaxPen = 30 // penalización máxima de la subnota por latencia
+)
+
+// healthSignals agrupa lo que las subnotas WAN y WiFi necesitan y que
+// computeHealth no recibía (#2450). nil, o cualquiera de sus dos mitades sin
+// fuente, se traduce en NoData para esa barra: es la diferencia entre "no hay
+// nada que reprochar" y "no lo he mirado", y antes las dos se pintaban igual.
+type healthSignals struct {
+	// wan nil = la vista no tiene WAN que juzgar.
+	wan *WAN
+	// wanLossKnown/wanLatencyKnown: el cero de LossPct y LatencyMs es
+	// ambiguo (puede ser "perfecto" o "la fuente no lo reporta", que es
+	// exactamente lo que pasa en un gateway cuyo agente no manda latencia),
+	// así que quien construye la señal dice si el dato existe.
+	wanLossKnown    bool
+	wanLatencyKnown bool
+	// wifiTotal: clientes WiFi online con señal medida. 0 = sin fuente.
+	wifiTotal int
+	// wifiWeak: de ellos, los que están por debajo del umbral de señal
+	// débil configurado (el MISMO que ya dispara la alerta, no uno nuevo).
+	wifiWeak int
+}
+
+// wifiHealthSignals cuenta clientes WiFi online por señal usando el umbral
+// configurado en Ajustes (#2450). Un cliente sin señal medida no cuenta ni a
+// favor ni en contra: la ausencia de medida no es una medida.
+func wifiHealthSignals(devices []Device, weakDbm int) (total, weak int) {
+	for _, d := range devices {
+		if !d.Online || d.SignalDbm == nil || d.Band == "cable" {
+			continue
+		}
+		total++
+		if *d.SignalDbm <= weakDbm {
+			weak++
+		}
+	}
+	return total, weak
+}
+
+func computeHealth(routers []Router, adguard *AdGuardStats, wg *WireGuardStats, sig *healthSignals) HealthScore {
 	score := 100
 	breakdown := []HealthDelta{}
 	wanScore := 100
 	wifiScore := 100
 	infraScore := 100
 	svcScore := 100
+	// #2450: sin señal no hay nota. Las dos barras nacen "sin datos" y solo
+	// dejan de estarlo si abajo se encuentra algo que medir.
+	wanNoData := sig == nil || sig.wan == nil
+	wifiNoData := sig == nil || sig.wifiTotal == 0
 
 	for _, r := range routers {
 		if r.Status == "offline" {
@@ -5281,6 +5332,57 @@ func computeHealth(routers []Router, adguard *AdGuardStats, wg *WireGuardStats) 
 			}
 		}
 	}
+	// #2450: la subnota WAN. Solo la caída TOTAL toca la nota global y entra
+	// en el desglose: es inequívoca y es la que alguien está esperando ver.
+	// La pérdida parcial y la latencia se quedan en su propia barra, que para
+	// eso existe: degradan la experiencia sin que la red esté rota, y
+	// mezclarlas en la nota global convertiría cualquier tarde regular en un
+	// "Atención" que nadie sabría interpretar.
+	if !wanNoData {
+		w := sig.wan
+		if sig.wanLossKnown && w.LossPct >= 100 {
+			// Misma señal con la que trackWanDown declara la WAN caída; allí
+			// hace falta debounce porque emite una alerta, aquí no porque la
+			// nota se recalcula entera en cada vista.
+			wanScore = 0
+			score -= 30
+			breakdown = append(breakdown, HealthDelta{Label: "WAN caída", Delta: -30})
+		} else if sig.wanLossKnown && w.LossPct > 0 {
+			// 1 % de pérdida ya se nota en una llamada; 20 % deja la barra
+			// en rojo y es la cota (40 puntos) para que la pérdida sola no
+			// vacíe la nota.
+			pen := int(math.Round(w.LossPct * 2))
+			if pen > 40 {
+				pen = 40
+			}
+			wanScore -= pen
+		}
+		if sig.wanLatencyKnown && w.LatencyMs > wanLatencyOkMs {
+			// Rampa lineal entre el umbral bueno y el malo, acotada: una
+			// línea a 250 ms o peor pierde los 30 puntos y ahí se queda.
+			frac := (w.LatencyMs - wanLatencyOkMs) / (wanLatencyBadMs - wanLatencyOkMs)
+			if frac > 1 {
+				frac = 1
+			}
+			wanScore -= int(math.Round(frac * float64(wanLatencyMaxPen)))
+		}
+	}
+	// #2450: la subnota WiFi mide qué parte de los clientes inalámbricos está
+	// mal servida, con el umbral de señal débil que ya hay configurado en
+	// Ajustes (no se inventa otro). Un móvil al fondo del jardín no es un
+	// fallo de la red, así que la nota global solo se entera cuando la
+	// proporción deja de ser anecdótica.
+	if !wifiNoData {
+		ratio := float64(sig.wifiWeak) / float64(sig.wifiTotal)
+		wifiScore -= int(math.Round(ratio * 100))
+		if ratio >= 0.25 {
+			score -= 5
+			breakdown = append(breakdown, HealthDelta{
+				Label: fmt.Sprintf("señal WiFi débil en %d de %d clientes", sig.wifiWeak, sig.wifiTotal),
+				Delta: -5,
+			})
+		}
+	}
 	if score < 0 {
 		score = 0
 	}
@@ -5314,8 +5416,8 @@ func computeHealth(routers []Router, adguard *AdGuardStats, wg *WireGuardStats) 
 		Score: score, Label: label, Caption: "Puntuación de salud de la red",
 		Note: note, Breakdown: breakdown,
 		Subscores: []Subscore{
-			{Key: "wan", Label: "WAN", Score: wanScore},
-			{Key: "wifi", Label: "WiFi", Score: wifiScore},
+			{Key: "wan", Label: "WAN", Score: wanScore, NoData: wanNoData},
+			{Key: "wifi", Label: "WiFi", Score: wifiScore, NoData: wifiNoData},
 			{Key: "infra", Label: "Infra", Score: infraScore},
 			{Key: "services", Label: "Servicios", Score: svcScore},
 		},
@@ -5739,8 +5841,20 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 		childEvidence[id] = ev
 	}
 	fillUplinkSpeedsFromChild(polled, childEvidence, topo.Links)
+	// #2450: señales de las subnotas WAN y WiFi, que hasta ahora salían a 100
+	// fijo porque computeHealth no recibía nada con lo que juzgarlas. Los
+	// "known" se leen del polled del gateway y NO del WAN ya montado: ahí el
+	// cero de pérdida y de latencia es indistinguible de "la fuente no lo
+	// reporta", que es justo el caso de un gateway cuyo agente no manda
+	// latencia. El umbral de señal débil es el que ya hay en Ajustes.
+	hsig := &healthSignals{wan: &wan}
+	if gp := polled[gwID]; gp != nil {
+		hsig.wanLossKnown = gp.lossPct != nil
+		hsig.wanLatencyKnown = gp.latencyMs != nil
+	}
+	hsig.wifiTotal, hsig.wifiWeak = wifiHealthSignals(devices, weakDbm)
 	return &Overview{
-		Health:  computeHealth(healthRouters, adguard, wireguard),
+		Health:  computeHealth(healthRouters, adguard, wireguard, hsig),
 		WAN:     wan,
 		Traffic: TrafficByRange{H1: trafficOf("1h"), H24: trafficOf("24h"), D7: trafficOf("7d"), D30: trafficOf("30d")},
 		Adguard: ag, Wireguard: wgStats, Routers: routerList,
