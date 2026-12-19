@@ -1444,6 +1444,7 @@
       "ipv6": "IPv6",
       "title": "Red WAN",
       "totalToday": "Total hoy",
+      "measuredOn": "Medido en",
       "speedtestTitle": "Velocidad medida",
       "speedtestEmpty": "Sin mediciones todavía. Actívalo en Ajustes o lanza un test.",
       "speedtestRun": "Ejecutar test",

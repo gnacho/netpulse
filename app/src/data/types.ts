@@ -192,6 +192,13 @@ export interface WanInfo {
   proto?: string
   gateway?: string
   dns?: string[]
+  /**
+   * #2418: interfaz de cuyos contadores salen las cifras de tráfico. Con PPPoE
+   * es la boca física y no el device lógico, porque con flow offloading por
+   * hardware solo la boca cuenta la bajada. Se enseña porque esa boca puede
+   * llevar más VLANs que la de internet. Ausente = el origen no lo reporta.
+   */
+  rateIface?: string
   /** IPv6 global del uplink (#2226). Ausente si el origen no la reporta. */
   ipv6?: string
   /** Velocidad contratada declarada por el admin (Mbps, issue #151). Ausente si no configurada. */

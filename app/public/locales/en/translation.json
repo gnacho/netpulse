@@ -1444,6 +1444,7 @@
       "ipv6": "IPv6",
       "title": "WAN network",
       "totalToday": "Total today",
+      "measuredOn": "Measured on",
       "speedtestTitle": "Measured speed",
       "speedtestEmpty": "No measurements yet. Enable it in Settings or run a test.",
       "speedtestRun": "Run test",

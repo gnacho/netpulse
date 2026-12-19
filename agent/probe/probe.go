@@ -369,6 +369,12 @@ type WanInfo struct {
 	// internet ("lan1" para un PPPoE sobre esa boca, "eth1.20" con VLAN).
 	// Vacía cuando el uplink no pasa por ninguna (módem celular).
 	Port string `json:"port,omitempty"`
+	// RateIface es la interfaz de cuyos contadores sale el tráfico publicado
+	// (#2418). Coincide con Port salvo en PPPoE sobre VLAN, donde se mide la
+	// boca física porque ni el device lógico ni la VLAN cuentan la bajada con
+	// flow offloading por hardware. Vacía con agentes antiguos y cuando se
+	// publica el agregado de todas las bocas.
+	RateIface string `json:"rateIface,omitempty"`
 }
 
 // DhcpReservation is one `config host` of /etc/config/dhcp: the name and

@@ -19,6 +19,9 @@ import (
 // unidades sin WAN identificable (APs, donde todas las bocas son la misma
 // dirección de tráfico y el agregado sí es honesto) y para cuando la interfaz
 // WAN no aparece en /proc/net/dev.
+// El nombre llega ya resuelto por probe.WanRateIface, compartida con el agente
+// nativo: con PPPoE no es el device lógico ni su VLAN sino la boca física, la
+// única que cuenta la bajada cuando hay flow offloading por hardware (#2418).
 func pickRouterNet(agg *NetDevBps, wan string, ifRates map[string]probe.IfRate) *NetDevBps {
 	if wan != "" {
 		if r, ok := ifRates[wan]; ok && r.RxBps != nil && r.TxBps != nil {

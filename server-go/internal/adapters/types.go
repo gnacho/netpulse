@@ -92,6 +92,13 @@ type WAN struct {
 	Proto   string   `json:"proto,omitempty"`
 	Gateway string   `json:"gateway,omitempty"`
 	DNS     []string `json:"dns,omitempty"`
+	// RateIface: interfaz de cuyos contadores salen las cifras de tráfico
+	// (#2418). Con PPPoE no es el device lógico sino la boca física, que es
+	// la única que cuenta la bajada cuando hay flow offloading por hardware;
+	// esa boca puede llevar más VLANs que la de internet, así que se publica
+	// para que se vea de dónde sale el dato. Vacía = se mide el agregado o el
+	// origen no lo reporta (agentes antiguos, demo).
+	RateIface string `json:"rateIface,omitempty"`
 	// IPv6 (#2226): la dirección global (sin ULA) del uplink, opcional. La
 	// manda el origen que la conoce (hoy, un pusher externo), no el agente
 	// nativo. Ausente = el origen no la reporta, que es lo que ya pasaba.

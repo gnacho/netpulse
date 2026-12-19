@@ -107,6 +107,9 @@ type Prober struct {
 	// publicar la tasa de la WAN y no la suma de todas las bocas (#2048).
 	lastNetIf   map[string]IfCounters
 	lastNetIfAt time.Time
+	// wanRateIface: interfaz elegida en el último cálculo de tasas (#2418),
+	// que se publica en WanInfo para que se vea de dónde sale el tráfico.
+	wanRateIface string
 	// lastWan: uplink del último Build, para que probeFDB marque la boca por
 	// la que sale internet sin repetir la llamada a ubus.
 	lastWan *WanInfo
@@ -565,7 +568,12 @@ func (p *Prober) probeSystem(ctx context.Context) *SystemData {
 			// tasa de ESA boca. Sin WAN identificable (AP) manda el agregado.
 			if p.lastWan != nil && p.lastWan.Port != "" && p.lastNetIf != nil {
 				rates := IfRates(p.lastNetIf, ParseNetDevIfaces(out), now.Sub(p.lastNetIfAt).Seconds())
-				if r, ok := rates[p.lastWan.Port]; ok && r.RxBps != nil && r.TxBps != nil {
+				// #2418: con PPPoE la boca física mide los dos sentidos y el
+				// device lógico/VLAN solo la subida (flow offloading).
+				name := WanRateIface(*p.lastWan, rates)
+				p.wanRateIface = name
+				if name != "" {
+					r := rates[name]
 					sd.RxBps, sd.TxBps = r.RxBps, r.TxBps
 				}
 			}
@@ -942,6 +950,9 @@ func (p *Prober) probeWan(ctx context.Context) (*WanInfo, []NetIface) {
 	if info.Proto == "" && info.IP == "" && info.Gateway == "" && info.Port == "" {
 		return nil, dump.Ifaces
 	}
+	// #2418: de qué interfaz salen las tasas publicadas. Viene del ciclo
+	// anterior (ahí se calculan), que es estable salvo un cambio de uplink.
+	info.RateIface = p.wanRateIface
 	p.lastWan = &info
 	return &info, dump.Ifaces
 }

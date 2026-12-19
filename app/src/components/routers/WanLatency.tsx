@@ -71,6 +71,10 @@ export function WanLatency({ extras }: { extras?: RouterExtras }) {
     ...(wan.ipv6 ? [{ label: t('routerDetail.wan.ipv6'), value: wan.ipv6 }] : []),
     { label: 'ISP', value: [wan.isp, wanLine].filter((s) => s && s !== '—').join(' · ') || '—' },
     { label: t('routerDetail.wan.totalToday'), value: fmtBytes(wan.total24h) },
+    // #2418: de qué interfaz salen las cifras de arriba. Solo cuando el
+    // origen lo reporta; con PPPoE es la boca física, que puede llevar más
+    // VLANs que la de internet.
+    ...(wan.rateIface ? [{ label: t('routerDetail.wan.measuredOn'), value: wan.rateIface }] : []),
   ] as const
   return (
     <div className="grid grid-cols-1 gap-4 md:gap-5 lg:col-span-12 lg:grid-cols-12">
