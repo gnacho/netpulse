@@ -440,6 +440,13 @@ type Live struct {
 	// Separada de `ping` para no cambiar el significado de la inyección que ya
 	// usaban los tests previos ("el ICMP va y esto contesta, o no").
 	pingCheck func(host string) (up, tested bool)
+	// tcpCheck (#2430): el respaldo TCP de reachable. Es la única rama que
+	// produce el texto equivocado en producción ("responds to ping" tras un
+	// dial TCP), y sin inyección solo se puede probar en una máquina donde el
+	// ICMP sin privilegios esté prohibido, así que el test se saltaba justo
+	// donde está el bug. Como ping y pingCheck: SOLO inyección, nunca
+	// rellenada por NewLive.
+	tcpCheck func(host string) bool
 	// snmpLastMetricsTick (issue #414): polledAt del último tick que se persistió
 	// en la tabla metrics, para evitar filas duplicadas cuando se reutiliza el
 	// snapshot cacheado de un router SNMP.
@@ -635,28 +642,28 @@ type sfCall struct {
 // NewLive crea el adapter live (db puede ser nil en tests).
 func NewLive(cfg *config.Config, d *db.DB, initial []RouterConfig, pool *SSHPool) *Live {
 	l := &Live{
-		cfg:                  cfg,
-		db:                   d,
-		pool:                 pool,
-		now:                  time.Now,
-		lastGood:             map[string]*Router{},
-		lastStatus:           map[string]string{},
-		fwAlert:              map[string]fwAlertState{},
-		fwSeriesEOL:          map[string]string{},
-		fwUnknownTarget:      map[string]string{},
-		boardCache:           map[string]*BoardInfo{},
-		layoutCache:          map[string][]PortLayout{},
-		extrasCache:          map[string]*extrasSnapshot{},
-		lastAgentIf:          map[string]*agentIfSample{},
-		lastClientBw:         map[string]map[macaddr.MAC]*clientBwCounter{},
-		lastObsTs:            map[string]int64{},
-		snmpPorts:            map[string]map[string]snmpPortSample{},
-		snmpLastPoll:         map[string]time.Time{},
-		snmpSurface:          map[string]snmpSurfaceEntry{},
-		snmpFdbCount:         map[string]int{},
-		snmpBrMac:            map[string]macaddr.MAC{},
-		snmpHr:               map[string]snmpHrEntry{},
-		snmpPollStats:        map[string]*snmpPollStat{},
+		cfg:             cfg,
+		db:              d,
+		pool:            pool,
+		now:             time.Now,
+		lastGood:        map[string]*Router{},
+		lastStatus:      map[string]string{},
+		fwAlert:         map[string]fwAlertState{},
+		fwSeriesEOL:     map[string]string{},
+		fwUnknownTarget: map[string]string{},
+		boardCache:      map[string]*BoardInfo{},
+		layoutCache:     map[string][]PortLayout{},
+		extrasCache:     map[string]*extrasSnapshot{},
+		lastAgentIf:     map[string]*agentIfSample{},
+		lastClientBw:    map[string]map[macaddr.MAC]*clientBwCounter{},
+		lastObsTs:       map[string]int64{},
+		snmpPorts:       map[string]map[string]snmpPortSample{},
+		snmpLastPoll:    map[string]time.Time{},
+		snmpSurface:     map[string]snmpSurfaceEntry{},
+		snmpFdbCount:    map[string]int{},
+		snmpBrMac:       map[string]macaddr.MAC{},
+		snmpHr:          map[string]snmpHrEntry{},
+		snmpPollStats:   map[string]*snmpPollStat{},
 		// #2427: aquí había `ping: pingHost`, y eso anulaba el arreglo entero
 		// en producción: `reachable` veía el campo no nulo, se creía que la
 		// prueba siempre se había podido hacer y no llegaba nunca ni al

@@ -461,7 +461,7 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 		// como código inalcanzable en cualquier instalación sin ICMP no
 		// privilegiado. Medido: un switch con el SNMP caído siete días, que
 		// responde al ping en 0,35 ms, sin una sola alerta.
-		up, tested := l.reachable(cfg.Host)
+		up, tested, via := l.reachable(cfg.Host)
 		if tested && !up {
 			log.Printf("[netpulse] SNMP %s: 3 consecutive failures and no ping response (device down), no SNMP alert", cfg.LogLabel())
 			return
@@ -487,7 +487,7 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 			Category: alerts.CatSystem, Urgent: false,
 			Severity:    "warn",
 			Title:       "SNMP polling failing on " + name,
-			Description: fmt.Sprintf("%s %s but SNMP polling has failed 3 times (%s) - check community/port", name, reachabilityPhrase(tested), lastErr),
+			Description: fmt.Sprintf("%s %s but SNMP polling has failed 3 times (%s) - check community/port", name, reachabilityPhrase(tested, via), lastErr),
 			Hint:        alerts.HintFor(alerts.HintSnmpFailing),
 			Type:        alerts.HintSnmpFailing,
 			Vars:        map[string]string{"router": name, "error": lastErr},
@@ -496,14 +496,33 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 	}
 }
 
+// Cómo se comprobó la vida del aparato. No es un detalle de implementación:
+// viaja hasta el texto de la alerta, porque quien la lee puede intentar
+// reproducirla.
+const (
+	viaICMP = "icmp"
+	viaTCP  = "tcp"
+)
+
 // reachabilityPhrase redacta la alerta según lo que se haya podido comprobar:
 // afirmar "responds to ping" sin haberlo medido es justo el error que #2427
 // arrastraba en el log.
-func reachabilityPhrase(tested bool) string {
-	if tested {
+//
+// Y afirmarlo cuando quien contestó fue un dial TCP es el mismo error en
+// pequeño (#2430): el respaldo TCP existe precisamente porque no había ICMP,
+// así que el ping no llegó a probarse. Decir cuál de los dos respondió deja la
+// alerta consistente con lo que verá el operador si lo comprueba a mano, y de
+// paso le dice que este proceso no tiene ICMP, que es algo que querrá saber.
+func reachabilityPhrase(tested bool, via string) string {
+	if !tested {
+		return "could not be probed (ICMP unavailable to this process)"
+	}
+	switch via {
+	case viaTCP:
+		return "accepts TCP connections (ICMP unavailable to this process, so ping was not tested)"
+	default:
 		return "responds to ping"
 	}
-	return "could not be probed (ICMP unavailable to this process)"
 }
 
 // reachable dice si el host está vivo y SI SE HA PODIDO COMPROBAR (#2427).
@@ -511,25 +530,39 @@ func reachabilityPhrase(tested bool) string {
 // El segundo valor es el que faltaba: pingHost devolvía false tanto cuando el
 // aparato no contestaba como cuando el proceso no podía ni crear el socket
 // ICMP, y quien llamaba no tenía forma de distinguirlo.
-func (l *Live) reachable(host string) (up, tested bool) {
+func (l *Live) reachable(host string) (up, tested bool, via string) {
 	// Inyecciones: pingCheck permite probar los tres estados; ping es la que
 	// ya usaban los tests previos y significa "el ICMP funciona y esto
 	// contesta (o no)".
-	if l.pingCheck != nil {
-		return l.pingCheck(host)
-	}
-	if l.ping != nil {
-		return l.ping(host), true
-	}
-	if up, ok := pingHostChecked(host); ok {
-		return up, true
+	//
+	// Cuando el ICMP no concluye, la ejecución CONTINÚA al respaldo TCP, y eso
+	// vale también para la inyección (#2430): si pingCheck cortara ahí, el
+	// único camino que produce el texto equivocado solo se podría ejercer en
+	// una máquina sin ICMP sin privilegios, que es justo donde los tests se
+	// saltaban. Una inyección que no puede recorrer la rama del bug no lo
+	// protege de nada.
+	switch {
+	case l.pingCheck != nil:
+		if up, ok := l.pingCheck(host); ok {
+			return up, true, viaICMP
+		}
+	case l.ping != nil:
+		return l.ping(host), true, viaICMP
+	default:
+		if up, ok := pingHostChecked(host); ok {
+			return up, true, viaICMP
+		}
 	}
 	// Sin ICMP: un dial TCP también demuestra vida, y un RST la demuestra
 	// igual de bien que un SYN-ACK (hay alguien ahí para rechazarlo).
-	if tcpAlive(host) {
-		return true, true
+	probe := tcpAlive
+	if l.tcpCheck != nil {
+		probe = l.tcpCheck
 	}
-	return false, false
+	if probe(host) {
+		return true, true, viaTCP
+	}
+	return false, false, ""
 }
 
 // icmpUnavailableOnce: el motivo de que no haya ICMP se dice UNA vez, con la

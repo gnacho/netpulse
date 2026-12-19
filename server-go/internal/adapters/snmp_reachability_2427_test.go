@@ -17,6 +17,9 @@ import (
 func TestSnmpAlertSeLevantaCuandoNoSePuedeComprobar2427(t *testing.T) {
 	l := NewLive(nil, nil, nil, nil)
 	l.pingCheck = func(string) (bool, bool) { return false, false } // no probado
+	// Y el respaldo TCP tampoco concluye: "no se pudo comprobar" exige que
+	// fallen los dos. Sin esto el test haría dials de verdad (#2430).
+	l.tcpCheck = func(string) bool { return false }
 	cfg := RouterConfig{ID: "sw1", Name: "Switch 1", Host: "192.168.1.10", SnmpEnabled: true}
 
 	for i := 0; i < 3; i++ {
@@ -81,13 +84,13 @@ func TestSnmpSinAlertaCuandoSeComprobuebaYEstaCaido2427(t *testing.T) {
 func TestInyeccionPingAntiguaSigueSiendoComprobada2427(t *testing.T) {
 	l := NewLive(nil, nil, nil, nil)
 	l.ping = func(string) bool { return true }
-	if up, tested := l.reachable("192.168.1.10"); !up || !tested {
+	if up, tested, _ := l.reachable("192.168.1.10"); !up || !tested {
 		t.Fatalf("ping=true -> (%v, %v), se esperaba (true, true)", up, tested)
 	}
 
 	l2 := NewLive(nil, nil, nil, nil)
 	l2.ping = func(string) bool { return false }
-	if up, tested := l2.reachable("192.168.1.10"); up || !tested {
+	if up, tested, _ := l2.reachable("192.168.1.10"); up || !tested {
 		t.Fatalf("ping=false -> (%v, %v), se esperaba (false, true)", up, tested)
 	}
 }
@@ -97,7 +100,8 @@ func TestPingCheckTienePrioridad2427(t *testing.T) {
 	l := NewLive(nil, nil, nil, nil)
 	l.ping = func(string) bool { return true }
 	l.pingCheck = func(string) (bool, bool) { return false, false }
-	if up, tested := l.reachable("192.168.1.10"); up || tested {
+	l.tcpCheck = func(string) bool { return false }
+	if up, tested, _ := l.reachable("192.168.1.10"); up || tested {
 		t.Fatalf("(%v, %v), se esperaba (false, false)", up, tested)
 	}
 }
@@ -115,10 +119,10 @@ func TestLiveNoTraeProbePorDefecto2427(t *testing.T) {
 }
 
 func TestReachabilityPhrase2427(t *testing.T) {
-	if got := reachabilityPhrase(true); got != "responds to ping" {
+	if got := reachabilityPhrase(true, viaICMP); got != "responds to ping" {
 		t.Errorf("tested=true -> %q", got)
 	}
-	if got := reachabilityPhrase(false); strings.Contains(got, "responds to ping") {
+	if got := reachabilityPhrase(false, ""); strings.Contains(got, "responds to ping") {
 		t.Errorf("tested=false no puede afirmar el ping: %q", got)
 	}
 }
