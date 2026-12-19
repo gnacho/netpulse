@@ -491,6 +491,25 @@ func (l *Live) SetAgentLatestSource(fn func(kind string) string) {
 	l.mu.Unlock()
 }
 
+// SetCollectorVersionSource fija la fuente de la versión del colector sidecar
+// (issue #2419): devuelve (version, present). present=false = sin colector
+// configurado y el check no hace nada. nil desactiva el check.
+func (l *Live) SetCollectorVersionSource(fn func() (string, bool)) {
+	l.mu.Lock()
+	l.collectorVersion = fn
+	l.mu.Unlock()
+}
+
+// SetServerVersionSource fija la versión de referencia (build del servidor)
+// contra la que se compara el colector (issue #2419). El colector y el
+// servidor son el mismo repo, así que la versión del servidor es la referencia
+// correcta. nil o referencia vacía desactivan el check.
+func (l *Live) SetServerVersionSource(fn func() string) {
+	l.mu.Lock()
+	l.serverVersion = fn
+	l.mu.Unlock()
+}
+
 // agentName: nombre para las alertas (cfg.Name o Host como el resto).
 func agentName(cfg RouterConfig) string {
 	if cfg.Name != "" {
@@ -1302,4 +1321,105 @@ func (l *Live) checkAgentVersion(cfg RouterConfig, p *probe.Payload) {
 			})
 		}
 	}
+}
+
+// checkCollectorVersion (issue #2419): alerta consolidada (no urgente, sistema)
+// cuando el colector sidecar corre una versión anterior a la del servidor. El
+// colector y el servidor son el mismo repo y tren de releases, así que la
+// versión del servidor es la referencia correcta. Un colector que no publica su
+// versión (tabla meta anterior a #2419) cuenta como desactualizado, igual que
+// collectorStale en httpapi/system.go: no la dice porque es anterior al cambio
+// que la publica. Al ponerse al día la alerta se resuelve y desaparece del feed
+// (sin aviso ok: el remedio es manual y el cierre ya se ve al desaparecer).
+func (l *Live) checkCollectorVersion() {
+	l.mu.Lock()
+	colSrc := l.collectorVersion
+	refSrc := l.serverVersion
+	alerted := l.collectorOutdatedAlerted
+	l.mu.Unlock()
+	if colSrc == nil || refSrc == nil {
+		return
+	}
+	version, present := colSrc()
+	if !present {
+		return // sin colector no hay nada que avisar
+	}
+	ref := refSrc()
+	if ref == "" {
+		return
+	}
+	// Un colector sin versión es anterior al cambio que la publica (#2419):
+	// se trata como desactualizado (misma regla que collectorStale).
+	outdated := strings.TrimSpace(version) == "" || vercmp.Cmp(ref, version) > 0
+	if outdated {
+		if !alerted {
+			l.mu.Lock()
+			l.collectorOutdatedAlerted = true
+			l.mu.Unlock()
+		}
+		// #910: EmitOrUpdate notifica en cada actualización en sitio; sin este
+		// guard, cada tick reenviaría el push y refrescaría el timestamp. Solo
+		// se emite cuando cambia la pareja (versión observada | referencia).
+		key := version + "|" + ref
+		l.mu.Lock()
+		unchanged := l.collectorOutdatedKey == key
+		if !unchanged {
+			l.collectorOutdatedKey = key
+		}
+		l.mu.Unlock()
+		if unchanged {
+			return
+		}
+		// El desenlace viaja en vars.result (#796): sin él, un colector que no
+		// publica su versión dejaba el hueco a la vista ("runs version ; the
+		// latest is 2.59.0"), que es justo el texto que no se puede enseñar a
+		// un operador. Las dos ramas se traducen por
+		// alerts.types.collector-outdated.results.<result>.
+		result, desc := collectorOutdatedWording(version, ref)
+		vars := map[string]string{"latest": ref, "result": result}
+		if result == collectorResultKnown {
+			vars["version"] = version
+		}
+		l.engine.EmitOrUpdate(AlertEvent{
+			ID:          "alert-collector-outdated",
+			Category:    alerts.CatSystem,
+			Urgent:      false,
+			Severity:    "warn",
+			Title:       "Collector outdated",
+			Description: desc,
+			Hint:        alerts.HintFor(alerts.HintCollectorOutdated),
+			Type:        alerts.HintCollectorOutdated,
+			Vars:        vars,
+			Time:        "just now",
+		})
+	} else if alerted || l.engine.Has("alert-collector-outdated") {
+		l.mu.Lock()
+		l.collectorOutdatedAlerted = false
+		l.collectorOutdatedKey = ""
+		l.mu.Unlock()
+		// #833: la alerta DESAPARECE del feed al ponerse el colector al día.
+		l.engine.Resolve("alert-collector-outdated")
+	}
+}
+
+// Claves de desenlace de collector-outdated. Viven pegadas a la función que
+// redacta el texto para que la clave y la frase no puedan divergir: el front y
+// el push traducen por la clave, no por el literal del servidor (#1014).
+const (
+	collectorResultKnown   = "known"   // el colector dice su versión y es anterior
+	collectorResultUnknown = "unknown" // no la publica: build anterior a #2419
+)
+
+// collectorOutdatedWording devuelve la clave de desenlace y el literal inglés
+// canónico. Un colector que no publica su versión no puede describirse con la
+// frase de la versión conocida: el hueco queda a la vista y el operador lee una
+// comparación contra nada. Se dice lo que de verdad se sabe, que es que el
+// binario es anterior al cambio que publica la versión.
+func collectorOutdatedWording(version, ref string) (string, string) {
+	if strings.TrimSpace(version) == "" {
+		return collectorResultUnknown, fmt.Sprintf(
+			"The latency collector does not report its version, so it predates the build that publishes it; the server runs %s", ref)
+	}
+	return collectorResultKnown, fmt.Sprintf(
+		"The latency collector runs version %s; the latest available is %s", version, ref)
 }

@@ -165,6 +165,7 @@
       "agent-down": "Check the router power and connection; if it does not recover, reinstall the agent from LuCI.",
       "agent-down-ssh": "Check the router's power and connection; if it doesn't recover, reinstall the agent from LuCI.",
       "agent-outdated": "Update the agent from Settings, Agents (Update button); if it's a NetGrip panel, update it from its own panel.",
+      "collector-outdated": "Re-run the collector installer to upgrade it - it detects the previous install, keeps the port, backs up the old binary and restarts the unit: curl -fsSL --retry 3 -o /tmp/netpulse-install-collector.sh https://raw.githubusercontent.com/gnacho/netpulse/main/install-collector.sh && sh /tmp/netpulse-install-collector.sh",
       "degraded-link": "Check the cable and connectors: a degraded link is often a sign of a damaged cable or a loose connector.",
       "device-offline": "Verify the unit's power and network cable.",
       "router-offline": "Verify the unit's power and network cable.",
@@ -200,6 +201,14 @@
       "agent-outdated": {
         "title": "Agent outdated on {{router}}",
         "description": "{{router}} pushes version {{version}}; the latest available for the {{kind}} agent is {{latest}}"
+      },
+      "collector-outdated": {
+        "title": "Collector outdated",
+        "description": "The latency collector runs version {{version}}; the latest available is {{latest}}",
+        "results": {
+          "known": "The latency collector runs version {{version}}; the latest available is {{latest}}",
+          "unknown": "The latency collector does not report its version, so it predates the build that publishes it; the server runs {{latest}}"
+        }
       },
       "agent-rearmed": {
         "title": "Agent rearmed on {{router}}",

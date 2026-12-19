@@ -151,6 +151,11 @@ const (
 	HintGhostPort         = "ghost-port"
 	HintDegradedLink      = "degraded-link"
 	HintAgentOutdated     = "agent-outdated"
+	// #2419: el colector sidecar corre una versión anterior a la del servidor
+	// (mismo repo, mismo tren de releases). Sin vía de actualización propia se
+	// quedaba en el build con el que nació y nada lo avisaba. Es la hermana de
+	// agent-outdated para el colector.
+	HintCollectorOutdated = "collector-outdated"
 	HintWanSlow           = "wan-slow"
 	HintUplinkSwitch      = "uplink-switched"
 	HintSnmpFailing       = "snmp-failing"
@@ -236,6 +241,7 @@ var Hints = map[string]string{
 	HintGhostPort:            "Check the cable and the connected device: an active port that goes silent usually means a loose cable or a powered-off device.",
 	HintDegradedLink:         "Check the cable and connectors: a degraded link is often a sign of a damaged cable or a loose connector.",
 	HintAgentOutdated:        "Update the agent from Settings, Agents (Update button); if it's a NetGrip panel, update it from its own panel.",
+	HintCollectorOutdated:    "Re-run the collector installer to upgrade it - it detects the previous install, keeps the port, backs up the old binary and restarts the unit: curl -fsSL --retry 3 -o /tmp/netpulse-install-collector.sh https://raw.githubusercontent.com/gnacho/netpulse/main/install-collector.sh && sh /tmp/netpulse-install-collector.sh",
 	HintUplinkSwitch:         "Check the line that dropped: the router goes back to it on its own once it recovers.",
 	HintWanSlow:              "Restart the router and the modem/ONT and run the test again; if it stays low, contact your ISP (line degradation or congestion in your area).",
 	HintSnmpFailing:          "Check the SNMP community string and switch port: the device answers ping but not polling.",

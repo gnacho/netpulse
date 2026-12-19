@@ -592,6 +592,19 @@ type Live struct {
 	// el timestamp: solo se emite cuando el dato realmente cambia.
 	agentOutdatedKey map[string]string
 
+	// collectorVersion (issue #2419): versión observada del colector sidecar
+	// y si hay colector presente (present=false → sin colector, check apagado).
+	// serverVersion es la referencia (build del servidor): el colector y el
+	// servidor son el mismo repo, así que la versión del servidor manda.
+	// collectorOutdatedAlerted evita re-emitir el cierre más de una vez;
+	// collectorOutdatedKey guarda el último "version|ref" para no notificar
+	// en bucle (mismo guard que agent-outdated, #910). El colector es ÚNICO,
+	// así que son campos escalares y no mapas por router.
+	collectorVersion         func() (version string, present bool)
+	serverVersion            func() string
+	collectorOutdatedAlerted bool
+	collectorOutdatedKey     string
+
 	// routerMacs: id → bridge MAC persistida en DB. Permite emparejar un agente
 	// con su router aunque el slug elegido por el usuario no coincida con el id
 	// autogenerado del router (#282).
@@ -886,7 +899,13 @@ func cloneLastPolled(src map[string]*routerPolled) map[string]*routerPolled {
 	return dst
 }
 
-func (l *Live) Tick(context.Context) error { return nil }
+// Tick: en live no hay random walk (el sondeo real ocurre en GetOverview).
+// Aprovecha el tick periódico del poller para comprobar el colector sidecar
+// (#2419): una consulta barata a su BD, que ya está abierta de solo lectura.
+func (l *Live) Tick(context.Context) error {
+	l.checkCollectorVersion()
+	return nil
+}
 
 // Close cierra el pool SSH.
 func (l *Live) Close() error {

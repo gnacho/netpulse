@@ -165,6 +165,7 @@
       "agent-down": "Comprueba la alimentación y la conexión del router; si no se recupera, reinstala el agente desde LuCI.",
       "agent-down-ssh": "Comprueba la alimentación y la conexión del router; si no se recupera, reinstala el agente desde LuCI.",
       "agent-outdated": "Actualiza el agente desde Ajustes, Agentes (botón Actualizar); si es un panel NetGrip, actualiza desde su propio panel.",
+      "collector-outdated": "Vuelve a lanzar el instalador del colector para actualizarlo - detecta la instalación previa, conserva el puerto, respalda el binario anterior y reinicia la unidad: curl -fsSL --retry 3 -o /tmp/netpulse-install-collector.sh https://raw.githubusercontent.com/gnacho/netpulse/main/install-collector.sh && sh /tmp/netpulse-install-collector.sh",
       "degraded-link": "Revisa el cable y los conectores: un enlace degradado suele ser síntoma de cable dañado o conector flojo.",
       "device-offline": "Verifica la alimentación y el cable de red del equipo.",
       "router-offline": "Verifica la alimentación y el cable de red del equipo.",
@@ -200,6 +201,14 @@
       "agent-outdated": {
         "title": "Agente desactualizado en {{router}}",
         "description": "{{router}} empuja la versión {{version}}; la última disponible del agente {{kind}} es {{latest}}"
+      },
+      "collector-outdated": {
+        "title": "Colector desactualizado",
+        "description": "El colector de latencia va por la versión {{version}}; la última disponible es la {{latest}}",
+        "results": {
+          "known": "El colector de latencia va por la versión {{version}}; la última disponible es la {{latest}}",
+          "unknown": "El colector de latencia no publica su versión, así que es anterior al build que la publica; el servidor va por la {{latest}}"
+        }
       },
       "agent-rearmed": {
         "title": "Agente rearmado en {{router}}",

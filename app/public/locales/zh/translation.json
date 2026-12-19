@@ -1354,6 +1354,7 @@
       "agent-down": "检查路由器电源与连接。若无法恢复，请从 LuCI 重装探针。",
       "agent-down-ssh": "检查路由器的电源与连接。若无法恢复，请从 LuCI 重装探针。",
       "agent-outdated": "从“设置 > 探针”更新探针（更新按钮）。若是 NetGrip 面板，请从其自己的面板更新。",
+      "collector-outdated": "重新运行采集器安装脚本以升级 - 它会检测到已有安装、保留端口、备份旧二进制并重启服务：curl -fsSL --retry 3 -o /tmp/netpulse-install-collector.sh https://raw.githubusercontent.com/gnacho/netpulse/main/install-collector.sh && sh /tmp/netpulse-install-collector.sh",
       "degraded-link": "检查网线和接头：链路降级通常意味着网线受损或接头松动。",
       "device-offline": "检查该设备的电源与网线。",
       "router-offline": "检查该设备的电源与网线。",
@@ -1389,6 +1390,14 @@
       "agent-outdated": {
         "title": "{{router}} 探针版本过旧",
         "description": "{{router}} 推送版本 {{version}}，{{kind}} 探针最新可用版本为 {{latest}}"
+      },
+      "collector-outdated": {
+        "title": "采集器版本过旧",
+        "description": "延迟采集器运行版本 {{version}}，最新可用版本为 {{latest}}",
+        "results": {
+          "known": "延迟采集器运行版本 {{version}}，最新可用版本为 {{latest}}",
+          "unknown": "延迟采集器未上报版本，说明它早于发布该信息的构建；服务器运行 {{latest}}"
+        }
       },
       "agent-rearmed": {
         "title": "{{router}} 探针已重启",
