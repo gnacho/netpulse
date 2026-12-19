@@ -8,6 +8,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 ## [Unreleased]
 
 ### Fixed
+- Renaming a router split its collector series in two: the metric key carried the visible name, so a rename started a fresh series and the previous history stayed behind under a key nobody queried. Series are now keyed by the router id, which never changes, and the history saved under the old key is reattached on startup, merging the two halves instead of leaving one orphaned. Measured on a live instance: unreachable buckets dropped from 47,929 of 397,236 (12.1%) to 4,249 (1.1%), recovering 43,680 buckets, with the merged series continuous from August to December and no duplicates (#2417).
 - A router can show a comfortable RAM percentage (RSS-based) while `MemAvailable` is actually tight, because reclaimable cache and kernel buffers do not count as used processes. Health score and a dedicated alert now also watch that real headroom, and the router page shows it as a subtitle next to the RAM used figure (#2407).
 - The in-app What's new page shows the cards for 2.56.0 to 2.59.0 again, with demos of the new interactions and copy in the four languages, and the release checklist requires them before tagging (#2401).
 - The firmware end-of-support alert no longer fires on managed switches or external units, which do not run OpenWrt, and an existing episode is resolved on the next poll (#2403).

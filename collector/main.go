@@ -54,6 +54,10 @@ var Version = "0.1.0"
 type Target struct {
 	Name string
 	Addr string // host:port
+	// Legacy es la clave con la que esta serie se guardó antes, cuando se
+	// indexaba por el nombre visible del router en vez de por su id (#2417).
+	// Solo se usa para reatar el histórico al arrancar; vacía si no aplica.
+	Legacy string
 }
 
 type probeResult struct {
@@ -145,6 +149,10 @@ func main() {
 	var wg, supWg sync.WaitGroup
 	children := map[string]childProc{}
 	onStart := func(t Target) {
+		// Antes de registrar nada: si esta serie se guardó con la clave
+		// antigua, reatarla ahora para que el histórico siga siendo el mismo
+		// y no nazca una serie paralela (#2417).
+		rekeyLegacySeries(ts, t)
 		if err := registerTargetMetrics(ts, t); err != nil {
 			slog.Error("register metric", "target", t.Name, "err", err)
 			return
@@ -296,17 +304,26 @@ func loadTargets(netpulseDB string) ([]Target, error) {
 		return nil, err
 	}
 	defer db.Close()
-	rows, err := db.Query("SELECT name, host FROM routers ORDER BY is_gateway DESC, created_at ASC")
+	rows, err := db.Query("SELECT id, name, host FROM routers ORDER BY is_gateway DESC, created_at ASC")
 	if err != nil {
 		return nil, fmt.Errorf("routers: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var name, host string
-		if err := rows.Scan(&name, &host); err != nil {
+		var id, name, host string
+		if err := rows.Scan(&id, &name, &host); err != nil {
 			return nil, err
 		}
-		targets = append(targets, Target{Name: slug(name), Addr: net.JoinHostPort(host, probePort)})
+		// La serie cuelga del id, que es la clave primaria del router y no
+		// cambia nunca; el nombre sí, y cada cambio partía la serie en dos
+		// (#2417). El slug del nombre se conserva como clave anterior para
+		// poder reatar lo ya guardado.
+		key := metricKey(id)
+		legacy := slug(name)
+		if legacy == key {
+			legacy = ""
+		}
+		targets = append(targets, Target{Name: key, Addr: net.JoinHostPort(host, probePort), Legacy: legacy})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -437,6 +454,63 @@ func slug(s string) string {
 			return -1
 		}
 	}, s)
+}
+
+// metricKey normaliza un id de router para usarlo como sufijo de la clave de
+// una métrica. No vale slug() aquí: slug borra los guiones, y los ids los
+// llevan ("redmi-ax6"), así que pasarlos por slug los deformaría y volvería a
+// cortar la serie que esto viene a proteger. El punto sí se sustituye, porque
+// separa la métrica de su target dentro de la clave.
+func metricKey(id string) string {
+	out := make([]rune, 0, len(id))
+	prevDash := false
+	for _, r := range id {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			out = append(out, r)
+			prevDash = false
+		case r >= 'A' && r <= 'Z':
+			out = append(out, r+32)
+			prevDash = false
+		default:
+			if !prevDash && len(out) > 0 {
+				out = append(out, '-')
+				prevDash = true
+			}
+		}
+	}
+	for len(out) > 0 && out[len(out)-1] == '-' {
+		out = out[:len(out)-1]
+	}
+	return string(out)
+}
+
+// metricSeries son los sufijos de las métricas que cuelgan de un target; la
+// migración de #2417 tiene que mover todas, no solo la que se mire primero.
+var metricSeries = []string{"tcp_latency_ms", "tcp_ok"}
+
+// rekeyLegacySeries reata el histórico guardado con la clave antigua (el slug
+// del nombre) a la clave nueva (el id del router). Es idempotente y barata:
+// en una instancia ya migrada no encuentra nada que mover.
+//
+// Un error no aborta el arranque. Perder el histórico de una serie es malo,
+// pero dejar de sondear la red por no haber podido reatarlo es peor.
+func rekeyLegacySeries(ts *timeseries.TimeSeries, t Target) {
+	if t.Legacy == "" {
+		return
+	}
+	for _, m := range metricSeries {
+		res, err := ts.RekeyMetric(m+"."+t.Legacy, m+"."+t.Name)
+		if err != nil {
+			slog.Error("reatar la serie al id del router", "de", res.From, "a", res.To, "err", err)
+			continue
+		}
+		if !res.Done() {
+			continue
+		}
+		slog.Info("serie reatada al id del router", "de", res.From, "a", res.To,
+			"fusionada", res.Merged, "buckets", res.Buckets, "daily", res.Daily, "muestras", res.Samples)
+	}
 }
 
 func envOr(key, def string) string {
