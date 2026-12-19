@@ -556,6 +556,9 @@ type Live struct {
 	usteerChecking  bool
 	seenOnlineMacs  bool
 	wanDown         map[string]int
+	// wanStall (#2449): evidencia por router de una dirección de la WAN que
+	// lleva horas sin medirse mientras la otra mueve tráfico.
+	wanStall map[string]*wanStallWatch
 	// uplinkWatch: which internet connection each router was last seen
 	// using, per router id, plus a candidate not yet believed. Memory
 	// only: after a restart the first poll records in silence rather than
@@ -726,6 +729,7 @@ func NewLive(cfg *config.Config, d *db.DB, initial []RouterConfig, pool *SSHPool
 		offlineAlerted:       map[macaddr.MAC]bool{},
 		offlineAlertNum:      3,
 		wanDown:              map[string]int{},
+		wanStall:             map[string]*wanStallWatch{},
 		uplinkWatch:          map[string]*uplinkWatch{},
 		internetExitWatch:    map[string]*internetExitWatch{},
 		backhaulCache:        map[string]backhaulCacheEntry{},
@@ -2798,6 +2802,9 @@ func (l *Live) pollAll(ctx context.Context) map[string]*routerPolled {
 			// de pérdida en 2 sondeos seguidos (mismo debounce que offline).
 			if l.gatewayCfg != nil && res.cfg.ID == l.gatewayCfg.ID {
 				l.trackWanDown(&res.cfg, res.p)
+				// #2449: y el espejo de #2410, una dirección que deja de
+				// medirse mientras la otra sigue moviendo tráfico.
+				l.trackWanDirectionStall(&res.cfg, res.p, time.Now())
 			}
 			// Any router can have two lines; this is not a gateway-only
 			// arrangement.

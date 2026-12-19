@@ -147,10 +147,23 @@ const (
 	// configurado y no implica que el salto a la serie actual sea posible.
 	HintFirmwareSeriesEOL = "firmware-series-eol"
 	HintWanDown           = "wan-down"
-	HintWifiWeak          = "wifi-weak"
-	HintGhostPort         = "ghost-port"
-	HintDegradedLink      = "degraded-link"
-	HintAgentOutdated     = "agent-outdated"
+	// #2449: una de las dos direcciones de la WAN lleva horas sin medirse
+	// mientras la otra mueve tráfico. La app ya descarta lo implausiblemente
+	// ALTO (#2410); esto es el espejo, porque una dirección que desaparece no
+	// la miraba nadie: la instancia auditada llevaba diecinueve días con la
+	// bajada a cero y una nota de salud perfecta.
+	HintWanDirectionStall = "wan-direction-stall"
+	// HintWanDirectionStallSource: la misma condición cuando además se sabe
+	// POR QUÉ. La unidad no ha resuelto de qué interfaz salen sus contadores
+	// y su línea es PPPoE sobre VLAN, que es la firma exacta de #2418: con
+	// flow offloading por hardware el camino de vuelta no pasa por el device
+	// lógico ni por su VLAN y la bajada se publica como cero. Aquí el remedio
+	// no es mirar la línea, es actualizar el agente de esa unidad.
+	HintWanDirectionStallSource = "wan-direction-stall-source"
+	HintWifiWeak                = "wifi-weak"
+	HintGhostPort               = "ghost-port"
+	HintDegradedLink            = "degraded-link"
+	HintAgentOutdated           = "agent-outdated"
 	// #2419: el colector sidecar corre una versión anterior a la del servidor
 	// (mismo repo, mismo tren de releases). Sin vía de actualización propia se
 	// quedaba en el build con el que nació y nada lo avisaba. Es la hermana de
@@ -210,6 +223,9 @@ const (
 	// #1452: cierre automático de la alerta de señal débil (episodio
 	// resuelto con valor de recuperación y duración).
 	TypeWifiWeakRecovered = "wifi-weak-recovered"
+	// #2449: la dirección que no se medía vuelve a verse. Cierra el episodio
+	// y resuelve el aviso, que es la parte que alguien está esperando.
+	TypeWanDirectionRestored = "wan-direction-restored"
 	// #1873: una MAC que solo aparece en una tabla de reenvío, sin lease,
 	// ARP, ND ni mDNS, y que sigue ahí mucho rato. Informativa, no urgente.
 	TypeUnverifiedMac = "unverified-mac"
@@ -223,31 +239,33 @@ const (
 // The canonical language is English (#1014): alertlang and the web feed swap
 // it for the catalog wording when the target language is Spanish.
 var Hints = map[string]string{
-	HintAgentDown:            "Check the router power and connection; if it does not recover, reinstall the agent from LuCI.",
-	HintAgentDownSSH:         "Check the router's power and connection; if it doesn't recover, reinstall the agent from LuCI.",
-	HintGatewayUnrch:         "Check the connection between the gateway and the rest of the network.",
-	HintHighTemp:             "Improve ventilation and keep the router away from heat sources.",
-	HintPortFlapping:         "Check the cable or switch port: an unstable link is usually the culprit.",
-	HintDeviceOffline:        "Verify the device power and network cable.",
-	HintUnknownDevice:        "If you do not recognize it, block it or mark it as trusted in Settings.",
-	HintSsidImpostor:         "An unknown radio is broadcasting your network name. Check the area around the hearing AP; if you do not recognize the BSSID, treat it as a rogue AP.",
-	HintNewNeighborSsid:      "A new network name has been broadcasting nearby for hours. If it is not yours, find out what it is (a new router, an IoT device in pairing mode, a hotspot); if it is a permanent neighbor you do not care about, dismiss the alert - it will not repeat.",
-	HintNewClient:            "A device just joined the network for the first time. If you recognize it, name it or mark it as trusted in Settings; if not, check what it is.",
-	HintFirmware:             "Your router has newer firmware available; check Firmware upgrades (Labs) or LuCI.",
-	HintFirmwareDowngrade:    "The configured target is older than the installed firmware; fix the target version in the fleet unit settings.",
-	HintFirmwareSeriesEOL:    "This OpenWrt series no longer receives security fixes. Check whether your device is supported by the current series before upgrading: https://openwrt.org/toh/start (security policy: https://openwrt.org/docs/guide-developer/security).",
-	HintWanDown:              "Check the modem/ONT and contact your ISP if the outage persists.",
-	HintWifiWeak:             "Move the device closer to an access point or relocate the AP.",
-	HintGhostPort:            "Check the cable and the connected device: an active port that goes silent usually means a loose cable or a powered-off device.",
-	HintDegradedLink:         "Check the cable and connectors: a degraded link is often a sign of a damaged cable or a loose connector.",
-	HintAgentOutdated:        "Update the agent from Settings, Agents (Update button); if it's a NetGrip panel, update it from its own panel.",
-	HintCollectorOutdated:    "Re-run the collector installer to upgrade it - it detects the previous install, keeps the port, backs up the old binary and restarts the unit: curl -fsSL --retry 3 -o /tmp/netpulse-install-collector.sh https://raw.githubusercontent.com/gnacho/netpulse/main/install-collector.sh && sh /tmp/netpulse-install-collector.sh",
-	HintUplinkSwitch:         "Check the line that dropped: the router goes back to it on its own once it recovers.",
-	HintWanSlow:              "Restart the router and the modem/ONT and run the test again; if it stays low, contact your ISP (line degradation or congestion in your area).",
-	HintSnmpFailing:          "Check the SNMP community string and switch port: the device answers ping but not polling.",
-	HintSnmpFailingRedundant: "Port data for this device keeps arriving through another source, so monitoring is not down. Either fix SNMP on the device or turn SNMP polling off for it.",
-	HintInternetExit:         "The unit changed the interface carrying the default route. Check whether it was an expected failover, a VPN tunnel or a manual change.",
-	HintLowMemoryHeadroom:    "Available memory is low even if per-process usage looks fine; restarting the router reclaims cache and kernel buffers. If it keeps happening, check for a runaway service or consider a unit with more RAM.",
+	HintAgentDown:               "Check the router power and connection; if it does not recover, reinstall the agent from LuCI.",
+	HintAgentDownSSH:            "Check the router's power and connection; if it doesn't recover, reinstall the agent from LuCI.",
+	HintGatewayUnrch:            "Check the connection between the gateway and the rest of the network.",
+	HintHighTemp:                "Improve ventilation and keep the router away from heat sources.",
+	HintPortFlapping:            "Check the cable or switch port: an unstable link is usually the culprit.",
+	HintDeviceOffline:           "Verify the device power and network cable.",
+	HintUnknownDevice:           "If you do not recognize it, block it or mark it as trusted in Settings.",
+	HintSsidImpostor:            "An unknown radio is broadcasting your network name. Check the area around the hearing AP; if you do not recognize the BSSID, treat it as a rogue AP.",
+	HintNewNeighborSsid:         "A new network name has been broadcasting nearby for hours. If it is not yours, find out what it is (a new router, an IoT device in pairing mode, a hotspot); if it is a permanent neighbor you do not care about, dismiss the alert - it will not repeat.",
+	HintNewClient:               "A device just joined the network for the first time. If you recognize it, name it or mark it as trusted in Settings; if not, check what it is.",
+	HintFirmware:                "Your router has newer firmware available; check Firmware upgrades (Labs) or LuCI.",
+	HintFirmwareDowngrade:       "The configured target is older than the installed firmware; fix the target version in the fleet unit settings.",
+	HintFirmwareSeriesEOL:       "This OpenWrt series no longer receives security fixes. Check whether your device is supported by the current series before upgrading: https://openwrt.org/toh/start (security policy: https://openwrt.org/docs/guide-developer/security).",
+	HintWanDown:                 "Check the modem/ONT and contact your ISP if the outage persists.",
+	HintWanDirectionStall:       "Check the line and the router: traffic in one direction has not been measured for hours while the other keeps moving. If the line itself is fine, whatever reports its counters is not seeing that direction.",
+	HintWanDirectionStallSource: "This unit has not resolved which interface its traffic counters come from, and its line is PPPoE over a VLAN: with hardware flow offloading the return path does not go through the logical device or its VLAN, so the download reads as zero. Update the agent or collector on that unit; the line is probably fine.",
+	HintWifiWeak:                "Move the device closer to an access point or relocate the AP.",
+	HintGhostPort:               "Check the cable and the connected device: an active port that goes silent usually means a loose cable or a powered-off device.",
+	HintDegradedLink:            "Check the cable and connectors: a degraded link is often a sign of a damaged cable or a loose connector.",
+	HintAgentOutdated:           "Update the agent from Settings, Agents (Update button); if it's a NetGrip panel, update it from its own panel.",
+	HintCollectorOutdated:       "Re-run the collector installer to upgrade it - it detects the previous install, keeps the port, backs up the old binary and restarts the unit: curl -fsSL --retry 3 -o /tmp/netpulse-install-collector.sh https://raw.githubusercontent.com/gnacho/netpulse/main/install-collector.sh && sh /tmp/netpulse-install-collector.sh",
+	HintUplinkSwitch:            "Check the line that dropped: the router goes back to it on its own once it recovers.",
+	HintWanSlow:                 "Restart the router and the modem/ONT and run the test again; if it stays low, contact your ISP (line degradation or congestion in your area).",
+	HintSnmpFailing:             "Check the SNMP community string and switch port: the device answers ping but not polling.",
+	HintSnmpFailingRedundant:    "Port data for this device keeps arriving through another source, so monitoring is not down. Either fix SNMP on the device or turn SNMP polling off for it.",
+	HintInternetExit:            "The unit changed the interface carrying the default route. Check whether it was an expected failover, a VPN tunnel or a manual change.",
+	HintLowMemoryHeadroom:       "Available memory is low even if per-process usage looks fine; restarting the router reclaims cache and kernel buffers. If it keeps happening, check for a runaway service or consider a unit with more RAM.",
 }
 
 // HintFor returns the suggestion for a slug, or "" when it does not exist.
