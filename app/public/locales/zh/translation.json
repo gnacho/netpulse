@@ -88,6 +88,9 @@
       "adguardInactive": "AdGuard 未启用",
       "routerOffline": "{{name}} 离线",
       "routerTemp": "{{name}} 温度",
+      "wireguardDown": "WireGuard 已断开",
+      "wireguardPeerDown": "WireGuard 对等端 {{name}} 已断开",
+      "wireguardPeersDown": "{{n}} 个重要 WireGuard 对等端已断开",
       "subscores": {
         "wan": "WAN",
         "wifi": "Wi-Fi",

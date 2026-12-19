@@ -481,6 +481,9 @@
       "adguardInactive": "AdGuard неактивен",
       "routerOffline": "{{name}} офлайн",
       "routerTemp": "{{name}}: температура",
+      "wireguardDown": "WireGuard недоступен",
+      "wireguardPeerDown": "Пир WireGuard {{name}} недоступен",
+      "wireguardPeersDown": "Важных пиров WireGuard недоступно: {{n}}",
       "subscores": {
         "wan": "WAN",
         "wifi": "Wi-Fi",
