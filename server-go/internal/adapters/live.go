@@ -447,6 +447,17 @@ type Live struct {
 	// donde está el bug. Como ping y pingCheck: SOLO inyección, nunca
 	// rellenada por NewLive.
 	tcpCheck func(host string) bool
+	// lastPortSample (#2434): marca de tiempo de la muestra de puerto más
+	// reciente del router. Devuelve el instante, no la antigüedad, porque la
+	// pregunta no es "¿hay datos?" sino "¿llegaron DESPUÉS del último sondeo
+	// SNMP que sí funcionó?": si el SNMP está fallando no ha podido escribir
+	// esas filas, así que una muestra posterior prueba que hay otra fuente
+	// (beacon embebido, agente) sin inventarse umbrales.
+	//
+	// A diferencia de ping/pingCheck/tcpCheck, SÍ la rellena NewLive: sin
+	// implementación real la rama no se recorrería nunca en producción, que es
+	// exactamente el defecto que arrastraban #2427 y #2430.
+	lastPortSample func(routerID string) (time.Time, bool)
 	// snmpLastMetricsTick (issue #414): polledAt del último tick que se persistió
 	// en la tabla metrics, para evitar filas duplicadas cuando se reutiliza el
 	// snapshot cacheado de un router SNMP.
@@ -670,6 +681,7 @@ func NewLive(cfg *config.Config, d *db.DB, initial []RouterConfig, pool *SSHPool
 		// respaldo TCP ni al tercer estado. El default vive ahora dentro de
 		// `reachable`, y estos campos quedan SOLO como punto de inyección.
 		snmpLastMetricsTick:  map[string]int64{},
+		lastPortSample:       lastPortSampleFromDB(d),
 		lastPolled:           map[string]*routerPolled{},
 		failCount:            map[string]int{},
 		lastErr:              map[string]error{},

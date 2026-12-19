@@ -1370,7 +1370,8 @@
       "wan-down": "检查调制解调器/ONT，若中断持续请联系你的运营商。",
       "wan-slow": "重启路由器和调制解调器/ONT 并重测。若仍然偏低，请联系运营商（线路劣化或你所在区域拥塞）。",
       "wifi-weak": "让客户端靠近某个接入点，或调整 AP 位置。",
-      "snmp-failing": "检查 SNMP 团体字和交换机端口：该设备能 ping 通但轮询无响应。"
+      "snmp-failing": "检查该设备的 SNMP 团体字和所配置的 SNMP 端口：故障出在轮询本身。",
+      "snmp-failing-redundant": "该设备的端口数据仍通过其他来源持续上报，监控并未中断。请修复设备上的 SNMP，或为其关闭 SNMP 轮询。"
     },
     "types": {
       "wifi-no-ip": {
@@ -1561,7 +1562,13 @@
       },
       "snmp-failing": {
         "title": "{{router}} SNMP 轮询失败",
-        "description": "{{router}} 能 ping 通但 SNMP 轮询已连续失败 3 次（{{error}}），请检查团体字/端口"
+        "description": "{{router}} 的 SNMP 轮询已连续失败 3 次（{{error}}），请检查团体字/端口",
+        "results": {
+          "icmp": "{{router}} 能 ping 通但 SNMP 轮询已连续失败 3 次（{{error}}），请检查团体字/端口",
+          "tcp": "{{router}} 可建立 TCP 连接，说明设备在线；但服务器无法使用 ICMP，因此未测试 ping。SNMP 轮询已连续失败 3 次（{{error}}），请检查团体字/端口",
+          "unverified": "{{router}} 的 SNMP 轮询已连续失败 3 次（{{error}}），且因服务器无法使用 ICMP，无法确认设备是否在线",
+          "reporting": "{{router}} 的 SNMP 轮询已连续失败 3 次（{{error}}），但其端口数据仍通过其他来源持续上报，监控并未中断 - 该设备无需 SNMP 轮询"
+        }
       },
       "snmp-recovered": {
         "title": "{{router}} SNMP 轮询已恢复",

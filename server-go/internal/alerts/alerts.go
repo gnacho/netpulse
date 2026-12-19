@@ -154,6 +154,13 @@ const (
 	HintWanSlow           = "wan-slow"
 	HintUplinkSwitch      = "uplink-switched"
 	HintSnmpFailing       = "snmp-failing"
+	// #2434: el SNMP falla, pero el aparato sigue entregando datos de puerto
+	// por otra vía (beacon embebido, agente). Medido: un switch cuyo firmware
+	// no lleva agente SNMP, con siete días de alerta mandando a revisar la
+	// community, mientras el mismo equipo publicaba sus nueve puertos cada
+	// 12 s. Ahí no hay community que arreglar y la monitorización no está
+	// caída: lo que sobra es el sondeo.
+	HintSnmpFailingRedundant = "snmp-failing-redundant"
 	// #2269: la interfaz que lleva la ruta por defecto de una unidad cambia
 	// (wan -> wg0, failover de otra linea, etc.). Es la salida a Internet del
 	// sitio; se avisa el cambio, sin afirmar la causa.
@@ -211,29 +218,30 @@ const (
 // The canonical language is English (#1014): alertlang and the web feed swap
 // it for the catalog wording when the target language is Spanish.
 var Hints = map[string]string{
-	HintAgentDown:         "Check the router power and connection; if it does not recover, reinstall the agent from LuCI.",
-	HintAgentDownSSH:      "Check the router's power and connection; if it doesn't recover, reinstall the agent from LuCI.",
-	HintGatewayUnrch:      "Check the connection between the gateway and the rest of the network.",
-	HintHighTemp:          "Improve ventilation and keep the router away from heat sources.",
-	HintPortFlapping:      "Check the cable or switch port: an unstable link is usually the culprit.",
-	HintDeviceOffline:     "Verify the device power and network cable.",
-	HintUnknownDevice:     "If you do not recognize it, block it or mark it as trusted in Settings.",
-	HintSsidImpostor:      "An unknown radio is broadcasting your network name. Check the area around the hearing AP; if you do not recognize the BSSID, treat it as a rogue AP.",
-	HintNewNeighborSsid:   "A new network name has been broadcasting nearby for hours. If it is not yours, find out what it is (a new router, an IoT device in pairing mode, a hotspot); if it is a permanent neighbor you do not care about, dismiss the alert - it will not repeat.",
-	HintNewClient:         "A device just joined the network for the first time. If you recognize it, name it or mark it as trusted in Settings; if not, check what it is.",
-	HintFirmware:          "Your router has newer firmware available; check Firmware upgrades (Labs) or LuCI.",
-	HintFirmwareDowngrade: "The configured target is older than the installed firmware; fix the target version in the fleet unit settings.",
-	HintFirmwareSeriesEOL: "This OpenWrt series no longer receives security fixes. Check whether your device is supported by the current series before upgrading: https://openwrt.org/toh/start (security policy: https://openwrt.org/docs/guide-developer/security).",
-	HintWanDown:           "Check the modem/ONT and contact your ISP if the outage persists.",
-	HintWifiWeak:          "Move the device closer to an access point or relocate the AP.",
-	HintGhostPort:         "Check the cable and the connected device: an active port that goes silent usually means a loose cable or a powered-off device.",
-	HintDegradedLink:      "Check the cable and connectors: a degraded link is often a sign of a damaged cable or a loose connector.",
-	HintAgentOutdated:     "Update the agent from Settings, Agents (Update button); if it's a NetGrip panel, update it from its own panel.",
-	HintUplinkSwitch:      "Check the line that dropped: the router goes back to it on its own once it recovers.",
-	HintWanSlow:           "Restart the router and the modem/ONT and run the test again; if it stays low, contact your ISP (line degradation or congestion in your area).",
-	HintSnmpFailing:       "Check the SNMP community string and switch port: the device answers ping but not polling.",
-	HintInternetExit:      "The unit changed the interface carrying the default route. Check whether it was an expected failover, a VPN tunnel or a manual change.",
-	HintLowMemoryHeadroom: "Available memory is low even if per-process usage looks fine; restarting the router reclaims cache and kernel buffers. If it keeps happening, check for a runaway service or consider a unit with more RAM.",
+	HintAgentDown:            "Check the router power and connection; if it does not recover, reinstall the agent from LuCI.",
+	HintAgentDownSSH:         "Check the router's power and connection; if it doesn't recover, reinstall the agent from LuCI.",
+	HintGatewayUnrch:         "Check the connection between the gateway and the rest of the network.",
+	HintHighTemp:             "Improve ventilation and keep the router away from heat sources.",
+	HintPortFlapping:         "Check the cable or switch port: an unstable link is usually the culprit.",
+	HintDeviceOffline:        "Verify the device power and network cable.",
+	HintUnknownDevice:        "If you do not recognize it, block it or mark it as trusted in Settings.",
+	HintSsidImpostor:         "An unknown radio is broadcasting your network name. Check the area around the hearing AP; if you do not recognize the BSSID, treat it as a rogue AP.",
+	HintNewNeighborSsid:      "A new network name has been broadcasting nearby for hours. If it is not yours, find out what it is (a new router, an IoT device in pairing mode, a hotspot); if it is a permanent neighbor you do not care about, dismiss the alert - it will not repeat.",
+	HintNewClient:            "A device just joined the network for the first time. If you recognize it, name it or mark it as trusted in Settings; if not, check what it is.",
+	HintFirmware:             "Your router has newer firmware available; check Firmware upgrades (Labs) or LuCI.",
+	HintFirmwareDowngrade:    "The configured target is older than the installed firmware; fix the target version in the fleet unit settings.",
+	HintFirmwareSeriesEOL:    "This OpenWrt series no longer receives security fixes. Check whether your device is supported by the current series before upgrading: https://openwrt.org/toh/start (security policy: https://openwrt.org/docs/guide-developer/security).",
+	HintWanDown:              "Check the modem/ONT and contact your ISP if the outage persists.",
+	HintWifiWeak:             "Move the device closer to an access point or relocate the AP.",
+	HintGhostPort:            "Check the cable and the connected device: an active port that goes silent usually means a loose cable or a powered-off device.",
+	HintDegradedLink:         "Check the cable and connectors: a degraded link is often a sign of a damaged cable or a loose connector.",
+	HintAgentOutdated:        "Update the agent from Settings, Agents (Update button); if it's a NetGrip panel, update it from its own panel.",
+	HintUplinkSwitch:         "Check the line that dropped: the router goes back to it on its own once it recovers.",
+	HintWanSlow:              "Restart the router and the modem/ONT and run the test again; if it stays low, contact your ISP (line degradation or congestion in your area).",
+	HintSnmpFailing:          "Check the SNMP community string and switch port: the device answers ping but not polling.",
+	HintSnmpFailingRedundant: "Port data for this device keeps arriving through another source, so monitoring is not down. Either fix SNMP on the device or turn SNMP polling off for it.",
+	HintInternetExit:         "The unit changed the interface carrying the default route. Check whether it was an expected failover, a VPN tunnel or a manual change.",
+	HintLowMemoryHeadroom:    "Available memory is low even if per-process usage looks fine; restarting the router reclaims cache and kernel buffers. If it keeps happening, check for a runaway service or consider a unit with more RAM.",
 }
 
 // HintFor returns the suggestion for a slug, or "" when it does not exist.
