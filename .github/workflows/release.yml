@@ -52,7 +52,15 @@ jobs:
             exit 1
           fi
           echo "agent=$AGENT_VERSION" >> "$GITHUB_OUTPUT"
-          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          # --match 'v[0-9]*': sin filtro, describe devuelve el tag más
+          # cercano de cualquier clase, y desde que el módulo del agente se
+          # etiqueta (agent/vX.Y.Z) ese suele ser el más cercano. El gate
+          # comparaba entonces la release contra un tag del agente, no contra
+          # la release anterior, y con el tag del módulo en el mismo commit
+          # del cambio no veía diferencia alguna en agent/: se anulaba a sí
+          # mismo. Ya pasó en v2.56.0, que comparó contra agent/v1.5.7 en vez
+          # de v2.55.1. El resto del repo ya filtraba así (#2421).
+          PREV_TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^ 2>/dev/null || true)
           if [ -n "$PREV_TAG" ]; then
             PREV_AGENT=$(git show "$PREV_TAG:agent/VERSION" 2>/dev/null | tr -d '[:space:]' || true)
             if ! git diff --quiet "$PREV_TAG"..HEAD -- agent/; then
@@ -70,6 +78,28 @@ jobs:
                 echo "::error::agent/VERSION bajó de $PREV_AGENT ($PREV_TAG) a $AGENT_VERSION. Publicar un servidor con un agente embebido más viejo que el de la flota no está permitido (#1840)."
                 exit 1
               fi
+            fi
+            # #2421: agent/ es también un módulo Go que se consume desde fuera
+            # (NetGrip lo embebe con go.mod), y un consumidor así no sigue a
+            # main: se queda en la última versión PUBLICADA del módulo. Sin un
+            # tag agent/vX.Y.Z que contenga este código, el fix se publica,
+            # parece vivo y no llega a las unidades sondeadas por agente
+            # embebido, que es donde más importa. Pasó con #2410 y #2418.
+            # El gate pide un tag de módulo cuyo árbol de agent/ sea idéntico
+            # al de HEAD: así se comprueba el contenido y no el nombre.
+            if ! git diff --quiet "$PREV_TAG"..HEAD -- agent/; then
+              MODULE_TAG=""
+              for t in $(git tag --list 'agent/v*' --sort=-version:refname); do
+                if git diff --quiet "$t"..HEAD -- agent/; then
+                  MODULE_TAG="$t"
+                  break
+                fi
+              done
+              if [ -z "$MODULE_TAG" ]; then
+                echo "::error::agent/ cambió desde $PREV_TAG y ningún tag agent/v* contiene este código. Etiqueta el módulo (git tag agent/vX.Y.Z <commit> && git push origin agent/vX.Y.Z) y sube la dependencia en los consumidores que lo embeben, o el fix no llegará a ellos (#2421)."
+                exit 1
+              fi
+              echo "módulo del agente publicado en $MODULE_TAG"
             fi
           fi
 

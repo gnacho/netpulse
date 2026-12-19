@@ -64,6 +64,14 @@ A draft without that evidence can still be shared as an issue (dumps, API notes,
 
 If you touch `agent/`, bump `agent/VERSION` in the same pull request. The release gate fails when `agent/` changes without a version bump.
 
+`agent/` is also a published Go module, and that is a second delivery path which is easy to miss. Some units are not polled over SSH: their payload is pushed by a program that embeds this module through its own `go.mod`, and such a consumer does not follow `main`, it stays on the last published module version. NetGrip is the current one. A fix merged here without a module tag is therefore live for SSH-polled units and absent on embedded ones, which is worse than a plain failure because everything looks shipped. It happened with #2410 and #2418, both about the accuracy of the traffic a gateway reports, and both invisible on the one gateway that mattered.
+
+So a change in `agent/` takes three steps, not one:
+
+1. Bump `agent/VERSION`.
+2. Tag the module at the merge commit: `git tag agent/vX.Y.Z <commit> && git push origin agent/vX.Y.Z`. The release gate fails when `agent/` changed and no `agent/v*` tag carries that code.
+3. Bump the dependency in the consumers that embed it, and say in the issue that the fix does not reach them until their own release ships.
+
 ## Releases
 
 A release is cut deliberately by a maintainer, never as a side effect of merging a pull
