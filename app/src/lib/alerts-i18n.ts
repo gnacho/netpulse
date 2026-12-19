@@ -58,6 +58,16 @@ export function alertDescription(t: TFunction, ev: AlertEvent): string {
 /** Hint traducido; undefined cuando la alerta no lleva hint. */
 export function alertHint(t: TFunction, ev: AlertEvent): string | undefined {
   if (!ev.hint) return undefined
+  // #2435: la pista se traducía SIEMPRE por el slug del tipo, así que una
+  // alerta que cambia de pista según lo medido (SNMP que falla mientras el
+  // aparato sigue reportando por otra vía, #2434) seguía enseñando la pista
+  // vieja en pantalla: el literal del server solo entra si falta la clave.
+  // Cuando el evento dice cuál es su pista, manda esa.
+  const hintKey = ev.vars?.hint
+  if (hintKey) {
+    const translated = t(`alerts.hints.${hintKey}`, { defaultValue: '' })
+    if (translated !== '') return translated
+  }
   if (!ev.type) return ev.hint
   return t(`alerts.hints.${ev.type}`, { defaultValue: ev.hint })
 }

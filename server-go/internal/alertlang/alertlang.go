@@ -166,7 +166,15 @@ func LocalizeLang(ev alerts.AlertEvent, lang string) alerts.AlertEvent {
 		out.Description = interpolate(body, ev.Vars)
 	}
 	if ev.Hint != "" {
-		if h := c.Alerts.Hints[ev.Type]; h != "" {
+		// #2435: la pista se buscaba SOLO por el slug del tipo, así que una
+		// alerta que cambia de pista según lo medido (#2434) salía traducida
+		// con la pista vieja en el push, contradiciendo su propia descripción.
+		// Si el evento dice cuál es su pista, se usa esa.
+		key := ev.Type
+		if k := ev.Vars["hint"]; k != "" && c.Alerts.Hints[k] != "" {
+			key = k
+		}
+		if h := c.Alerts.Hints[key]; h != "" {
 			out.Hint = h
 		}
 	}

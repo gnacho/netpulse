@@ -181,7 +181,8 @@
       "wan-down": "Check the modem/ONT and contact your ISP if the outage persists.",
       "wan-slow": "Restart the router and the modem/ONT and run the test again; if it stays low, contact your ISP (line degradation or congestion in your area).",
       "wifi-weak": "Move the client closer to an access point or relocate the AP.",
-      "snmp-failing": "Check the SNMP community string and switch port: the unit answers ping but not polling."
+      "snmp-failing": "Check the SNMP community string and the SNMP port set for this device: the failure is in the polling itself.",
+      "snmp-failing-redundant": "Port data for this device keeps arriving through another source, so monitoring is not down. Either fix SNMP on the device or turn SNMP polling off for it."
     },
     "types": {
       "wifi-no-ip": {
@@ -372,7 +373,13 @@
       },
       "snmp-failing": {
         "title": "SNMP polling failing on {{router}}",
-        "description": "{{router}} responds to ping but SNMP polling has failed 3 times ({{error}}) - check community/port"
+        "description": "SNMP polling for {{router}} has failed 3 times ({{error}}) - check community/port",
+        "results": {
+          "icmp": "{{router}} responds to ping but SNMP polling has failed 3 times ({{error}}) - check community/port",
+          "tcp": "{{router}} accepts TCP connections, so it is up, but ping was not tested because ICMP is unavailable to the server; SNMP polling has failed 3 times ({{error}}) - check community/port",
+          "unverified": "SNMP polling for {{router}} has failed 3 times ({{error}}) and its reachability could not be probed, because ICMP is unavailable to the server",
+          "reporting": "SNMP polling for {{router}} has failed 3 times ({{error}}), but its port data is still arriving through another source, so monitoring is not down - SNMP polling is redundant for this device"
+        }
       },
       "snmp-recovered": {
         "title": "SNMP polling recovered on {{router}}",

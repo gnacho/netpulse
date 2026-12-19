@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/alerts"
+	"github.com/gnacho/netpulse/server-go/internal/db"
 	npsnmp "github.com/gnacho/netpulse/server-go/internal/snmp"
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
@@ -450,6 +452,7 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 	consec := s.ConsecFail
 	open := s.failingOpen
 	lastErr := s.LastErr
+	lastOkMs := s.LastOkMs
 	l.mu.Unlock()
 
 	switch {
@@ -482,16 +485,38 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 		if already {
 			return
 		}
+		// #2434: el aparato puede estar entregando sus puertos por otra vía
+		// mientras el SNMP falla. Entonces la monitorización NO está caída y
+		// mandar al operador a revisar la community es mandarlo a un callejón
+		// sin salida: el firmware puede no llevar agente SNMP siquiera.
+		hint := alerts.HintSnmpFailing
+		result := reachabilityResult(tested, via)
+		desc := fmt.Sprintf("%s %s but SNMP polling has failed 3 times (%s) - check community/port", name, reachabilityPhrase(tested, via), lastErr)
+		if seen, fresh := l.portDataStillArriving(cfg.ID, lastOkMs); fresh {
+			hint = alerts.HintSnmpFailingRedundant
+			result = resultReporting
+			desc = fmt.Sprintf("SNMP polling for %s has failed 3 times (%s), but its port data is still arriving through another source (last sample %s ago) - SNMP polling is redundant for this device",
+				name, lastErr, l.clock().Sub(seen).Round(time.Second))
+			log.Printf("[netpulse] SNMP %s: 3 consecutive failures, but port data still arriving from another source; reporting a redundant poll, not an outage", cfg.LogLabel())
+		}
 		l.engine.Emit(AlertEvent{
 			ID:       fmt.Sprintf("alert-snmp-failing-%s", cfg.ID),
 			Category: alerts.CatSystem, Urgent: false,
 			Severity:    "warn",
 			Title:       "SNMP polling failing on " + name,
-			Description: fmt.Sprintf("%s %s but SNMP polling has failed 3 times (%s) - check community/port", name, reachabilityPhrase(tested, via), lastErr),
-			Hint:        alerts.HintFor(alerts.HintSnmpFailing),
+			Description: desc,
+			Hint:        alerts.HintFor(hint),
 			Type:        alerts.HintSnmpFailing,
-			Vars:        map[string]string{"router": name, "error": lastErr},
-			Time:        "just now", RouterID: cfg.ID,
+			// result (#2435): la UI traduce por clave, no por literal, así que
+			// sin esta variable la plantilla seguiría afirmando "responds to
+			// ping" por mucho que el servidor escriba otra cosa. Con ella, el
+			// mecanismo de #796 elige la descripción del desenlace medido.
+			// hint (#2435): la pista también se traduce por clave, y por el
+			// slug del TIPO, no por el de la pista. Sin mandar cuál es, la
+			// pantalla seguiría enseñando "revisa la community" aunque el
+			// servidor haya puesto otra: el literal solo es respaldo.
+			Vars: map[string]string{"router": name, "error": lastErr, "result": result, "hint": hint},
+			Time: "just now", RouterID: cfg.ID,
 		})
 	}
 }
@@ -504,6 +529,67 @@ const (
 	viaTCP  = "tcp"
 )
 
+// lastPortSampleFromDB: la implementación real de Live.lastPortSample (#2434).
+// Una sola fila, por índice (router_id, ts); se consulta como mucho una vez por
+// incidente, en el tercer fallo seguido, no en cada tick.
+func lastPortSampleFromDB(d *db.DB) func(string) (time.Time, bool) {
+	if d == nil {
+		return nil
+	}
+	return func(routerID string) (time.Time, bool) {
+		var ms sql.NullInt64
+		err := d.QueryRow(`SELECT MAX(ts) FROM port_series_raw WHERE router_id = ?`, routerID).Scan(&ms)
+		if err != nil || !ms.Valid || ms.Int64 <= 0 {
+			return time.Time{}, false
+		}
+		return time.UnixMilli(ms.Int64), true
+	}
+}
+
+// portDataStillArriving (#2434): ¿sigue entregando este router datos de puerto
+// por una vía que no es el sondeo SNMP?
+//
+// Dos condiciones, ninguna arbitraria:
+//
+//   - La muestra es POSTERIOR al último sondeo SNMP que funcionó. Con el SNMP
+//     fallando no ha podido escribir esas filas, así que vienen de otro sitio.
+//     Si nunca hubo un sondeo bueno, lastOkMs es 0 y cualquier muestra cumple.
+//   - La muestra es reciente. Sin esto, un aparato cuyas DOS vías murieran
+//     seguiría contando como "reportando" solo porque su beacon aguantó un rato
+//     más que el SNMP.
+func (l *Live) portDataStillArriving(routerID string, lastOkMs int64) (time.Time, bool) {
+	if l.lastPortSample == nil {
+		return time.Time{}, false
+	}
+	ts, ok := l.lastPortSample(routerID)
+	if !ok {
+		return time.Time{}, false
+	}
+	if lastOkMs > 0 && !ts.After(time.UnixMilli(lastOkMs)) {
+		return time.Time{}, false
+	}
+	if l.clock().Sub(ts) > portDataFreshWindow {
+		return time.Time{}, false
+	}
+	return ts, true
+}
+
+// clock: el reloj de Live, con time.Now por defecto. Existe para que la rama de
+// #2434 se pueda probar con tiempos fijos sin dormir en el test.
+func (l *Live) clock() time.Time {
+	if l.now != nil {
+		return l.now()
+	}
+	return time.Now()
+}
+
+// portDataFreshWindow: cuánto puede tener la última muestra de puerto para que
+// la vía alternativa cuente como viva. Holgado a propósito respecto a las
+// cadencias reales (un beacon embebido publica cada pocos segundos, un agente
+// cada pocos minutos): el objetivo es descartar una fuente MUERTA, no medir su
+// puntualidad.
+const portDataFreshWindow = 5 * time.Minute
+
 // reachabilityPhrase redacta la alerta según lo que se haya podido comprobar:
 // afirmar "responds to ping" sin haberlo medido es justo el error que #2427
 // arrastraba en el log.
@@ -513,6 +599,27 @@ const (
 // así que el ping no llegó a probarse. Decir cuál de los dos respondió deja la
 // alerta consistente con lo que verá el operador si lo comprueba a mano, y de
 // paso le dice que este proceso no tiene ICMP, que es algo que querrá saber.
+// Desenlaces que viajan en vars.result para que la UI traduzca lo MEDIDO
+// (#2435). Van pegados a reachabilityPhrase a propósito: si el texto y la clave
+// viven separados, uno de los dos se queda atrás, que es justo lo que pasó
+// cuando #2430 cambió la frase del servidor y dejó la plantilla intacta.
+const (
+	resultICMP       = "icmp"
+	resultTCP        = "tcp"
+	resultUnverified = "unverified"
+	resultReporting  = "reporting"
+)
+
+func reachabilityResult(tested bool, via string) string {
+	if !tested {
+		return resultUnverified
+	}
+	if via == viaTCP {
+		return resultTCP
+	}
+	return resultICMP
+}
+
 func reachabilityPhrase(tested bool, via string) string {
 	if !tested {
 		return "could not be probed (ICMP unavailable to this process)"
