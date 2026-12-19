@@ -297,6 +297,15 @@ un router con dropbear la registra como `Child connection` seguida de
 línea por conexión, por ejemplo la web del router en `80`, y `PROBE_INTERVAL`
 (por defecto `5s`) fija cada cuánto se ejecuta.
 
+El servidor lee las series del colector de la ruta que haya en `COLLECTOR_DB`,
+y el instalador te la escribe como drop-in de systemd cuando el servidor corre
+en la misma máquina. Cuando no, ponla tú en el host del servidor; si no, el
+colector muestrea en una base de datos que nadie lee:
+
+```bash
+systemctl edit netpulse-go   # [Service] Environment=COLLECTOR_DB=/var/lib/netpulse-collector/data/metrics.db
+```
+
 **Modo on-box.** ¿Sin caja aparte? El servidor corre en el propio router
 OpenWrt, con config UCI y TLS autofirmado con pinning SPKI.
 
