@@ -1,12 +1,15 @@
 package adapters
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"math"
 	"net"
 	"os"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
@@ -453,13 +456,21 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 	case consec == 1:
 		log.Printf("[netpulse] SNMP failure %s: %v", cfg.LogLabel(), err)
 	case consec == 3 && !open:
-		pingFn := l.ping
-		if pingFn == nil {
-			pingFn = pingHost
-		}
-		if !pingFn(cfg.Host) {
+		// Tres estados, no dos (#2427): "no contesta" y "no he podido
+		// comprobarlo" no son lo mismo, y tratarlos igual dejaba esta alerta
+		// como código inalcanzable en cualquier instalación sin ICMP no
+		// privilegiado. Medido: un switch con el SNMP caído siete días, que
+		// responde al ping en 0,35 ms, sin una sola alerta.
+		up, tested := l.reachable(cfg.Host)
+		if tested && !up {
 			log.Printf("[netpulse] SNMP %s: 3 consecutive failures and no ping response (device down), no SNMP alert", cfg.LogLabel())
 			return
+		}
+		if !tested {
+			// Callar una alerta sobre algo que no se ha podido medir es peor
+			// que levantarla de más: el SNMP está fallando de verdad, y eso
+			// sí está comprobado.
+			log.Printf("[netpulse] SNMP %s: 3 consecutive failures and reachability could not be verified; raising the alert anyway", cfg.LogLabel())
 		}
 		// Marcar incidente abierto (re-check bajo lock para no duplicar en
 		// carreras entre goroutines de distintos routers).
@@ -476,7 +487,7 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 			Category: alerts.CatSystem, Urgent: false,
 			Severity:    "warn",
 			Title:       "SNMP polling failing on " + name,
-			Description: fmt.Sprintf("%s responds to ping but SNMP polling has failed 3 times (%s) - check community/port", name, lastErr),
+			Description: fmt.Sprintf("%s %s but SNMP polling has failed 3 times (%s) - check community/port", name, reachabilityPhrase(tested), lastErr),
 			Hint:        alerts.HintFor(alerts.HintSnmpFailing),
 			Type:        alerts.HintSnmpFailing,
 			Vars:        map[string]string{"router": name, "error": lastErr},
@@ -485,18 +496,90 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 	}
 }
 
-// pingHost hace un ping ICMP (echo request) sin privilegios (#930): usa un
-// socket UDP no privilegiado (ListenPacket("udp4"), soportado por el
+// reachabilityPhrase redacta la alerta según lo que se haya podido comprobar:
+// afirmar "responds to ping" sin haberlo medido es justo el error que #2427
+// arrastraba en el log.
+func reachabilityPhrase(tested bool) string {
+	if tested {
+		return "responds to ping"
+	}
+	return "could not be probed (ICMP unavailable to this process)"
+}
+
+// reachable dice si el host está vivo y SI SE HA PODIDO COMPROBAR (#2427).
+//
+// El segundo valor es el que faltaba: pingHost devolvía false tanto cuando el
+// aparato no contestaba como cuando el proceso no podía ni crear el socket
+// ICMP, y quien llamaba no tenía forma de distinguirlo.
+func (l *Live) reachable(host string) (up, tested bool) {
+	// Inyecciones: pingCheck permite probar los tres estados; ping es la que
+	// ya usaban los tests previos y significa "el ICMP funciona y esto
+	// contesta (o no)".
+	if l.pingCheck != nil {
+		return l.pingCheck(host)
+	}
+	if l.ping != nil {
+		return l.ping(host), true
+	}
+	if up, ok := pingHostChecked(host); ok {
+		return up, true
+	}
+	// Sin ICMP: un dial TCP también demuestra vida, y un RST la demuestra
+	// igual de bien que un SYN-ACK (hay alguien ahí para rechazarlo).
+	if tcpAlive(host) {
+		return true, true
+	}
+	return false, false
+}
+
+// icmpUnavailableOnce: el motivo de que no haya ICMP se dice UNA vez, con la
+// receta, en vez de repetir una conclusión falsa sobre el aparato en cada
+// racha de fallos.
+var icmpUnavailableOnce sync.Once
+
+func warnICMPUnavailable(err error) {
+	icmpUnavailableOnce.Do(func() {
+		log.Printf("[netpulse] ICMP no disponible para este proceso (%v): el ping de respaldo usará TCP. "+
+			"Para habilitarlo: sysctl -w net.ipv4.ping_group_range=\"0 2147483647\" o AmbientCapabilities=CAP_NET_RAW en la unidad (#2427)", err)
+	})
+}
+
+// tcpAlive: ¿hay algo escuchando o rechazando en los puertos de gestión
+// habituales? Un "connection refused" prueba que el host está vivo.
+func tcpAlive(host string) bool {
+	for _, port := range []string{"80", "443", "22"} {
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 1200*time.Millisecond)
+		if err == nil {
+			conn.Close()
+			return true
+		}
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			return true
+		}
+	}
+	return false
+}
+
+// pingHostChecked hace un ping ICMP (echo request) sin privilegios (#930):
+// usa un socket UDP no privilegiado (ListenPacket("udp4"), soportado por el
 // ping_group_range del kernel) en vez de un socket raw que requeriría root.
-// Devuelve true si el host responde al echo dentro de ~2 s.
-func pingHost(host string) bool {
+//
+// Devuelve (contesta, se pudo probar). El segundo valor es
+// false cuando ni siquiera se pudo montar la prueba: sin ICMP no privilegiado
+// (ping_group_range que no incluye al grupo del servicio, que es el caso
+// medido) ListenPacket falla con EACCES, y eso no dice NADA del aparato.
+func pingHostChecked(host string) (bool, bool) {
 	ip, err := net.ResolveIPAddr("ip4", host)
 	if err != nil {
-		return false
+		// Ni se pudo formar la prueba: no es información sobre el aparato.
+		return false, false
 	}
 	c, err := icmp.ListenPacket("udp4", "0.0.0.0")
 	if err != nil {
-		return false
+		// EACCES aquí = el grupo del servicio no está en ping_group_range.
+		// Es el caso medido en #2427, y antes se devolvía como "está caído".
+		warnICMPUnavailable(err)
+		return false, false
 	}
 	defer c.Close()
 	msg := icmp.Message{
@@ -510,19 +593,21 @@ func pingHost(host string) bool {
 	}
 	b, err := msg.Marshal(nil)
 	if err != nil {
-		return false
+		return false, false
 	}
 	if _, err := c.WriteTo(b, &net.UDPAddr{IP: ip.IP}); err != nil {
-		return false
+		// El echo no llegó a salir: tampoco se ha probado nada.
+		return false, false
 	}
 	if err := c.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
-		return false
+		return false, false
 	}
 	rb := make([]byte, 1500)
 	for {
 		n, _, err := c.ReadFrom(rb)
 		if err != nil {
-			return false
+			// Sonda enviada y nada de vuelta: ESTE sí es el "no contesta".
+			return false, true
 		}
 		rm, err := icmp.ParseMessage(1, rb[:n])
 		if err != nil {
@@ -530,7 +615,7 @@ func pingHost(host string) bool {
 		}
 		if rm.Type == ipv4.ICMPTypeEchoReply {
 			if echo, ok := rm.Body.(*icmp.Echo); ok && echo.ID == os.Getpid()&0xffff {
-				return true
+				return true, true
 			}
 		}
 	}
