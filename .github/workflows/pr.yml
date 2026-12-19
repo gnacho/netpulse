@@ -43,6 +43,23 @@ jobs:
         working-directory: web
         run: npm run test:langs
 
+  # Scripts de despliegue (#2414): nadie los probaba, y sus fallos solo se ven
+  # en el CT, a mitad de una actualización. El cuerpo de update.sh instala un
+  # binario y reinicia un servicio, así que no se puede ejecutar aquí; lo que
+  # sí se prueba son sus funciones, que es donde estaban los tres fallos
+  # (403 sin reintentar, fallback a un commit arbitrario y healthcheck
+  # contestado por el proceso viejo).
+  deploy-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: ShellCheck (deploy/)
+        run: shellcheck -S warning deploy/*.sh deploy/tests/*.sh
+
+      - name: Tests de las funciones de update.sh
+        run: bash deploy/tests/update-fetch.test.sh
+
   server:
     runs-on: ubuntu-latest
     steps:
