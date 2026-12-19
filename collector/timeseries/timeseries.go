@@ -12,6 +12,7 @@ package timeseries
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -133,7 +134,39 @@ CREATE TABLE IF NOT EXISTS daily (
   date TEXT NOT NULL, metric_id INTEGER NOT NULL REFERENCES metrics(id),
   n INTEGER NOT NULL, min REAL NOT NULL, max REAL NOT NULL, avg REAL NOT NULL, sum REAL NOT NULL,
   PRIMARY KEY (metric_id, date)
+);
+-- meta (#2419): datos del proceso que escribe esta base. El colector no tiene
+-- vía de actualización y nada reportaba su versión, así que una instalación se
+-- quedaba en el build con el que nació, en silencio: la auditada llevaba
+-- cuatro meses y cincuenta versiones de retraso. La BD es el único canal que
+-- el servidor ya tiene con el colector (la lee directa, sin red ni puertos),
+-- de modo que la versión viaja por aquí y no por el /healthz, que puede no
+-- ser alcanzable desde el servidor.
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL
 );`
+
+// SetMeta guarda un dato del proceso escritor (#2419). Escritura directa y no
+// por el buffer de muestras: son cuatro filas que se tocan al arrancar y en
+// cada latido, no series temporales, y deben estar visibles de inmediato para
+// que el servidor pueda reportar la versión aunque el colector muera después.
+func (t *TimeSeries) SetMeta(key, value string) error {
+	_, err := t.db.Exec(
+		`INSERT INTO meta (key, value, updated_at) VALUES (?, ?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		key, value, time.Now().Unix())
+	return err
+}
+
+// Meta lee un dato del escritor. Devuelve "" si no está.
+func (t *TimeSeries) Meta(key string) (string, error) {
+	var v string
+	err := t.db.QueryRow("SELECT value FROM meta WHERE key = ?", key).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return v, err
+}
 
 func (t *TimeSeries) RegisterMetric(m Metric) error {
 	if _, err := t.db.Exec(`INSERT OR IGNORE INTO metrics (key, unit, kind, max_value, max_rate, max_daily)

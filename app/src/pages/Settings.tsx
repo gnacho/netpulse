@@ -2714,6 +2714,12 @@ interface SystemInfoData {
   memTotalMb: number
   uptimeS: number
   demo: boolean
+  // Colector sidecar (#2419): no tiene vía de actualización, así que una
+  // instalación se queda en el build con el que nació. Hasta ahora nada lo
+  // decía; el colector auditado llevaba cuatro meses de retraso.
+  collectorPresent?: boolean
+  collectorVersion?: string
+  collectorStale?: boolean
 }
 
 function fmtUptime(s: number): string {
@@ -2756,6 +2762,19 @@ function SystemInfoBlock({ bare = false }: { bare?: boolean }) {
   const server = info && !info.demo ? info : null
   const rows: { label: string; value: string }[] = [
     { label: t('settings.about.sysApp'), value: `v${server?.version || pkg.version}` },
+    // Solo si hay colector: en una instalación sin sidecar la fila sobra.
+    // Un colector que no reporta versión ya es la respuesta (es anterior al
+    // cambio que la publica), así que se dice en vez de dejarlo en blanco.
+    ...(server?.collectorPresent
+      ? [
+          {
+            label: t('settings.about.sysCollector'),
+            value: server.collectorVersion
+              ? `v${server.collectorVersion}${server.collectorStale ? ` · ${t('settings.about.sysCollectorStale')}` : ''}`
+              : t('settings.about.sysCollectorUnknown'),
+          },
+        ]
+      : []),
     ...(server ? [{ label: t('settings.about.sysGo'), value: server.goVersion || '—' }] : []),
     { label: t('settings.about.sysReact'), value: React.version },
     ...(server

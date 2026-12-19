@@ -25,11 +25,15 @@ func TestSystemInfo(t *testing.T) {
 		t.Fatalf("con cookie: got %d want 200", res.StatusCode)
 	}
 	body := readJSON(t, res)
-	// Forma exacta: las 11 claves del contrato, ni una más
+	// Forma exacta: las 15 claves del contrato, ni una más. Las cuatro del
+	// colector (#2419) van siempre, también cuando no hay sidecar: si
+	// aparecieran solo a veces, este endpoint tendría dos formas distintas.
 	want := map[string]bool{
 		"version": true, "goVersion": true, "os": true, "arch": true, "distro": true,
 		"kernel": true, "cpuModel": true, "cpuCores": true, "memTotalMb": true,
 		"uptimeS": true, "demo": true,
+		"collectorPresent": true, "collectorVersion": true,
+		"collectorStartedAt": true, "collectorStale": true,
 	}
 	if len(body) != len(want) {
 		t.Fatalf("claves: got %v", body)
@@ -38,6 +42,15 @@ func TestSystemInfo(t *testing.T) {
 		if _, ok := body[k]; !ok {
 			t.Fatalf("falta clave %q en %v", k, body)
 		}
+	}
+	// Sin colector configurado no se avisa de nada: `collectorStale` nace de
+	// comparar versiones, y sin colector no hay nada que comparar. Si saliera
+	// true, toda instalación sin sidecar vería un aviso permanente (#2419).
+	if body["collectorPresent"] != false {
+		t.Fatalf("collectorPresent=%v sin colector configurado", body["collectorPresent"])
+	}
+	if body["collectorStale"] != false {
+		t.Fatalf("collectorStale=%v sin colector: no hay versión que comparar", body["collectorStale"])
 	}
 	if body["version"] != httpapi.Version {
 		t.Fatalf("version=%v, want %s (misma fuente que update.go)", body["version"], httpapi.Version)
