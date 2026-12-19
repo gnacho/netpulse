@@ -27,6 +27,70 @@ type systemInfo struct {
 	MemTotalMb int64  `json:"memTotalMb"` // /proc/meminfo MemTotal → MiB
 	UptimeS    int64  `json:"uptimeS"`    // uptime del PROCESO netpulse, segundos
 	Demo       bool   `json:"demo"`       // DEMO_MODE activo
+	// Colector sidecar (#2419). Solo presentes cuando hay uno configurado.
+	// Un colector sin vía de actualización se quedaba en el build con el que
+	// nació y nada lo decía: el auditado llevaba cuatro meses de retraso.
+	// Sin omitempty a propósito: este endpoint tiene un contrato de forma
+	// exacta (system_api_test.go), y campos que aparecen y desaparecen según
+	// haya colector o no lo convertirían en dos formas distintas.
+	CollectorPresent   bool   `json:"collectorPresent"`   // hay colector configurado y su BD se puede leer
+	CollectorVersion   string `json:"collectorVersion"`   // "" = lo hay pero no dice su versión (build anterior a #2419)
+	CollectorStartedAt int64  `json:"collectorStartedAt"` // epoch s del arranque del colector (0 si se desconoce)
+	CollectorStale     bool   `json:"collectorStale"`     // su versión es anterior a la del servidor, o no la dice
+}
+
+// collectorStale compara la versión del colector con la del servidor. Pura
+// para poder probarla: es la regla que decide si se enseña un aviso.
+//
+// Los dos formatos no coinciden de serie, y por eso no vale un ==: el servidor
+// reporta "v2.59.0" y el colector "2.59.0+9ad87d0c" (el sufijo lo pone
+// -X main.Version al compilar). Se normaliza quitando la "v" y el metadato
+// tras el "+", y se comparan los tres números.
+//
+// Vacío cuenta como desactualizado: un colector que no dice su versión es,
+// por construcción, anterior al cambio que la publica.
+func collectorStale(serverVersion, collectorVersion string) bool {
+	if strings.TrimSpace(collectorVersion) == "" {
+		return true
+	}
+	srv, okS := parseSemver(serverVersion)
+	col, okC := parseSemver(collectorVersion)
+	if !okS || !okC {
+		// Sin poder comparar como números, cualquier diferencia es sospechosa,
+		// pero una igualdad literal no lo es.
+		return normalizeVersion(serverVersion) != normalizeVersion(collectorVersion)
+	}
+	for i := range srv {
+		if col[i] != srv[i] {
+			return col[i] < srv[i]
+		}
+	}
+	return false
+}
+
+func normalizeVersion(v string) string {
+	v = strings.TrimSpace(v)
+	v = strings.TrimPrefix(v, "v")
+	if i := strings.IndexAny(v, "+-"); i >= 0 {
+		v = v[:i]
+	}
+	return v
+}
+
+func parseSemver(v string) ([3]int, bool) {
+	var out [3]int
+	parts := strings.Split(normalizeVersion(v), ".")
+	if len(parts) != 3 {
+		return out, false
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return out, false
+		}
+		out[i] = n
+	}
+	return out, true
 }
 
 // parseOsReleasePretty extrae PRETTY_NAME de un contenido de os-release
@@ -96,6 +160,17 @@ func (s *server) handleSystemInfo(w http.ResponseWriter, _ *http.Request) {
 	if started.IsZero() {
 		started = time.Now() // tests sin Started: uptime ~0 en vez de negativo
 	}
+	// La versión del colector sale de su propia BD, que el servidor ya lee:
+	// no se abre ningún canal nuevo y funciona aunque su /healthz escuche en
+	// el loopback de otra máquina (#2419).
+	var colVersion string
+	var colStarted int64
+	colPresent := s.collectorReader != nil
+	if colPresent {
+		if info, err := s.collectorReader.Info(); err == nil {
+			colVersion, colStarted = info.Version, info.StartedAt
+		}
+	}
 	writeJSON(w, http.StatusOK, systemInfo{
 		Version:    Version,
 		GoVersion:  runtime.Version(),
@@ -108,5 +183,10 @@ func (s *server) handleSystemInfo(w http.ResponseWriter, _ *http.Request) {
 		MemTotalMb: parseMemTotalMB(readFileOrEmpty("/proc/meminfo")),
 		UptimeS:    int64(time.Since(started).Seconds()),
 		Demo:       s.adapter.Mode() == "demo",
+
+		CollectorPresent:   colPresent,
+		CollectorVersion:   colVersion,
+		CollectorStartedAt: colStarted,
+		CollectorStale:     colPresent && collectorStale(Version, colVersion),
 	})
 }

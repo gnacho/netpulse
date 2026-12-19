@@ -96,6 +96,18 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Versión en la propia BD (#2419): el servidor lee esta base directamente
+	// y es el único canal que tiene con el colector garantizado, así que es
+	// por donde debe viajar el dato. Por el /healthz no: escucha en loopback
+	// y el colector puede estar en otra máquina. Un fallo aquí no justifica
+	// no arrancar; se avisa y se sigue sondeando, que es lo que importa.
+	if err := ts.SetMeta("version", Version); err != nil {
+		slog.Warn("no pude registrar la versión en la BD", "err", err)
+	}
+	if err := ts.SetMeta("started_at", strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
+		slog.Warn("no pude registrar el arranque en la BD", "err", err)
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

@@ -3,6 +3,8 @@ package collectorreader
 import (
 	"database/sql"
 	"fmt"
+	"strconv"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -36,6 +38,43 @@ func Open(path string) (*Reader, error) {
 
 func (r *Reader) Close() error {
 	return r.db.Close()
+}
+
+// Info describe el proceso que escribe la base del colector (#2419).
+//
+// Version viene vacía cuando la tabla `meta` no existe, que es justamente el
+// caso que motiva esto: un colector anterior a este campo, o sea un build
+// viejo. "No lo dice" y "está desactualizado" son la misma respuesta para el
+// operador, así que la ausencia se trata como dato, no como error.
+type Info struct {
+	Version   string `json:"version"`
+	StartedAt int64  `json:"startedAt"`
+}
+
+func (r *Reader) Info() (Info, error) {
+	var out Info
+	rows, err := r.db.Query("SELECT key, value FROM meta WHERE key IN ('version','started_at')")
+	if err != nil {
+		// Sin tabla `meta`: colector viejo. No es un fallo de lectura.
+		if strings.Contains(err.Error(), "no such table") {
+			return out, nil
+		}
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return out, err
+		}
+		switch k {
+		case "version":
+			out.Version = v
+		case "started_at":
+			out.StartedAt, _ = strconv.ParseInt(v, 10, 64)
+		}
+	}
+	return out, rows.Err()
 }
 
 func (r *Reader) ListMetrics() ([]Metric, error) {
