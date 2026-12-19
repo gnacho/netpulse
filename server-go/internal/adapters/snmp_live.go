@@ -461,12 +461,12 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 		// como código inalcanzable en cualquier instalación sin ICMP no
 		// privilegiado. Medido: un switch con el SNMP caído siete días, que
 		// responde al ping en 0,35 ms, sin una sola alerta.
-		up, tested := l.reachable(cfg.Host)
-		if tested && !up {
+		up, via := l.probeReachability(cfg.Host)
+		if via != probeNone && !up {
 			log.Printf("[netpulse] SNMP %s: 3 consecutive failures and no ping response (device down), no SNMP alert", cfg.LogLabel())
 			return
 		}
-		if !tested {
+		if via == probeNone {
 			// Callar una alerta sobre algo que no se ha podido medir es peor
 			// que levantarla de más: el SNMP está fallando de verdad, y eso
 			// sí está comprobado.
@@ -487,7 +487,7 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 			Category: alerts.CatSystem, Urgent: false,
 			Severity:    "warn",
 			Title:       "SNMP polling failing on " + name,
-			Description: fmt.Sprintf("%s %s but SNMP polling has failed 3 times (%s) - check community/port", name, reachabilityPhrase(tested), lastErr),
+			Description: fmt.Sprintf("%s %s but SNMP polling has failed 3 times (%s) - check community/port", name, reachabilityPhraseFor(via), lastErr),
 			Hint:        alerts.HintFor(alerts.HintSnmpFailing),
 			Type:        alerts.HintSnmpFailing,
 			Vars:        map[string]string{"router": name, "error": lastErr},
@@ -496,14 +496,33 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 	}
 }
 
+type reachProbe uint8
+
+const (
+	probeNone reachProbe = iota
+	probeICMP
+	probeTCP
+)
+
 // reachabilityPhrase redacta la alerta según lo que se haya podido comprobar:
 // afirmar "responds to ping" sin haberlo medido es justo el error que #2427
 // arrastraba en el log.
 func reachabilityPhrase(tested bool) string {
 	if tested {
-		return "responds to ping"
+		return reachabilityPhraseFor(probeICMP)
 	}
-	return "could not be probed (ICMP unavailable to this process)"
+	return reachabilityPhraseFor(probeNone)
+}
+
+func reachabilityPhraseFor(via reachProbe) string {
+	switch via {
+	case probeICMP:
+		return "responds to ping"
+	case probeTCP:
+		return "is reachable via TCP (ICMP unavailable to this process)"
+	default:
+		return "could not be probed (ICMP unavailable to this process)"
+	}
 }
 
 // reachable dice si el host está vivo y SI SE HA PODIDO COMPROBAR (#2427).
@@ -512,24 +531,33 @@ func reachabilityPhrase(tested bool) string {
 // aparato no contestaba como cuando el proceso no podía ni crear el socket
 // ICMP, y quien llamaba no tenía forma de distinguirlo.
 func (l *Live) reachable(host string) (up, tested bool) {
+	up, via := l.probeReachability(host)
+	return up, via != probeNone
+}
+
+func (l *Live) probeReachability(host string) (bool, reachProbe) {
 	// Inyecciones: pingCheck permite probar los tres estados; ping es la que
 	// ya usaban los tests previos y significa "el ICMP funciona y esto
 	// contesta (o no)".
 	if l.pingCheck != nil {
-		return l.pingCheck(host)
+		up, tested := l.pingCheck(host)
+		if tested {
+			return up, probeICMP
+		}
+		return up, probeNone
 	}
 	if l.ping != nil {
-		return l.ping(host), true
+		return l.ping(host), probeICMP
 	}
 	if up, ok := pingHostChecked(host); ok {
-		return up, true
+		return up, probeICMP
 	}
 	// Sin ICMP: un dial TCP también demuestra vida, y un RST la demuestra
 	// igual de bien que un SYN-ACK (hay alguien ahí para rechazarlo).
 	if tcpAlive(host) {
-		return true, true
+		return true, probeTCP
 	}
-	return false, false
+	return false, probeNone
 }
 
 // icmpUnavailableOnce: el motivo de que no haya ICMP se dice UNA vez, con la

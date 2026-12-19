@@ -123,6 +123,23 @@ func TestReachabilityPhrase2427(t *testing.T) {
 	}
 }
 
+func TestReachabilityPhraseFor2430(t *testing.T) {
+	if got := reachabilityPhraseFor(probeICMP); got != "responds to ping" {
+		t.Errorf("probeICMP -> %q", got)
+	}
+	tcpMsg := reachabilityPhraseFor(probeTCP)
+	if strings.Contains(tcpMsg, "responds to ping") {
+		t.Errorf("probeTCP must not claim responds to ping: %q", tcpMsg)
+	}
+	if !strings.Contains(tcpMsg, "TCP") || !strings.Contains(tcpMsg, "ICMP unavailable") {
+		t.Errorf("probeTCP should mention TCP and ICMP unavailable: %q", tcpMsg)
+	}
+	noneMsg := reachabilityPhraseFor(probeNone)
+	if strings.Contains(noneMsg, "responds to ping") {
+		t.Errorf("probeNone must not claim responds to ping: %q", noneMsg)
+	}
+}
+
 // Un host que no existe no se puede sondear por ICMP ni por TCP: el resultado
 // debe ser "no comprobado", no "comprobadamente caído", porque lo segundo
 // silenciaría la alerta de una configuración rota.
