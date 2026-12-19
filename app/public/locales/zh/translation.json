@@ -1561,7 +1561,12 @@
       },
       "snmp-failing": {
         "title": "{{router}} SNMP 轮询失败",
-        "description": "{{router}} 能 ping 通但 SNMP 轮询已连续失败 3 次（{{error}}），请检查团体字/端口"
+        "description": "{{router}} 能 ping 通但 SNMP 轮询已连续失败 3 次（{{error}}），请检查团体字/端口",
+        "results": {
+          "icmp": "{{router}} 能 ping 通但 SNMP 轮询已连续失败 3 次（{{error}}），请检查团体字/端口",
+          "tcp": "{{router}} 可接受 TCP 连接（当前进程无法使用 ICMP，未测试 ping），但 SNMP 轮询已连续失败 3 次（{{error}}），请检查团体字/端口",
+          "unprobed": "{{router}} 无法探测可达性（当前进程无法使用 ICMP），但 SNMP 轮询已连续失败 3 次（{{error}}），请检查团体字/端口"
+        }
       },
       "snmp-recovered": {
         "title": "{{router}} SNMP 轮询已恢复",

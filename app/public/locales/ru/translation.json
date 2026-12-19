@@ -378,7 +378,12 @@
       },
       "snmp-failing": {
         "title": "Сбои SNMP-опроса на {{router}}",
-        "description": "{{router}} отвечает на ping, но SNMP-опрос не удался 3 раза ({{error}}). Проверьте community и порт"
+        "description": "{{router}} отвечает на ping, но SNMP-опрос не удался 3 раза ({{error}}). Проверьте community и порт",
+        "results": {
+          "icmp": "{{router}} отвечает на ping, но SNMP-опрос не удался 3 раза ({{error}}). Проверьте community и порт",
+          "tcp": "{{router}} принимает TCP-подключения (ICMP недоступен этому процессу, ping не проверялся), но SNMP-опрос не удался 3 раза ({{error}}). Проверьте community и порт",
+          "unprobed": "{{router}} не удалось проверить (ICMP недоступен этому процессу), но SNMP-опрос не удался 3 раза ({{error}}). Проверьте community и порт"
+        }
       },
       "snmp-recovered": {
         "title": "SNMP-опрос восстановился на {{router}}",

@@ -372,7 +372,12 @@
       },
       "snmp-failing": {
         "title": "Sondeo SNMP fallando en {{router}}",
-        "description": "{{router}} responde a ping pero el sondeo SNMP lleva 3 intentos fallidos ({{error}}) - revisa community/puerto"
+        "description": "{{router}} responde a ping pero el sondeo SNMP lleva 3 intentos fallidos ({{error}}) - revisa community/puerto",
+        "results": {
+          "icmp": "{{router}} responde a ping pero el sondeo SNMP lleva 3 intentos fallidos ({{error}}) - revisa community/puerto",
+          "tcp": "{{router}} acepta conexiones TCP (ICMP no disponible para este proceso, así que no se probó el ping) pero el sondeo SNMP lleva 3 intentos fallidos ({{error}}) - revisa community/puerto",
+          "unprobed": "{{router}} no se pudo sondear (ICMP no disponible para este proceso) pero el sondeo SNMP lleva 3 intentos fallidos ({{error}}) - revisa community/puerto"
+        }
       },
       "snmp-recovered": {
         "title": "Sondeo SNMP recuperado en {{router}}",

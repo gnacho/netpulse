@@ -490,7 +490,7 @@ func (l *Live) recordSnmpFailure(cfg RouterConfig, err error) {
 			Description: fmt.Sprintf("%s %s but SNMP polling has failed 3 times (%s) - check community/port", name, reachabilityPhrase(tested, via), lastErr),
 			Hint:        alerts.HintFor(alerts.HintSnmpFailing),
 			Type:        alerts.HintSnmpFailing,
-			Vars:        map[string]string{"router": name, "error": lastErr},
+			Vars:        map[string]string{"router": name, "error": lastErr, "result": reachabilityResult(tested, via)},
 			Time:        "just now", RouterID: cfg.ID,
 		})
 	}
@@ -523,6 +523,16 @@ func reachabilityPhrase(tested bool, via string) string {
 	default:
 		return "responds to ping"
 	}
+}
+
+func reachabilityResult(tested bool, via string) string {
+	if !tested {
+		return "unprobed"
+	}
+	if via == viaTCP {
+		return viaTCP
+	}
+	return viaICMP
 }
 
 // reachable dice si el host está vivo y SI SE HA PODIDO COMPROBAR (#2427).

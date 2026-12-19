@@ -372,7 +372,12 @@
       },
       "snmp-failing": {
         "title": "SNMP polling failing on {{router}}",
-        "description": "{{router}} responds to ping but SNMP polling has failed 3 times ({{error}}) - check community/port"
+        "description": "{{router}} responds to ping but SNMP polling has failed 3 times ({{error}}) - check community/port",
+        "results": {
+          "icmp": "{{router}} responds to ping but SNMP polling has failed 3 times ({{error}}) - check community/port",
+          "tcp": "{{router}} accepts TCP connections (ICMP unavailable to this process, so ping was not tested) but SNMP polling has failed 3 times ({{error}}) - check community/port",
+          "unprobed": "{{router}} could not be probed (ICMP unavailable to this process) but SNMP polling has failed 3 times ({{error}}) - check community/port"
+        }
       },
       "snmp-recovered": {
         "title": "SNMP polling recovered on {{router}}",

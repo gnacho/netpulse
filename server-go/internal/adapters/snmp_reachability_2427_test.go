@@ -139,3 +139,26 @@ func TestHostInexistenteNoEsComprobado2427(t *testing.T) {
 		t.Fatalf("tested = true: no se pudo enviar ninguna sonda, no se ha comprobado nada")
 	}
 }
+
+func TestReachabilityResult2435(t *testing.T) {
+	if got := reachabilityResult(true, viaICMP); got != "icmp" {
+		t.Fatalf("icmp -> %q, want icmp", got)
+	}
+	if got := reachabilityResult(true, viaTCP); got != "tcp" {
+		t.Fatalf("tcp -> %q, want tcp", got)
+	}
+	if got := reachabilityResult(false, ""); got != "unprobed" {
+		t.Fatalf("unprobed -> %q, want unprobed", got)
+	}
+
+	l := NewLive(nil, nil, nil, nil)
+	l.pingCheck = func(string) (bool, bool) { return false, false }
+	cfg := RouterConfig{ID: "sw1", Name: "Switch 1", Host: "192.168.1.10", SnmpEnabled: true}
+	for i := 0; i < 3; i++ {
+		l.recordSnmpFailure(cfg, fmt.Errorf("snmp timeout"))
+	}
+	n, ev := findAlerts(l.engine, "SNMP polling failing on Switch 1")
+	if n != 1 || ev.Vars["result"] != "unprobed" {
+		t.Fatalf("alert n=%d vars=%+v, want result=unprobed", n, ev.Vars)
+	}
+}
