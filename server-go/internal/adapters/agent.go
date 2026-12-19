@@ -1212,6 +1212,10 @@ func (l *Live) polledFromAgent(cfg RouterConfig, p *probe.Payload) *routerPolled
 	// DETECT (BA:BE:xx:xx:xx:xx). Fuera antes de que el FDB alimente clientes,
 	// topología o hints de rack.
 	out.fdb = withoutBatadvBla(out.fdb)
+	// #2410: mismo filtro que en el sondeo por SSH, y aquí va al final porque
+	// las bocas definitivas (anti-parpadeo, cache, virtuales) no se conocen
+	// hasta este punto.
+	out.net = dropImplausibleNet(out.net, routerNetCapMbps(out.ports))
 	return out
 }
 

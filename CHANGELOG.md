@@ -12,6 +12,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - The in-app What's new page shows the cards for 2.56.0 to 2.59.0 again, with demos of the new interactions and copy in the four languages, and the release checklist requires them before tagging (#2401).
 - The firmware end-of-support alert no longer fires on managed switches or external units, which do not run OpenWrt, and an existing episode is resolved on the next poll (#2403).
 - Port traffic history no longer shows impossible spikes after a server restart: agent samples use the payload timestamp, and rates above the link speed are dropped on read, which also hides points already stored (#2287).
+- The traffic card no longer reports a 30 day peak above the capacity of the line. A single implausible sample used to be copied into the five minute rollup, which is kept for a year, so it kept distorting the peak, the average and the total long after the raw sample behind it was purged: a measured instance showed 1310083.8 Mbps of peak and 212 TB of total on a 1 Gbps line, with an average of 428.4 Mbps where the real one was 0.1. Router rates above what the unit can move through its own ports are now dropped when polled, and already stored rows above that ceiling are excluded on read, so an instance that already holds them recovers right after upgrading (#2410).
 
 ## [2.59.0] - 2026-12-16
 

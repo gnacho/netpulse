@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log"
 	"time"
+
+	"github.com/gnacho/netpulse/agent/probe"
 )
 
 const (
@@ -330,12 +332,10 @@ func deriveBps(pts []PortPoint) {
 // (con margen para cabeceras, 10%). Cubre saltos de contadores con marcas de
 // tiempo comprimidas (payload restaurado tras reiniciar el server, #2287) o
 // contadores que dan un salto anormal. speedMbps 0 = velocidad desconocida,
-// no se descarta nada.
+// no se descarta nada. El predicado vive en probe porque la serie del router
+// (#2410) necesita el mismo criterio.
 func plausibleLinkBps(bps float64, speedMbps int) bool {
-	if speedMbps <= 0 {
-		return true
-	}
-	return bps <= float64(speedMbps)*1e6*1.1
+	return probe.PlausibleLinkBps(bps, speedMbps)
 }
 
 // HourlyFpsTotal devuelve el tráfico agregado del router en frames/s por

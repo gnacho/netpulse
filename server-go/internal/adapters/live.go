@@ -1179,6 +1179,23 @@ type histPoint struct {
 	cpu, ram, temp int
 }
 
+// routerCapBps: techo de plausibilidad del router en bps, a partir de las
+// velocidades de sus bocas en el último sondeo (#2410). Las filas ya guardadas
+// por encima de ese techo se excluyen al leer en vez de borrarse: el clamp de
+// ingesta corta las nuevas, pero un bucket envenenado vive un año y seguiría
+// distorsionando el pico, la media y el total de 30 días en una instancia que
+// acaba de actualizar. Sin velocidades conocidas devuelve un techo infinito y
+// la consulta se comporta como antes.
+func (l *Live) routerCapBps(routerID string) float64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	p := l.lastPolled[routerID]
+	if p == nil {
+		return math.MaxFloat64
+	}
+	return capBpsOrMax(routerNetCapMbps(p.ports))
+}
+
 // metricsHistory consulta las métricas históricas (index.js:122-147).
 // metricsHistoryBuckets lee el histórico largo desde la escalera de retención
 // (metrics_buckets, 5 min → 1 año). Usado para el rango 30d, cuyo raw ya se
@@ -1189,13 +1206,18 @@ func (l *Live) metricsHistoryBuckets(routerID string, span, bucket int64, fmtLab
 		return []histPoint{}
 	}
 	now := time.Now().UnixMilli()
+	// #2410: un bucket por encima de lo que cabe en los cables del equipo
+	// aplasta el resto de la curva, así que no entra en el punto.
+	capBps := l.routerCapBps(routerID)
 	rows, err := l.db.Query(
-		`SELECT (bucket_ts / ?) AS win, MAX(rx_max) AS rx, MAX(tx_max) AS tx,
+		`SELECT (bucket_ts / ?) AS win,
+		        MAX(CASE WHEN rx_max <= ? THEN rx_max END) AS rx,
+		        MAX(CASE WHEN tx_max <= ? THEN tx_max END) AS tx,
 		        AVG(cpu_avg) AS cpu, AVG(ram_avg) AS ram, AVG(temp_avg) AS temp,
 		        MIN(bucket_ts) AS t0
 		 FROM metrics_buckets WHERE router_id = ? AND bucket_ts >= ?
 		 GROUP BY win ORDER BY win`,
-		bucket, routerID, now-span)
+		bucket, capBps, capBps, routerID, now-span)
 	if err != nil {
 		return []histPoint{}
 	}
@@ -1326,10 +1348,14 @@ func (l *Live) wanDayStats(gwID string) wanDayStatsResult {
 	startOfDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).UnixMilli()
 	start24h := now.Add(-24 * time.Hour).UnixMilli()
 
+	// #2410: el techo de los cables deja fuera las muestras imposibles, que
+	// de lo contrario serían siempre "el pico de hoy".
+	capBps := l.routerCapBps(gwID)
+
 	// Pico de hoy: fila con MAX(rx_bps) y su ts (la hora del pico).
 	row := l.db.QueryRow(
 		`SELECT rx_bps, ts FROM metrics WHERE router_id = ? AND ts >= ? AND rx_bps IS NOT NULL
-		 ORDER BY rx_bps DESC LIMIT 1`, gwID, startOfDay)
+		 AND rx_bps <= ? ORDER BY rx_bps DESC LIMIT 1`, gwID, startOfDay, capBps)
 	var peakBps float64
 	var peakTs int64
 	if err := row.Scan(&peakBps, &peakTs); err == nil {
@@ -1340,7 +1366,8 @@ func (l *Live) wanDayStats(gwID string) wanDayStatsResult {
 	// Media 24h + total: AVG(rx_bps) y bytes estimados con el Δt medio.
 	row = l.db.QueryRow(
 		`SELECT AVG(rx_bps), SUM(rx_bps), COUNT(rx_bps) FROM metrics
-		 WHERE router_id = ? AND ts >= ? AND rx_bps IS NOT NULL`, gwID, start24h)
+		 WHERE router_id = ? AND ts >= ? AND rx_bps IS NOT NULL
+		 AND rx_bps <= ?`, gwID, start24h, capBps)
 	var avg, sum sql.NullFloat64
 	var n sql.NullInt64
 	if err := row.Scan(&avg, &sum, &n); err == nil && avg.Valid && sum.Valid && n.Valid && n.Int64 > 0 {
@@ -1378,9 +1405,12 @@ func (l *Live) wanRangeStats(gwID string) map[string]WANRangeStat {
 	if l.now != nil {
 		now = l.now()
 	}
+	// #2410: un solo techo para los cuatro rangos; se calcula aquí porque
+	// routerCapBps toma el mutex y no conviene hacerlo cuatro veces.
+	capBps := l.routerCapBps(gwID)
 	out := make(map[string]WANRangeStat, len(wanRangeSpans))
 	for _, r := range wanRangeSpans {
-		if st, ok := l.wanRangeStat(gwID, now.Add(-r.span), r.span); ok {
+		if st, ok := l.wanRangeStat(gwID, now.Add(-r.span), r.span, capBps); ok {
 			out[r.key] = st
 		}
 	}
@@ -1390,15 +1420,16 @@ func (l *Live) wanRangeStats(gwID string) map[string]WANRangeStat {
 	return out
 }
 
-func (l *Live) wanRangeStat(gwID string, from time.Time, span time.Duration) (WANRangeStat, bool) {
+func (l *Live) wanRangeStat(gwID string, from time.Time, span time.Duration, capBps float64) (WANRangeStat, bool) {
 	if span > wanRawRetention {
 		// Largo plazo: cada bucket de 5 min guarda la media del tramo, así que
 		// el volumen es SUM(rx_avg) × 300 s entre 8 bits por byte.
 		row := l.db.QueryRow(
 			`SELECT MAX(rx_max), SUM(rx_avg), SUM(rx_avg * n), SUM(n)
 			 FROM metrics_buckets
-			 WHERE router_id = ? AND bucket_ts >= ? AND rx_avg IS NOT NULL`,
-			gwID, from.UnixMilli())
+			 WHERE router_id = ? AND bucket_ts >= ? AND rx_avg IS NOT NULL
+			   AND rx_max <= ?`,
+			gwID, from.UnixMilli(), capBps)
 		var peak, sumAvg, sumAvgN sql.NullFloat64
 		var n sql.NullFloat64
 		if err := row.Scan(&peak, &sumAvg, &sumAvgN, &n); err != nil || !n.Valid || n.Float64 <= 0 {
@@ -1423,8 +1454,9 @@ func (l *Live) wanRangeStat(gwID string, from time.Time, span time.Duration) (WA
 	row := l.db.QueryRow(
 		`SELECT MAX(rx_bps), AVG(rx_bps), SUM(rx_bps), COUNT(rx_bps), MIN(ts), MAX(ts)
 		 FROM metrics
-		 WHERE router_id = ? AND ts >= ? AND rx_bps IS NOT NULL`,
-		gwID, from.UnixMilli())
+		 WHERE router_id = ? AND ts >= ? AND rx_bps IS NOT NULL
+		   AND rx_bps <= ?`,
+		gwID, from.UnixMilli(), capBps)
 	var peak, avg, sum sql.NullFloat64
 	var n, minTs, maxTs sql.NullInt64
 	if err := row.Scan(&peak, &avg, &sum, &n, &minTs, &maxTs); err != nil || !n.Valid || n.Int64 == 0 {
@@ -1520,6 +1552,10 @@ func (l *Live) pollRouter(ctx context.Context, cfg RouterConfig) (*routerPolled,
 	glClients := client.GetGlClients()
 	wireless := client.GetWirelessClients()
 	ports := client.GetEthPorts(layout, ifRates, wanIface.Port)
+	// #2410: una tasa que no cabe en los cables del equipo se descarta aquí,
+	// antes de que el poller la persista en metrics y el rollup la promueva a
+	// un bucket de un año de vida.
+	net = dropImplausibleNet(net, routerNetCapMbps(ports))
 	radios := client.GetRadios()
 	fdb := client.GetBridgeFdb()
 	brMac := client.GetBridgeMac()
