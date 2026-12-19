@@ -47,6 +47,35 @@ func routerNetCapMbps(ports []EthPort) int {
 	return total
 }
 
+const (
+	// Claves del kv con la velocidad de la línea en Mbps, las mismas que
+	// escribe la página de ajustes y lee la alerta de WAN lenta (#151).
+	wanSpeedDownKey = "settings.wan.speed_down"
+	wanSpeedUpKey   = "settings.wan.speed_up"
+
+	// contractedSpeedMargin: margen sobre la velocidad contratada antes de
+	// considerar imposible una lectura (#2412). Es más ancho que el de un
+	// enlace negociado porque el operador puede servir por encima de lo
+	// contratado, y porque el contador del interfaz cuenta cabeceras que una
+	// prueba de velocidad no ve. Un cuarto por encima deja sitio a eso sin
+	// dar por buena una lectura del doble de la línea.
+	contractedSpeedMargin = 1.25
+)
+
+// minCapBps se queda con el techo más restrictivo de los dos, ignorando los
+// que no se conocen (0). Con ninguno conocido devuelve infinito.
+func minCapBps(a, b float64) float64 {
+	switch {
+	case a <= 0 && b <= 0:
+		return math.MaxFloat64
+	case a <= 0:
+		return b
+	case b <= 0:
+		return a
+	}
+	return math.Min(a, b)
+}
+
 // capBpsOrMax traduce el techo de bocas a bps para las consultas de resumen.
 // Sin velocidades conocidas devuelve un techo efectivamente infinito, de modo
 // que la consulta es siempre la misma y no hay dos ramas que mantener.
