@@ -32,6 +32,8 @@ import { NameSourceOrderDemo } from './cards/NameSourceOrderDemo'
 import { AlertExceptionsDemo } from './cards/AlertExceptionsDemo'
 import { NameCandidatesDemo } from './cards/NameCandidatesDemo'
 import { ClientDiscoveryDemo } from './cards/ClientDiscoveryDemo'
+import { SnmpVerdictDemo } from './cards/SnmpVerdictDemo'
+import { CollectorVersionDemo } from './cards/CollectorVersionDemo'
 
 /**
  * Registro de novedades (#2116): la única fuente de qué se cuenta de cada
@@ -44,6 +46,22 @@ import { ClientDiscoveryDemo } from './cards/ClientDiscoveryDemo'
  * tema ni al idioma.
  */
 export const CARDS: WhatsNewCard[] = [
+  {
+    id: 'snmp-verdict',
+    version: '2.60.0',
+    icon: ShieldAlert,
+    author: 'gnacho',
+    pr: 2443,
+    Demo: SnmpVerdictDemo,
+  },
+  {
+    id: 'collector-version',
+    version: '2.60.0',
+    icon: HardDrive,
+    author: 'gnacho',
+    pr: 2441,
+    Demo: CollectorVersionDemo,
+  },
   {
     id: 'privacy-mode',
     version: '2.59.0',

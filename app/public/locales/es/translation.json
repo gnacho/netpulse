@@ -3696,6 +3696,34 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "snmp-verdict": {
+        "title": "La alerta de SNMP dice cómo sabe que el aparato está vivo",
+        "body": "Antes decía que el aparato responde al ping y que hay que revisar la community, en hosts donde la sonda no se había llegado a ejecutar y en switches que no tienen agente SNMP que configurar. Ahora nombra la prueba, una respuesta ICMP o una conexión TCP, dice claramente cuándo no se ha podido verificar, y cuando los datos siguen llegando por otra vía llama al sondeo redundante en lugar de mandarte detrás de una community que no existe.",
+        "alertTitle": "Sondeo SNMP fallando",
+        "verdicts": {
+          "icmp": "Switch KP-9000 responde a ICMP pero el sondeo SNMP ha fallado 3 veces (snmp ifTable: sin puertos).",
+          "tcp": "Switch KP-9000 acepta una conexión TCP pero el sondeo SNMP ha fallado 3 veces. Este proceso no dispone de ICMP.",
+          "unverified": "El sondeo SNMP de Switch KP-9000 ha fallado 3 veces. No se ha podido verificar su alcance desde este host.",
+          "redundant": "El sondeo SNMP de Switch KP-9000 ha fallado 3 veces, pero los datos de sus puertos siguen llegando por otra fuente (última muestra hace 6 s)."
+        },
+        "hints": {
+          "icmp": "Revisa la community y el puerto SNMP en el aparato.",
+          "tcp": "Revisa la community y el puerto SNMP en el aparato.",
+          "unverified": "El fallo está medido, el alcance no. Trátalo como problema de SNMP hasta que se pueda sondear el aparato.",
+          "redundant": "La monitorización no está caída. Arregla el SNMP del aparato o apaga su sondeo."
+        },
+        "caption": "Dispositivo de muestra. Los cuatro veredictos son los que puede dar un sondeo que falla de verdad."
+      },
+      "collector-version": {
+        "title": "Un colector que se queda atrás deja de ser invisible",
+        "body": "El colector no podía publicar su versión y no tiene ruta de actualización, así que una instalación se quedaba con la build con la que nació, en silencio: la auditada iba cuatro meses y cincuenta versiones por detrás del servidor que tenía al lado. Ahora publica su versión en su propia base de datos, Ajustes la enseña junto a la de la aplicación, y cuando se queda atrás la alerta trae el remedio, que es volver a ejecutar el instalador, en vez de repetir el problema.",
+        "panel": "Ajustes, versiones",
+        "server": "Servidor",
+        "collector": "Colector",
+        "badge": "atrasado",
+        "alert": "El colector corre 2.51.0 y el servidor 2.60.0. Vuelve a ejecutar install-collector.sh en su host para actualizarlo en sitio.",
+        "caption": "Versiones de muestra. Un colector demasiado antiguo para publicar una cuenta como atrasado."
+      },
       "alert-actions": {
         "title": "Léela, pospónla o ábrela",
         "body": "Cada fila de alerta tiene tres acciones explícitas. Posponer pausa los avisos y el escalado de ese incidente durante una hora, dos, ocho, hasta mañana a las 9:00 o siete días. La alerta sigue en el registro con la hora a la que vuelve, la monitorización continúa y la resolución se sigue detectando.",
