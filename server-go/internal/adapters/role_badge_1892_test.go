@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
+	"github.com/gnacho/netpulse/agent/probe"
 )
 
 func wirelessClients(n int) map[macaddr.MAC]WirelessClient {
@@ -43,6 +44,7 @@ func TestDisplayRoleReporterFleet(t *testing.T) {
 		cfg       RouterConfig
 		p         *routerPolled
 		isGw      bool
+		gwWanPeer string
 		wantRole  string
 		wantBadge string
 	}{
@@ -126,10 +128,38 @@ func TestDisplayRoleReporterFleet(t *testing.T) {
 			p:        nil,
 			wantRole: "Switch", wantBadge: "SW",
 		},
+		{
+			// #2440: un CPE con WAN (módem celular) y sin wifi enruta. Solo es
+			// el módem si el gateway sale A TRAVÉS de él (Host = puerta WAN).
+			name: "fleet modem CPE with WAN and no wifi",
+			cfg:  RouterConfig{ID: "cpe-modem", Type: "openwrt", Host: "192.168.8.1"},
+			p:    &routerPolled{wanInfo: probe.WanInfo{Proto: "qmi"}},
+			gwWanPeer: "192.168.8.1",
+			wantRole: "Modem", wantBadge: "modem",
+		},
+		{
+			// #2440: un router en cascada (doble NAT, WAN hacia el gateway,
+			// wifi apagado) cumple "wan && !wireless" pero NO es el módem: el
+			// gateway no sale por él. Debe quedarse como está hoy ("AP").
+			name: "cascaded router with WAN and no wifi is not the modem",
+			cfg:  RouterConfig{ID: "cascade", Type: "openwrt", Host: "192.168.1.50"},
+			p:    &routerPolled{wanInfo: probe.WanInfo{Proto: "dhcp"}},
+			gwWanPeer: "192.168.8.1",
+			wantRole: "Punto de acceso", wantBadge: "AP",
+		},
+		{
+			// #2440: un módem caído conserva su sitio: la seña sale del
+			// gateway (que sigue reportando su WAN), no del sondeo del módem.
+			name: "offline fleet modem keeps its slot",
+			cfg:  RouterConfig{ID: "cpe-modem", Type: "openwrt", Host: "192.168.8.1"},
+			p:    nil,
+			gwWanPeer: "192.168.8.1",
+			wantRole: "Modem", wantBadge: "modem",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			role, badge := displayRole(c.p, c.cfg, c.isGw)
+			role, badge := displayRole(c.p, c.cfg, c.isGw, c.gwWanPeer)
 			if role != c.wantRole || badge != c.wantBadge {
 				t.Fatalf("displayRole = (%q,%q), esperaba (%q,%q)", role, badge, c.wantRole, c.wantBadge)
 			}
@@ -145,7 +175,7 @@ func TestClaimAuthorityStaysOnConfig(t *testing.T) {
 		t.Fatal("cfgIsSwitch debe seguir autorizando el claim de un pusher external")
 	}
 	p := &routerPolled{wireless: wirelessClients(13)}
-	if _, badge := displayRole(p, cfg, false); badge == "SW" {
+	if _, badge := displayRole(p, cfg, false, ""); badge == "SW" {
 		t.Fatal("un AP con clientes inalambricos no debe pintarse como switch")
 	}
 }

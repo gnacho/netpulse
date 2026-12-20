@@ -445,9 +445,20 @@ func BuildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, d
 			break
 		}
 	}
+	// #2440: el módem de la flota (roleBadge "modem") es la salida a Internet:
+	// una unidad real aguas ARRIBA del gateway, no un AP que cuelga de su LAN.
+	// Se saca del conjunto no-gateway (sin uplink ni anillo) y sus enlaces WAN
+	// sustituyen al salto directo internet→gateway.
+	modem := Router{}
+	for _, r := range routers {
+		if r.RoleBadge == "modem" && r.ID != gateway.ID {
+			modem = r
+			break
+		}
+	}
 	nonGateway := make([]Router, 0, len(routers)-1)
 	for _, r := range routers {
-		if r.ID != gateway.ID {
+		if r.ID != gateway.ID && r.ID != modem.ID {
 			nonGateway = append(nonGateway, r)
 		}
 	}
@@ -703,7 +714,14 @@ func BuildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, d
 	}
 
 	// -- enlaces (mismo orden que model.ts) --------------------------------
-	sem.Links = append(sem.Links, TopoLink{From: "internet", To: gateway.ID, Kind: "wan"})
+	// #2440: con módem de flota el camino de salida es internet→módem→gateway
+	// (dos saltos WAN); sin él, el salto directo de siempre.
+	if modem.ID != "" {
+		sem.Links = append(sem.Links, TopoLink{From: "internet", To: modem.ID, Kind: "wan"})
+		sem.Links = append(sem.Links, TopoLink{From: modem.ID, To: gateway.ID, Kind: "wan"})
+	} else {
+		sem.Links = append(sem.Links, TopoLink{From: "internet", To: gateway.ID, Kind: "wan"})
+	}
 	if wanPeerID != "" {
 		sem.WanPeer = wanPeerID
 		sem.Links = append(sem.Links, TopoLink{From: "internet", To: wanPeerID, Kind: "wan-peer"})

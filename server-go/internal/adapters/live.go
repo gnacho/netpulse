@@ -2179,6 +2179,19 @@ func (p *routerPolled) inventorySource() string {
 	}
 }
 
+// isWanPeer (#2440): la unidad es el módem de la flota si el gateway sale a
+// Internet A TRAVÉS de ella, es decir, si su dirección de gestión casa con la
+// puerta de enlace WAN del gateway. La comparación es textual (TrimSpace +
+// EqualFold, como #1485/#1791): un Host con nombre, o que no casa, no
+// reclasifica, que es lo seguro: una clasificación equivocada aquí invierte
+// la dirección del mundo y es más cara que no clasificar.
+func isWanPeer(cfg RouterConfig, gwWanPeer string) bool {
+	if gwWanPeer == "" {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(cfg.Host), gwWanPeer)
+}
+
 // displayRole (#1892): rol visible de una unidad a partir de la evidencia de
 // su payload. Una unidad external con agent_only se pintaba como Switch aunque
 // fuese un AP o un NAS, porque el badge leia el mismo flag que autoriza a
@@ -2193,7 +2206,7 @@ func (p *routerPolled) inventorySource() string {
 //   - el resto -> AP, que es el papel de las unidades OpenWrt de la flota.
 //
 // p == nil es una unidad sin sondeo (offline): decide la configuracion.
-func displayRole(p *routerPolled, cfg RouterConfig, isGw bool) (string, string) {
+func displayRole(p *routerPolled, cfg RouterConfig, isGw bool, gwWanPeer string) (string, string) {
 	if isGw {
 		return "Gateway principal", "Principal"
 	}
@@ -2203,6 +2216,12 @@ func displayRole(p *routerPolled, cfg RouterConfig, isGw bool) (string, string) 
 		}
 		if cfg.Type == "external" {
 			return "External", "EXT"
+		}
+		// #2440: un módem caído conserva su sitio mientras el gateway siga
+		// saliendo por él. La seña sale del gateway (su WAN), no del sondeo
+		// del módem, así que aguanta la caída de la unidad.
+		if isWanPeer(cfg, gwWanPeer) {
+			return "Modem", "modem"
 		}
 		return "Punto de acceso", "AP"
 	}
@@ -2221,7 +2240,32 @@ func displayRole(p *routerPolled, cfg RouterConfig, isGw bool) (string, string) 
 	if cfg.Type == "external" {
 		return "External", "EXT"
 	}
+	// #2440: una unidad que enruta sin wifi (WAN y sin radios) solo es el
+	// módem si el gateway sale A TRAVÉS de ella. Un router en cascada (doble
+	// NAT, WAN hacia el gateway, wifi apagado) cumple "wan && !wireless"
+	// igual, pero está aguas ABAJO: pintarlo como salida invertiría la
+	// dirección del mundo. Sin correspondencia se queda como está hoy ("AP").
+	if wan && !wireless && isWanPeer(cfg, gwWanPeer) {
+		return "Modem", "modem"
+	}
 	return "Punto de acceso", "AP"
+}
+
+// gatewayWanPeer (#2440): la puerta de enlace WAN del gateway (su siguiente
+// salto), que es la seña del módem de flota. Vacía si no hay gateway o si su
+// WAN no se conoce. Se lee del último sondeo completo (l.lastPolled), que
+// pollAll actualiza antes de construir el overview.
+func (l *Live) gatewayWanPeer() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.gatewayCfg == nil {
+		return ""
+	}
+	p := l.lastPolled[l.gatewayCfg.ID]
+	if p == nil {
+		return ""
+	}
+	return strings.TrimSpace(p.wanInfo.Gateway)
 }
 
 // hostLikePorts dice si el payload anuncia interfaces que solo expone un host:
@@ -2453,7 +2497,7 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 	}
 	// #1892: el badge sale de lo que la unidad demuestra, no de `cfgIsSwitch`,
 	// que ademas gobierna los claims de la FDB (#1417) y por eso no se toca.
-	r.Role, r.RoleBadge = displayRole(p, p.cfg, isGw)
+	r.Role, r.RoleBadge = displayRole(p, p.cfg, isGw, l.gatewayWanPeer())
 	r.MAC = p.brMac
 	// #1757: bridge VLAN filtering por puerto. nil cuando la unidad no lo
 	// reporta, para no publicar una lista vacía como si no hubiera VLANs.
@@ -2626,7 +2670,7 @@ func (l *Live) offlineRouter(cfg RouterConfig) Router {
 			Type: cfg.Type,
 			Site: cfg.Site,
 		}
-		r.Role, r.RoleBadge = displayRole(nil, cfg, gw != nil && cfg.ID == gw.ID)
+		r.Role, r.RoleBadge = displayRole(nil, cfg, gw != nil && cfg.ID == gw.ID, l.gatewayWanPeer())
 	}
 	r.Type = cfg.Type
 	r.Site = cfg.Site

@@ -1238,7 +1238,7 @@ export function TopologyMap({
         {/* guías para TODOS los anillos usados (el modelo añade anillos extra
             si el wifi supera el aforo de los dos primeros) */}
         <g aria-hidden>
-          {routerNodes.map((node) =>
+          {routerNodes.filter((n) => n.id !== model.modemNode?.id).map((node) =>
             (model.ringRadii.get(node.id) ?? (node.id === model.gatewayNode?.id ? [96, 130] : [82, 120])).map((r) => (
               <circle
                 key={`${node.id}-ring-${r}`}
@@ -1859,6 +1859,13 @@ export function TopologyMap({
                 : t('common.clientsCount', { count: node.router.clients })}
               subColor={node.router.status === 'warn' ? COLOR.warn : undefined} />
           ))}
+          {/* Módem de la flota (#2440): nodo real en el camino de salida. */}
+          {model.modemNode && (
+            <LabelText x={model.modemNode.label.x} y={model.modemNode.label.y} anchor={model.modemNode.label.anchor}
+              delay={2.05 * T} reduce={reduce ?? false}
+              title={model.modemNode.router.name}
+              sub={`${roleLabel(model.modemNode.router.roleBadge)} · ${model.modemNode.router.modelShort}`} />
+          )}
           {/* Distnodes (inferidos / gestionados vía LLDP) */}
           {distNodes.map((dv, i) =>
             dv.node.kind === 'managed' ? (

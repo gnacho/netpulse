@@ -231,6 +231,65 @@ func TestTopoSemanticsWanPeer(t *testing.T) {
 	}
 }
 
+// #2440: el módem de la flota (roleBadge "modem") es la salida a Internet:
+// sus dos saltos WAN (internet→módem→gateway) sustituyen al salto directo y
+// no genera uplink ni anillo de AP.
+func TestTopoSemanticsFleetModem(t *testing.T) {
+	routers := []Router{
+		{ID: "gw", Name: "gateway", RoleBadge: "Principal", MAC: macaddr.MustParse("AA:BB:CC:00:00:01")},
+		{ID: "modem", Name: "cpe", RoleBadge: "modem", MAC: macaddr.MustParse("AA:BB:CC:00:00:02")},
+		{ID: "ap1", Name: "ap1", RoleBadge: "AP", MAC: macaddr.MustParse("AA:BB:CC:00:00:03")},
+	}
+	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil, nil)
+
+	wanInternetModem, wanModemGw := false, false
+	for _, l := range sem.Links {
+		if l.Kind == "wan" && l.From == "internet" && l.To == "modem" {
+			wanInternetModem = true
+		}
+		if l.Kind == "wan" && l.From == "modem" && l.To == "gw" {
+			wanModemGw = true
+		}
+		if l.Kind == "uplink" && l.To == "modem" {
+			t.Fatal("el módem no debe generar uplink de AP")
+		}
+	}
+	if !wanInternetModem || !wanModemGw {
+		t.Fatalf("faltan los saltos WAN del módem: links=%+v", sem.Links)
+	}
+	if _, ok := sem.Rings["modem"]; ok {
+		t.Fatal("el módem no debe tener anillo de clientes")
+	}
+	// El AP sigue colgando del gateway con su uplink.
+	found := false
+	for _, l := range sem.Links {
+		if l.Kind == "uplink" && l.To == "ap1" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("el AP debe conservar su uplink")
+	}
+}
+
+// Sin módem de flota el salto WAN directo no cambia (no-regresión).
+func TestTopoSemanticsNoModemKeepsDirectWan(t *testing.T) {
+	routers := []Router{
+		{ID: "gw", Name: "gateway", RoleBadge: "Principal"},
+		{ID: "ap1", Name: "ap1", RoleBadge: "AP"},
+	}
+	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil, nil)
+	wan := false
+	for _, l := range sem.Links {
+		if l.Kind == "wan" && l.From == "internet" && l.To == "gw" {
+			wan = true
+		}
+	}
+	if !wan {
+		t.Fatalf("sin módem debe quedar el salto directo internet→gateway: links=%+v", sem.Links)
+	}
+}
+
 // A wired client with no FDB port keeps its real (non-gateway) attribution:
 // a Docker container behind the NAS reports Band=cable with an empty Port
 // (its veth lands in the port denylist), but RouterID already resolved it to

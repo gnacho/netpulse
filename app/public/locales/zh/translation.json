@@ -143,6 +143,7 @@
     "notFound": "页面未找到",
     "tunnelIp": "隧道 IP",
     "roleExternal": "外部设备",
+    "roleModem": "调制解调器",
     "leaseExpired": "已过期",
     "leaseRenewsDays": "{{d}} 天 {{h}} 小时 {{min}} 分后续约"
   },

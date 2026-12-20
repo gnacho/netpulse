@@ -195,11 +195,12 @@ export function manufacturerLabel(manufacturer: string): string {
   return manufacturer
 }
 
-/** Rol canónico del dataset ("Principal" | "AP" | "SW" | "EXT") → idioma activo */
+/** Rol canónico del dataset ("Principal" | "AP" | "SW" | "EXT" | "modem") → idioma activo */
 export function roleLabel(role: string): string {
   if (role === 'Principal') return i18n.t('common.rolePrimary')
   if (role === 'AP') return i18n.t('common.roleAP')
   if (role === 'EXT') return i18n.t('common.roleExternal')
+  if (role === 'modem') return i18n.t('common.roleModem')
   return role
 }
 
