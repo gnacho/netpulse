@@ -187,7 +187,9 @@ export interface RingOverflowChip {
 export interface TopologyModel {
   gatewayNode: RouterNode | null
   apNodes: RouterNode[]
-  /** Switches gestionados de la flota (roleBadge SW), hasta 3 (#1279) */
+  /** Switches gestionados de la flota (roleBadge SW). Sin tope: el reparto es
+   *  un abanico calculado sobre el total, así que el cuarto switch también
+   *  recibe sitio propio (#1279, medido en #2457). */
   switchNodes: RouterNode[]
   routerNodes: RouterNode[]
   internetNode: { id: 'internet'; x: number; y: number }
