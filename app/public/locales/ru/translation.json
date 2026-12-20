@@ -560,6 +560,7 @@
     "notFound": "Страница не найдена",
     "tunnelIp": "IP туннеля",
     "roleExternal": "Внешний",
+    "roleModem": "Модем",
     "leaseExpired": "Истёк",
     "leaseRenewsDays": "продление через {{d}} д {{h}} ч {{min}} мин"
   },

@@ -546,6 +546,7 @@
     "notFound": "Página no encontrada",
     "tunnelIp": "IP túnel",
     "roleExternal": "Externo",
+    "roleModem": "Módem",
     "leaseExpired": "Caducada",
     "leaseRenewsDays": "renueva en {{d}}d {{h}}h {{min}}min"
   },

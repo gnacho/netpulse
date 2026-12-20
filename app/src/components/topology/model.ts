@@ -191,6 +191,10 @@ export interface TopologyModel {
   switchNodes: RouterNode[]
   routerNodes: RouterNode[]
   internetNode: { id: 'internet'; x: number; y: number }
+  /** #2440: el módem de la flota (roleBadge "modem"), nodo real en el camino
+   *  de salida, entre Internet y el gateway. Null cuando la salida es una
+   *  nube anónima (la mayoría de instalaciones). */
+  modemNode: RouterNode | null
   /**
    * Peers WireGuard visibles, TODOS los configurados (issue #1440): activos
    * primero y caídos después, atenuados y sin túnel. Un peer sin handshake
@@ -791,11 +795,29 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
   // `topology` presente; sin ella, fallback EXACTO al cálculo local.
   const sem = topology && (vm ?? 1) >= 1 ? topology : undefined
   const gateway = routers.find((r) => r.roleBadge === 'Principal') ?? routers[0]
-  const aps = routers.filter((r) => r.id !== gateway?.id && r.roleBadge !== 'SW')
+  // #2440: el módem de la flota es la salida a Internet (unidad real aguas
+  // ARRIBA del gateway), no un AP que cuelga de su LAN. Se clasifica aparte:
+  // sale del anillo de APs y se dibuja como nodo en el camino de salida.
+  const modem = routers.find((r) => r.id !== gateway?.id && r.roleBadge === 'modem')
+  const aps = routers.filter((r) => r.id !== gateway?.id && r.roleBadge !== 'SW' && r.roleBadge !== 'modem')
   const switches = routers.filter((r) => r.roleBadge === 'SW')
 
   const gatewayNode: RouterNode | null = gateway
     ? { kind: 'router', id: gateway.id, router: gateway, ...GATEWAY_COORD, siteColor: siteColor(gateway.site) }
+    : null
+  // Posición provisional; se fija en el hueco de salida (punto medio
+  // Internet↔gateway) cuando el gateway coloca Internet en su círculo virtual.
+  const modemNode: RouterNode | null = modem
+    ? {
+        kind: 'router',
+        id: modem.id,
+        router: modem,
+        x: GATEWAY_COORD.x,
+        y: GATEWAY_COORD.y - 120,
+        r: 28,
+        label: { x: GATEWAY_COORD.x + 34, y: GATEWAY_COORD.y - 126, anchor: 'start' as const },
+        siteColor: siteColor(modem.site),
+      }
     : null
   const internetNode = { id: 'internet' as const, ...INTERNET_COORD, r: 42 }
   const apNodes: RouterNode[] = aps.map((router, i) => ({ kind: 'router', id: router.id, router, ...apCoords(i, aps.length), siteColor: siteColor(router.site) }))
@@ -836,7 +858,9 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       siteColor: siteColor(router.site),
     }
   })
-  const routerNodes: RouterNode[] = gatewayNode ? [gatewayNode, ...apNodes, ...switchNodes] : [...apNodes, ...switchNodes]
+  const routerNodes: RouterNode[] = gatewayNode
+    ? [gatewayNode, ...apNodes, ...switchNodes, ...(modemNode ? [modemNode] : [])]
+    : [...apNodes, ...switchNodes, ...(modemNode ? [modemNode] : [])]
   const routerById = new Map(routerNodes.map((n) => [n.id, n]))
 
   // -- layout personalizado (issue #656): nodos router ------------------------
@@ -1293,6 +1317,16 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       // Internet: sobre el gateway (misma x), empujado hacia arriba del viewport.
       const targetY = Math.max(24, gatewayNode.y - clearDist)
       internetNode.y = targetY
+      // #2440: el módem de flota ocupa el hueco de salida: punto medio entre
+      // Internet y el borde superior del gateway (la posición que usa el chip
+      // wan-peer), pero como nodo real con su etiqueta. La semilla del admin
+      // manda, igual que en el resto de nodos.
+      if (modemNode && !seedPositions?.[modemNode.id]) {
+        const gwTop = { x: gatewayNode.x, y: gatewayNode.y - gatewayNode.r }
+        modemNode.x = (internetNode.x + gwTop.x) / 2
+        modemNode.y = (internetNode.y + gwTop.y) / 2
+        modemNode.label = { x: modemNode.x + modemNode.r + 6, y: modemNode.y - 6, anchor: 'start' as const }
+      }
       // #1042: el módem/ONT aguas arriba cuelga del nodo Internet: chip junto
       // a la línea WAN (punto medio Internet↔gateway, desplazado a un lado).
       if (wanPeerDev) {
@@ -1721,19 +1755,40 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
   // -- enlaces -----------------------------------------------------------------
   const links: TopoLink[] = []
   if (gatewayNode) {
-    // WAN Internet→gateway: path DINÁMICO desde el borde del icono de Internet
-    // hasta el borde del gateway (antes estaba hardcodeado a la posición vieja
-    // de Internet y quedaba colgando al moverlo).
-    const wanEdge = pos(internetNode.x, internetNode.y, 90, internetNode.r + 4)
-    const gwTop = { x: gatewayNode.x, y: gatewayNode.y - gatewayNode.r }
-    const d = `M ${wanEdge.x} ${wanEdge.y} C ${wanEdge.x} ${(wanEdge.y + gwTop.y) / 2}, ${gwTop.x} ${(wanEdge.y + gwTop.y) / 2}, ${gwTop.x} ${gwTop.y}`
-    links.push({
-      id: 'wan', kind: 'wan',
-      d,
-      lx: internetNode.x + 18, ly: Math.round((wanEdge.y + gwTop.y) / 2), label: `Fibra ${wan.plan} · ${wan.latencyMs} ms`,
-      width: 3, ...flowFor(600),
-      from: 'internet', to: gatewayNode.id,
-    })
+    // WAN: path dinámico desde el borde del icono de Internet hasta el
+    // gateway. Con módem de flota el camino son dos saltos (Internet→módem→
+    // gateway); sin él, el salto directo de siempre.
+    if (modemNode) {
+      const wanEdge = pos(internetNode.x, internetNode.y, 90, internetNode.r + 4)
+      const mTop = { x: modemNode.x, y: modemNode.y - modemNode.r }
+      links.push({
+        id: 'wan-modem', kind: 'wan',
+        d: `M ${wanEdge.x} ${wanEdge.y} C ${wanEdge.x} ${(wanEdge.y + mTop.y) / 2}, ${mTop.x} ${(wanEdge.y + mTop.y) / 2}, ${mTop.x} ${mTop.y}`,
+        lx: 0, ly: 0, label: '',
+        width: 3, ...flowFor(600),
+        from: 'internet', to: modemNode.id,
+      })
+      const mBottom = { x: modemNode.x, y: modemNode.y + modemNode.r }
+      const gwTop = { x: gatewayNode.x, y: gatewayNode.y - gatewayNode.r }
+      links.push({
+        id: 'wan', kind: 'wan',
+        d: `M ${mBottom.x} ${mBottom.y} C ${mBottom.x} ${(mBottom.y + gwTop.y) / 2}, ${gwTop.x} ${(mBottom.y + gwTop.y) / 2}, ${gwTop.x} ${gwTop.y}`,
+        lx: internetNode.x + 18, ly: Math.round((mBottom.y + gwTop.y) / 2), label: `Fibra ${wan.plan} · ${wan.latencyMs} ms`,
+        width: 3, ...flowFor(600),
+        from: modemNode.id, to: gatewayNode.id,
+      })
+    } else {
+      const wanEdge = pos(internetNode.x, internetNode.y, 90, internetNode.r + 4)
+      const gwTop = { x: gatewayNode.x, y: gatewayNode.y - gatewayNode.r }
+      const d = `M ${wanEdge.x} ${wanEdge.y} C ${wanEdge.x} ${(wanEdge.y + gwTop.y) / 2}, ${gwTop.x} ${(wanEdge.y + gwTop.y) / 2}, ${gwTop.x} ${gwTop.y}`
+      links.push({
+        id: 'wan', kind: 'wan',
+        d,
+        lx: internetNode.x + 18, ly: Math.round((wanEdge.y + gwTop.y) / 2), label: `Fibra ${wan.plan} · ${wan.latencyMs} ms`,
+        width: 3, ...flowFor(600),
+        from: 'internet', to: gatewayNode.id,
+      })
+    }
     // #1042: el módem/ONT aguas arriba cuelga de Internet, junto a la línea WAN.
     if (wanPeerChip) {
       const a = pos(internetNode.x, internetNode.y, angleTo(internetNode.x, internetNode.y, wanPeerChip.x, wanPeerChip.y), internetNode.r + 2)
@@ -2296,6 +2351,7 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
     switchNodes,
     routerNodes,
     internetNode,
+    modemNode,
     peerNodes,
     hiddenPeers,
     chips,
