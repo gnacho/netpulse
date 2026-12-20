@@ -10,10 +10,11 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import { useNavigate } from 'react-router'
 import { animate, motion, useReducedMotion } from 'framer-motion'
-import { Cloud, Laptop, Router as RouterIcon, Server, ShipWheel, Smartphone, Tag } from 'lucide-react'
+import { Cloud, Laptop, Network, Router as RouterIcon, Server, ShipWheel, Smartphone, Tablet, Tag } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { manufacturerLabel, relTime, roleLabel } from '@/i18n'
-import type { Device, DistributionNode, Router, WanInfo, WGPeer } from '@/data/mock'
+import type { Device, DistributionNode, PeerType, Router, WanInfo, WGPeer } from '@/data/mock'
 import { fmtEs } from '@/data/mock'
 import { StatusPill } from '@/components/StatusPill'
 import { Switch } from '@/components/ui/switch'
@@ -73,6 +74,19 @@ const MIN_W = VB_W / 2
 const MAX_W = VB_W * 2
 /** Chip "+N" de peers WG que exceden las 4 coordenadas canónicas (zona de
  *  peers, entre la órbita de Internet y el peer interior derecho) */
+/** Icono por tipo de peer (#2461). Antes era `type === 'movil' ? Smartphone :
+ *  Laptop`, que dibujaba un túnel de sitio como el portátil de alguien, justo
+ *  debajo del comentario de #1440 que presume de que una caída site-to-site ya
+ *  no queda invisible. Al ser `Record<PeerType, ...>`, un tipo de peer nuevo
+ *  rompe `tsc -b` en vez de salir dibujado como un portátil por descarte. */
+const PEER_ICONS: Record<PeerType, LucideIcon> = {
+  movil: Smartphone,
+  portatil: Laptop,
+  tablet: Tablet,
+  sitio: Network,
+  desconocido: Laptop,
+}
+
 const PEERS_OVERFLOW_COORD = { x: 560, y: 26 }
 
 function clamp(v: number, min: number, max: number) {
@@ -1513,7 +1527,7 @@ export function TopologyMap({
             handshake reciente sigue en el mapa, atenuado, con borde discontinuo
             y sin túnel: una caída site-to-site ya no queda invisible. */}
         {peerNodes.map((node, i) => {
-          const PeerIcon = node.peer.type === 'movil' ? Smartphone : Laptop
+          const PeerIcon = PEER_ICONS[node.peer.type] ?? Laptop
           const down = !node.peer.active
           return (
             <g key={node.id} transform={`translate(${node.x} ${node.y})`}>

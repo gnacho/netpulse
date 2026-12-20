@@ -7,6 +7,7 @@ package adapters
 import (
 	"encoding/base64"
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -321,6 +322,35 @@ func WGPeerKey(pubkey string) string {
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
+// carriesNetwork dice si la lista de allowed IPs de un peer enruta alguna RED,
+// que es lo que distingue el otro extremo de un túnel de sitio de un cliente
+// que solo trae su propia dirección de túnel (#2461).
+//
+// Cuentan como red los prefijos estrictamente entre /0 y el ancho del host:
+//   - /32 en IPv4 y /128 en IPv6 son un host, que es lo que trae un móvil.
+//   - /0 es "todo el tráfico", no un sitio: en el lado servidor significa que
+//     ese peer se come el enrutado entero, y llamarlo sitio sería adivinar.
+//
+// Una entrada que no parsea se ignora en vez de contar: firmwares raros meten
+// cosas que no son prefijos (AmneziaWG, "(none)"), y ante la duda el peer se
+// queda como estaba.
+func carriesNetwork(allowedIPs string) bool {
+	for _, raw := range strings.Split(allowedIPs, ",") {
+		entry := strings.TrimSpace(raw)
+		if entry == "" {
+			continue
+		}
+		pfx, err := netip.ParsePrefix(entry)
+		if err != nil {
+			continue
+		}
+		if pfx.Bits() > 0 && pfx.Bits() < pfx.Addr().BitLen() {
+			return true
+		}
+	}
+	return false
+}
+
 // buildWGPeer convierte un peer del dump en un WGPeer, resolviendo el nombre
 // con la prioridad de siempre (nombre de device NetPulse → description UCI →
 // nombre del config wireguard_server (GL.iNet) → tunnelIP → "Peer <pubkey8>",
@@ -356,6 +386,15 @@ func buildWGPeer(p WGDumpPeer, peerNames map[string]WGPeerName, descs map[string
 		}
 	}
 	typ := named.Type
+	if typ == "" && carriesNetwork(p.AllowedIPs) {
+		// #2461: un peer que enruta una RED entera (no solo su propia IP de
+		// túnel) es el otro extremo de un túnel de sitio, no un móvil. El
+		// tipo salía siempre de casar la IP del túnel con un device de la
+		// LAN, cosa que un sitio remoto nunca cumple, así que "sitio" era
+		// inalcanzable fuera del dataset demo. El etiquetado del operador
+		// sigue mandando: esto solo rellena el hueco.
+		typ = "sitio"
+	}
 	if typ == "" {
 		typ = "desconocido"
 	}
