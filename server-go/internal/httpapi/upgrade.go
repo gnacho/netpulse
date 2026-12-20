@@ -479,8 +479,12 @@ func (s *server) agentTokenExists(slug string) bool {
 
 // upgradeAllItem es el resultado por slug de POST /api/agents/upgrade-all.
 type upgradeAllItem struct {
-	Slug     string `json:"slug"`
-	Status   string `json:"status"` // "sent" | "not_connected" | "up_to_date"
+	Slug string `json:"slug"`
+	// Status: "sent" | "queued" | "not_connected" | "up_to_date" |
+	// "insecure_transport" | "not_openwrt" | "reinstalled" | "reinstall_failed".
+	// Decía solo los tres primeros valores, cuando el handler produce los ocho
+	// desde hace varias issues (#2463).
+	Status   string `json:"status"`
 	Version  string `json:"version,omitempty"`
 	Upgraded bool   `json:"upgraded"`
 }
@@ -554,7 +558,7 @@ func (s *server) handleAgentsUpgradeAll(w http.ResponseWriter, r *http.Request) 
 		}
 		out = append(out, item)
 	}
-	queued, external, reinstalled, failed := 0, 0, 0, 0
+	queued, external, reinstalled, failed, insecure := 0, 0, 0, 0, 0
 	for _, it := range out {
 		switch it.Status {
 		case "queued":
@@ -565,9 +569,15 @@ func (s *server) handleAgentsUpgradeAll(w http.ResponseWriter, r *http.Request) 
 			reinstalled++
 		case "reinstall_failed":
 			failed++
+		case "insecure_transport":
+			// #2463: este case faltaba, así que una unidad rechazada por
+			// hablar HTTP no entraba en ningún contador y el resumen salía
+			// "upgrade enviado a 0 de N agentes" sin decir por qué, con el
+			// log igual de mudo. Es el único desenlace que no tenía cláusula.
+			insecure++
 		}
 	}
-	log.Printf("[netpulse] upgrade-all: %d/%d sent, %d reinstalled, %d failed, %d queued, %d external", sent, len(out), reinstalled, failed, queued, external)
+	log.Printf("[netpulse] upgrade-all: %d/%d sent, %d reinstalled, %d failed, %d queued, %d external, %d insecure", sent, len(out), reinstalled, failed, queued, external, insecure)
 	msg := fmt.Sprintf("upgrade enviado a %d de %d agentes", sent, len(out))
 	if reinstalled > 0 {
 		msg += fmt.Sprintf(", %d reinstalados por SSH", reinstalled)
@@ -580,6 +590,9 @@ func (s *server) handleAgentsUpgradeAll(w http.ResponseWriter, r *http.Request) 
 	}
 	if external > 0 {
 		msg += fmt.Sprintf(", %d externos sin acción", external)
+	}
+	if insecure > 0 {
+		msg += fmt.Sprintf(", %d rechazados por seguir en HTTP", insecure)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"agents":           out,

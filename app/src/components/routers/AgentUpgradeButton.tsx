@@ -12,7 +12,7 @@ interface AgentUpgradeButtonProps {
   className?: string
 }
 
-type UpgradeState = 'idle' | 'busy' | 'sent' | 'queued' | 'not_connected' | 'fail'
+type UpgradeState = 'idle' | 'busy' | 'sent' | 'queued' | 'not_connected' | 'insecure_transport' | 'fail'
 
 // TFunction de i18next 27: la firma manual no era asignable a t.
 type StepT = TFunction
@@ -138,6 +138,9 @@ export function AgentUpgradeButton({ agent, className }: AgentUpgradeButtonProps
     : state === 'sent' ? t('routers.agent.upgradeSent')
     : state === 'queued' ? t('routers.agent.upgradeQueued')
     : state === 'not_connected' ? t('routers.agent.upgradeNotConnected')
+    // #2463: el agente SÍ está conectado; lo que falta es HTTPS. Decirle
+    // "no conectado" mandaba a mirar el stream en vez del transporte.
+    : state === 'insecure_transport' ? t('routers.agent.upgradeInsecure')
     : state === 'fail' || liveFailed ? t('routers.agent.upgradeFail')
     : isNetgrip ? t('routers.agent.upgradeNetgrip')
     : t('routers.agent.upgrade')
@@ -147,7 +150,11 @@ export function AgentUpgradeButton({ agent, className }: AgentUpgradeButtonProps
     setState('busy')
     const res = await upgradeAgent(agent.slug)
     const next: UpgradeState =
-      res === 'sent' ? 'sent' : res === 'queued' ? 'queued' : res === 'not_connected' ? 'not_connected' : 'fail'
+      res === 'sent' ? 'sent'
+      : res === 'queued' ? 'queued'
+      : res === 'not_connected' ? 'not_connected'
+      : res === 'insecure_transport' ? 'insecure_transport'
+      : 'fail'
     setState(next)
     // Traer el paso "requested"/"queued" cuanto antes: encadena el sondeo rápido.
     if (next === 'sent' || next === 'queued') void refreshAgents()
@@ -159,12 +166,12 @@ export function AgentUpgradeButton({ agent, className }: AgentUpgradeButtonProps
       type="button"
       onClick={onClick}
       disabled={state === 'busy' || live !== undefined}
-      title={liveFailed ? agent.upgrade?.error || t('routers.agent.upgradeFail') : live?.step === 'queued' ? t('routers.agent.upgradeQueuedTip') : isNetgrip ? t('routers.agent.upgradeNetgripTip', { version: agent.version ?? '?' }) : t('routers.agent.upgradeTip', { version: agent.version ?? '?' })}
+      title={liveFailed ? agent.upgrade?.error || t('routers.agent.upgradeFail') : state === 'insecure_transport' ? t('routers.agent.upgradeInsecureTip') : live?.step === 'queued' ? t('routers.agent.upgradeQueuedTip') : isNetgrip ? t('routers.agent.upgradeNetgripTip', { version: agent.version ?? '?' }) : t('routers.agent.upgradeTip', { version: agent.version ?? '?' })}
       className={cn(
         'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-50',
         state === 'sent' || justDone ? 'bg-ok text-canvas'
         : state === 'queued' ? 'bg-accent-soft text-accent'
-        : state === 'fail' || state === 'not_connected' || liveFailed ? 'bg-danger text-canvas'
+        : state === 'fail' || state === 'not_connected' || state === 'insecure_transport' || liveFailed ? 'bg-danger text-canvas'
         : 'bg-accent text-canvas',
         className,
       )}

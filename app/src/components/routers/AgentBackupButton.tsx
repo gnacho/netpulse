@@ -16,7 +16,7 @@ interface AgentBackupButtonProps {
   className?: string
 }
 
-type BackupState = 'idle' | 'busy' | 'waiting' | 'done' | 'timeout' | 'not_connected' | 'fail'
+type BackupState = 'idle' | 'busy' | 'waiting' | 'done' | 'timeout' | 'not_connected' | 'insecure_transport' | 'fail'
 
 /** Espera máxima del snapshot: sysupgrade -b + subida del tar.gz (#1462). */
 const BACKUP_WAIT_S = 45
@@ -33,7 +33,12 @@ const BACKUP_WAIT_S = 45
  *                   aparezca una entrada con ts posterior al clic
  *   done          → la entrada apareció (flash verde)
  *   timeout       → 45 s sin entrada nueva (el agente falló en silencio)
- *   not_connected → 409, agente sin SSE (a diferencia del upgrade no se encola)
+ *   not_connected → 409 "not_connected", agente sin SSE (a diferencia del
+ *                   upgrade no se encola)
+ *   insecure_transport → 409 "insecure_agent_transport" (#2463): el agente SÍ
+ *                   está conectado, pero el panel va por HTTP y los comandos
+ *                   privilegiados exigen HTTPS. Solo llega aquí sin vía SSH;
+ *                   con SSH disponible se usa esa, como con not_connected
  *   fail          → petición fallida (red, 4xx/5xx)
  */
 export function AgentBackupButton({ agent, routerId, allowSsh = false, className }: AgentBackupButtonProps) {
@@ -94,6 +99,7 @@ export function AgentBackupButton({ agent, routerId, allowSsh = false, className
     : state === 'done' ? t('routers.agent.backupDone')
     : state === 'timeout' ? t('routers.agent.backupTimeout')
     : state === 'not_connected' ? t('routers.agent.backupNotConnected')
+    : state === 'insecure_transport' ? t('routers.agent.backupInsecure')
     : state === 'fail' ? t('routers.agent.backupFail')
     : t('routers.agent.backup')
 
@@ -123,10 +129,17 @@ export function AgentBackupButton({ agent, routerId, allowSsh = false, className
         if (res === 'sent') {
           setClickTs(Date.now())
           setState('waiting')
-        } else if (res === 'not_connected' && allowSsh) {
+        } else if ((res === 'not_connected' || res === 'insecure_transport') && allowSsh) {
+          // #2463: el rechazo por transporte inseguro también tiene salida por
+          // SSH, igual que la falta de stream: el comando no sale por SSE pero
+          // la copia sí se puede hacer, así que no hay razón para degradar a
+          // un mensaje de error teniendo la vía abierta.
           await viaSsh(routerId)
         } else if (res === 'not_connected') {
           setState('not_connected')
+          toIdle(6000)
+        } else if (res === 'insecure_transport') {
+          setState('insecure_transport')
           toIdle(6000)
         } else {
           setState('fail')
@@ -138,7 +151,7 @@ export function AgentBackupButton({ agent, routerId, allowSsh = false, className
       className={cn(
         'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-50',
         state === 'done' ? 'bg-ok text-canvas'
-        : state === 'timeout' || state === 'not_connected' || state === 'fail' ? 'bg-danger text-canvas'
+        : state === 'timeout' || state === 'not_connected' || state === 'insecure_transport' || state === 'fail' ? 'bg-danger text-canvas'
         : 'bg-accent-soft text-accent',
         className,
       )}

@@ -241,14 +241,14 @@ export interface NetPulseApi extends NetPulseData {
    * que se actualice con el binario embebido del servidor. Resuelve el estado
    * del envío; null si la petición falló (demo siempre null).
    */
-  upgradeAgent: (slug: string) => Promise<'sent' | 'queued' | 'not_connected' | null>
+  upgradeAgent: (slug: string) => Promise<'sent' | 'queued' | 'not_connected' | 'insecure_transport' | null>
   /**
    * #1462: POST /api/agents/{slug}/backup — pide al agente un snapshot
    * standalone de su config (evento SSE "config_backup"). 202 enviado, 409 no
    * conectado (a diferencia del upgrade NO se encola: un backup no es
    * imperativo). null si la petición falló (demo siempre null).
    */
-  backupAgent: (slug: string) => Promise<'sent' | 'not_connected' | null>
+  backupAgent: (slug: string) => Promise<'sent' | 'not_connected' | 'insecure_transport' | null>
   /** #1899: copia de config por SSH en una unidad OpenWrt sin agente. */
   backupRouterSsh: (routerId: string) => Promise<{ ok: boolean; error?: string } | null>
   /**
@@ -424,6 +424,18 @@ export const EMPTY_EXTRAS: RouterExtras = {
 // ---------------------------------------------------------------------------
 // Utilidades de red / demo
 // ---------------------------------------------------------------------------
+
+/** Código de error de un 409 de comando de agente (#2463). El servidor manda
+ * `{"error": "<code>"}` vía `writeError`, y los handlers de upgrade y backup
+ * usan el mismo status para dos cosas distintas: `not_connected` (sin stream
+ * SSE) e `insecure_agent_transport` (conectado, pero el panel va por HTTP y
+ * los comandos privilegiados exigen HTTPS salvo opt-in explícito). Devuelve
+ * cadena vacía si el cuerpo no es el esperado, de modo que quien llama cae en
+ * su comportamiento de siempre. */
+async function conflictCode(res: Response): Promise<string> {
+  const body = (await res.json().catch(() => null)) as { error?: string } | null
+  return body?.error ?? ''
+}
 
 /** Redirect compartido 401 → /login (evento para AuthGate + assign). Lo usan
  * el provider y las páginas que hacen fetch directo (Roaming, UsteerPanel). */
@@ -1288,7 +1300,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
    * red/4xx-5xx/demo. Tras enviarlo, el agente se reinicia solo; el próximo
    * poll de agentes (~30 s) refleja la versión nueva y updateAvailable=false.
    */
-  const upgradeAgent = useCallback(async (slug: string): Promise<'sent' | 'queued' | 'not_connected' | null> => {
+  const upgradeAgent = useCallback(async (slug: string): Promise<'sent' | 'queued' | 'not_connected' | 'insecure_transport' | null> => {
     if (modeRef.current !== 'live') return null
     try {
       const res = await fetch(`/api/agents/${encodeURIComponent(slug)}/upgrade`, {
@@ -1296,7 +1308,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         signal: AbortSignal.timeout(30_000),
       })
       if (res.status === 401) redirectLogin()
-      if (res.status === 409) return 'not_connected'
+      // #2463: el 409 llega con DOS códigos y antes se colapsaban en
+      // "no conectado". El rechazo por transporte inseguro ocurre con el
+      // agente conectado (SendPrivileged solo lo mira tras encontrar la
+      // conexión), así que ese mensaje era falso y además desviaba el
+      // diagnóstico hacia el stream en vez de hacia el panel en HTTP.
+      if (res.status === 409) return (await conflictCode(res)) === 'insecure_agent_transport' ? 'insecure_transport' : 'not_connected'
       if (!res.ok) return null
       // 202: el comando salió por SSE o quedó encolado hasta que el
       // agente vuelva a conectar (#284).
@@ -1307,7 +1324,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  const backupAgent = useCallback(async (slug: string): Promise<'sent' | 'not_connected' | null> => {
+  const backupAgent = useCallback(async (slug: string): Promise<'sent' | 'not_connected' | 'insecure_transport' | null> => {
     if (modeRef.current !== 'live') return null
     try {
       const res = await fetch(`/api/agents/${encodeURIComponent(slug)}/backup`, {
@@ -1315,7 +1332,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         signal: AbortSignal.timeout(30_000),
       })
       if (res.status === 401) redirectLogin()
-      if (res.status === 409) return 'not_connected'
+      // #2463: mismo 409 de dos cabezas que en el upgrade (handleAgentBackup
+      // devuelve los dos códigos).
+      if (res.status === 409) return (await conflictCode(res)) === 'insecure_agent_transport' ? 'insecure_transport' : 'not_connected'
       if (!res.ok) return null
       // 202: el comando salió por SSE. El resultado real se ve al aparecer
       // la entrada nueva en GET /api/firmware-backups/{routerId} (el agente
