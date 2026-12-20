@@ -28,6 +28,9 @@ jobs:
       - name: ESLint (app)
         working-directory: app
         run: npm ci --no-audit --no-fund && npm run lint
+      - name: Tests del modelo (app)
+        working-directory: app
+        run: npm run test
 
   build:
     runs-on: ubuntu-latest

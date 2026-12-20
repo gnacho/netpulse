@@ -15,6 +15,7 @@ check: frontend agents server agent
 frontend:
 	cd app && $(NPM) ci --no-audit --no-fund
 	cd app && $(NPM) run lint
+	cd app && $(NPM) run test
 	cd app && $(NPM) run build
 	rm -rf server-go/internal/staticspa/dist
 	cp -r app/dist server-go/internal/staticspa/dist
