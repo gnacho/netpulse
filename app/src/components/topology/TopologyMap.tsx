@@ -23,7 +23,7 @@ import { DEVICE_ICONS, deviceIcon, workloadIcon } from '@/components/DeviceRow'
 import { fmtTemp, useTempUnit } from '@/lib/temperature'
 import { cn } from '@/lib/utils'
 import type { ChipNode, DistNodeView, RouterNode, TopologyModel } from './model'
-import { COLOR, VB_H, VB_W, bandColor, linkColor, statusColor, workloadRunning } from './model'
+import { CANVAS, COLOR, VB_H, VB_W, bandColor, fitView, linkColor, statusColor, workloadRunning } from './model'
 import { buildStandaloneSvg, downloadBlob, svgToPngBlob } from './export'
 
 /** Nombre preferente de un puerto: la etiqueta LuCI si existe, si no el id
@@ -68,7 +68,11 @@ export interface View {
   h: number
 }
 
-const INITIAL_VIEW: View = { x: 0, y: 0, w: VB_W, h: VB_H }
+/** Vista de partida mientras no hay nada medido: el lienzo declarado. Lo que
+ *  de verdad se aplica al montar y al restablecer es `fitView` de la caja
+ *  dibujada, que contiene este lienzo y además los nodos que el layout coloca
+ *  fuera de él (#2469). */
+const INITIAL_VIEW: View = { ...CANVAS }
 /** zoom 2×–0.5× */
 const MIN_W = VB_W / 2
 const MAX_W = VB_W * 2
@@ -96,11 +100,16 @@ function clamp(v: number, min: number, max: number) {
 function clampView(v: View): View {
   const w = clamp(v.w, MIN_W, MAX_W)
   const h = w * (VB_H / VB_W)
+  // Los topes de paneo se ensanchan con la vista: una vista más grande que el
+  // lienzo (la que encaja el contenido, #2469) no cabía dentro de los topes
+  // fijos y el clamp la desplazaba, recortando justo lo que venía a enseñar.
+  const extraW = Math.max(0, w - VB_W)
+  const extraH = Math.max(0, h - VB_H)
   return {
     w,
     h,
-    x: clamp(v.x, -VB_W / 2, VB_W * 1.5 - w),
-    y: clamp(v.y, -VB_H / 2, VB_H * 1.5 - h),
+    x: clamp(v.x, -VB_W / 2 - extraW, VB_W * 1.5 - w + extraW),
+    y: clamp(v.y, -VB_H / 2 - extraH, VB_H * 1.5 - h + extraH),
   }
 }
 
@@ -753,11 +762,43 @@ export function TopologyMap({
     persistView(cv)
   }, [persistView])
 
+  /** Vista que contiene todo lo dibujado (#2469). Se mide sobre el SVG vivo
+   *  porque solo el navegador sabe lo que ocupan textos e iconos; fitView usa
+   *  el lienzo declarado como suelo, así que un mapa que cabe no se mueve. */
+  const fitRef = useRef<View>({ ...INITIAL_VIEW })
+  const medirEncaje = useCallback((): View => {
+    const svg = svgRef.current
+    if (!svg) return fitRef.current
+    try {
+      const bb = svg.getBBox()
+      fitRef.current = fitView({ x: bb.x, y: bb.y, w: bb.width, h: bb.height })
+    } catch {
+      /* sin layout: se queda la última medida (o el lienzo) */
+    }
+    return fitRef.current
+  }, [])
+
   // El SVG declara INITIAL_VIEW en el JSX; al montar se aplica la vista
   // guardada (issue #777) en cuanto existe el ref.
   useEffect(() => {
     applyView(viewRef.current)
   }, [applyView])
+
+  // Sin vista guardada, el encuadre de partida es el del contenido. Hay que
+  // medir DESPUÉS de las animaciones de entrada: mientras los nodos entran, la
+  // caja todavía no es la definitiva y saldría un encuadre corto.
+  useEffect(() => {
+    if (initialView) return // el usuario tiene su vista: no se le toca
+    applyView(medirEncaje())
+    const base = { ...viewRef.current } // ya pasada por clampView
+    const t = window.setTimeout(() => {
+      // Si entretanto hubo pan o zoom, el encuadre es cosa del usuario.
+      const v = viewRef.current
+      if (v.x !== base.x || v.y !== base.y || v.w !== base.w || v.h !== base.h) return
+      applyView(medirEncaje())
+    }, reduce ? 150 : 1800)
+    return () => window.clearTimeout(t)
+  }, [initialView, applyView, medirEncaje, reduce])
 
   const zoomAt = useCallback(
     (clientX: number, clientY: number, factor: number) => {
@@ -792,8 +833,11 @@ export function TopologyMap({
 
   const resetView = useCallback(() => {
     const from = { ...viewRef.current }
+    // "Restablecer vista" vuelve al mapa entero, que es la caja dibujada y no
+    // el lienzo declarado: si no, el botón devolvía a una vista que recorta.
+    const to = medirEncaje()
     if (reduce) {
-      applyView({ ...INITIAL_VIEW })
+      applyView({ ...to })
       return
     }
     animate(0, 1, {
@@ -801,14 +845,14 @@ export function TopologyMap({
       ease: [0.16, 1, 0.3, 1],
       onUpdate: (t) => {
         applyView({
-          x: from.x + (INITIAL_VIEW.x - from.x) * t,
-          y: from.y + (INITIAL_VIEW.y - from.y) * t,
-          w: from.w + (INITIAL_VIEW.w - from.w) * t,
-          h: from.h + (INITIAL_VIEW.h - from.h) * t,
+          x: from.x + (to.x - from.x) * t,
+          y: from.y + (to.y - from.y) * t,
+          w: from.w + (to.w - from.w) * t,
+          h: from.h + (to.h - from.h) * t,
         })
       },
     })
-  }, [applyView, reduce])
+  }, [applyView, medirEncaje, reduce])
 
   // #2344: centra y encuadra la vista en un punto del mapa. El layout no se
   // toca (solo la vista); radius decide el encuadre (chip pequeno, router

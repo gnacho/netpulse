@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildTopologyModel } from './model'
+import { VB_H, VB_W, buildTopologyModel, fitView } from './model'
 import type { Device, DistributionNode, Router, WanInfo, WGPeer, WireGuardStats } from '@/data/mock'
 
 const wan: WanInfo = {
@@ -506,3 +506,79 @@ test('la tabla de enlaces no anuncia velocidad de cable por un túnel', () => {
   assert.equal(filaCable?.type, 'common.cable', 'un AP de casa sigue siendo cable')
   assert.equal(filaCable?.tone, 'ok')
 })
+
+// ---------------------------------------------------------------------------
+// #2469: la vista encaja el contenido, no el lienzo declarado
+// ---------------------------------------------------------------------------
+
+test('fitView: sin medida devuelve el lienzo declarado', () => {
+  assert.deepEqual(fitView(null), { x: 0, y: 0, w: VB_W, h: VB_H })
+  assert.deepEqual(fitView({ x: 0, y: 0, w: 0, h: 0 }), { x: 0, y: 0, w: VB_W, h: VB_H })
+})
+
+test('fitView: un mapa que cabe conserva EXACTAMENTE el encuadre de siempre', () => {
+  // Si el contenido entra en el lienzo con su margen, nadie ve un cambio de
+  // zoom: el lienzo es el suelo, no una sugerencia.
+  const dentro = fitView({ x: 120, y: 90, w: 760, h: 650 })
+  assert.deepEqual(dentro, { x: 0, y: 0, w: VB_W, h: VB_H })
+})
+
+test('fitView: toda caja medida cabe entera en la vista', () => {
+  const casos = {
+    // Medido con svg.getBBox() sobre el mapa vivo de la demo: dos chips de
+    // cliente llegan a x 1051 y el nodo de Internet asoma por y -31.
+    demo: { x: 55, y: -31, w: 996, h: 781 },
+    // Una flota con mas nodos de los que caben: el abanico de hubs y los
+    // anillos colocan por formula desde el centro, asi que el desborde crece.
+    alta: { x: 200, y: -500, w: 500, h: 1800 },
+    ancha: { x: -400, y: 10, w: 1900, h: 400 },
+    desplazada: { x: -300, y: -200, w: 1200, h: 900 },
+  }
+  for (const [nombre, c] of Object.entries(casos)) {
+    const v = fitView(c)
+    assert.ok(v.x <= c.x, `${nombre}: recorta por la izquierda (${v.x} > ${c.x})`)
+    assert.ok(v.y <= c.y, `${nombre}: recorta por arriba (${v.y} > ${c.y})`)
+    assert.ok(v.x + v.w >= c.x + c.w, `${nombre}: recorta por la derecha (${v.x + v.w} < ${c.x + c.w})`)
+    assert.ok(v.y + v.h >= c.y + c.h, `${nombre}: recorta por abajo (${v.y + v.h} < ${c.y + c.h})`)
+    // Y sigue conteniendo el lienzo declarado: no se pierde nada de lo de antes.
+    assert.ok(v.x <= 0 && v.y <= 0 && v.x + v.w >= VB_W && v.y + v.h >= VB_H, `${nombre}: la vista ya no contiene el lienzo`)
+  }
+})
+
+test('fitView: sin suelo encuadra solo lo dibujado (el fichero exportado)', () => {
+  // Una red pequena exportada no viaja rodeada de la franja vacia del lienzo.
+  const pequena = { x: 400, y: 300, w: 200, h: 150 }
+  const foto = fitView(pequena, { suelo: false })
+  assert.ok(foto.w < VB_W, `el fichero sigue arrastrando el lienzo (${foto.w})`)
+  assert.ok(foto.x <= pequena.x && foto.y <= pequena.y, 'recorta la red pequena')
+  assert.ok(foto.x + foto.w >= pequena.x + pequena.w && foto.y + foto.h >= pequena.y + pequena.h, 'recorta la red pequena')
+  assert.equal(foto.h, foto.w * (VB_H / VB_W), 'el fichero pierde la proporción del mapa')
+  // Y en pantalla ese mismo mapa no se acerca: el suelo es el de siempre.
+  assert.deepEqual(fitView(pequena), { x: 0, y: 0, w: VB_W, h: VB_H })
+})
+
+test('fitView: mantiene la proporción del lienzo', () => {
+  for (const caso of [
+    { x: 55, y: -31, w: 996, h: 781 },
+    { x: -400, y: 10, w: 900, h: 400 },
+    { x: 200, y: -500, w: 500, h: 1800 },
+  ]) {
+    const v = fitView(caso)
+    // Exacta, no aproximada: clampView deriva el alto del ancho con esta misma
+    // cuenta, así que la vista encajada tiene que ser punto fijo del clamp y no
+    // moverse sola en cuanto se aplica.
+    assert.equal(v.h, v.w * (VB_H / VB_W), `proporción en ${JSON.stringify(caso)}`)
+  }
+})
+
+test('fitView: el latido de los anillos no cambia el encuadre', () => {
+  // Los anillos del nodo de Internet y los de los chips animan en bucle, asi
+  // que la caja medida respira: muestreada cada 250 ms sobre la misma
+  // topologia da desde {y -18, w 985} hasta {y -31, w 996}. Dos medidas de lo
+  // mismo no pueden dar dos encuadres distintos, o el zoom de la portada (y el
+  // del usuario) cambia segun el instante en que se mire.
+  const pronto = fitView({ x: 55, y: -18, w: 984.9, h: 767.8 })
+  const tarde = fitView({ x: 55, y: -31.4, w: 995.9, h: 781.4 })
+  assert.deepEqual(pronto, tarde, 'el encuadre depende de la fase de la animacion')
+})
+

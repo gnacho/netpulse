@@ -9,6 +9,8 @@
  * mapa en pantalla no se toca.
  */
 
+import { type Box, fitView } from './model'
+
 const MAC_RE = /\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b/g
 const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g
 
@@ -47,6 +49,21 @@ export function stripAddresses(value: string): string {
 
 /** Serializa el SVG del mapa como fichero autonomo, sin MAC ni IP. */
 export function buildStandaloneSvg(svg: SVGSVGElement): string {
+  // Caja del fichero: lo que el mapa dibuja de verdad, no el lienzo declarado
+  // (#2469). Se mide sobre el SVG vivo porque solo el navegador sabe lo que
+  // ocupan los textos y los iconos; si la medida no esta disponible, fitView
+  // devuelve el lienzo y el fichero sale como salia antes.
+  let medida: Box | null = null
+  try {
+    const bb = svg.getBBox()
+    medida = { x: bb.x, y: bb.y, w: bb.width, h: bb.height }
+  } catch {
+    /* sin layout (jsdom, SVG oculto): se exporta el lienzo declarado */
+  }
+  // Sin suelo: el fichero encuadra lo dibujado, no el lienzo declarado. Una
+  // red pequena no tiene por que viajar rodeada de la franja vacia del canvas.
+  const caja = fitView(medida, { suelo: false })
+
   const clone = svg.cloneNode(true) as SVGSVGElement
   const liveEls = [svg, ...Array.from(svg.querySelectorAll('*'))]
   const cloneEls = [clone, ...Array.from(clone.querySelectorAll('*'))]
@@ -70,11 +87,14 @@ export function buildStandaloneSvg(svg: SVGSVGElement): string {
     window.getComputedStyle(svg).backgroundColor !== 'rgba(0, 0, 0, 0)'
       ? window.getComputedStyle(svg).backgroundColor
       : window.getComputedStyle(document.body).backgroundColor || '#0b1220'
+  // El fondo cubre la caja exportada en coordenadas del mapa: con "100%" sobre
+  // un viewBox que empieza en negativo, la franja de fuera del lienzo se queda
+  // sin pintar y el fichero sale con una banda transparente.
   const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
-  rect.setAttribute('x', '0')
-  rect.setAttribute('y', '0')
-  rect.setAttribute('width', '100%')
-  rect.setAttribute('height', '100%')
+  rect.setAttribute('x', String(caja.x))
+  rect.setAttribute('y', String(caja.y))
+  rect.setAttribute('width', String(caja.w))
+  rect.setAttribute('height', String(caja.h))
   rect.setAttribute('fill', bg)
   clone.insertBefore(rect, clone.firstChild)
 
@@ -109,12 +129,14 @@ export function buildStandaloneSvg(svg: SVGSVGElement): string {
     node = walker.nextNode()
   }
 
-  // 5. Lienzo completo del mapa (no solo el zoom actual) y xmlns para que el
-  //    fichero abra en cualquier visor.
+  // 5. Mapa completo (no solo el zoom actual) y xmlns para que el fichero abra
+  //    en cualquier visor. "Completo" es la caja medida: el viewBox fijo de
+  //    antes decia ser el lienzo entero y recortaba los nodos que el layout
+  //    coloca fuera de el (#2469).
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
-  clone.setAttribute('viewBox', '0 0 1000 850')
-  clone.setAttribute('width', '1000')
-  clone.setAttribute('height', '850')
+  clone.setAttribute('viewBox', `${caja.x} ${caja.y} ${caja.w} ${caja.h}`)
+  clone.setAttribute('width', String(caja.w))
+  clone.setAttribute('height', String(caja.h))
   clone.removeAttribute('style') // el style del svg en pantalla es del contenedor
   clone.setAttribute('style', `background:${bg}`)
 
@@ -129,8 +151,13 @@ export function svgToPngBlob(svgText: string, scale = 2): Promise<Blob | null> {
     const img = new Image()
     img.onload = () => {
       const canvas = document.createElement('canvas')
-      canvas.width = Math.round(1000 * scale)
-      canvas.height = Math.round(850 * scale)
+      // Del propio fichero, no del lienzo declarado: desde #2469 el SVG se
+      // encuadra a lo dibujado y escribir 1000x850 aqui rasterizaba el mapa a
+      // una resolucion que ya no es la suya.
+      const w = img.naturalWidth || img.width || 1000
+      const h = img.naturalHeight || img.height || 850
+      canvas.width = Math.round(w * scale)
+      canvas.height = Math.round(h * scale)
       const ctx = canvas.getContext('2d')
       if (!ctx) {
         URL.revokeObjectURL(url)
