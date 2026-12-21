@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { VB_H, VB_W, buildTopologyModel, fitView } from './model'
+import { MAX_W, VB_H, VB_W, buildTopologyModel, clampView, fitView } from './model'
 import type { Device, DistributionNode, Router, WanInfo, WGPeer, WireGuardStats } from '@/data/mock'
 import canon from '@/data/demo-canon.json'
 
@@ -1166,4 +1166,55 @@ test('#2438: con el gateway sin etiquetar no hay sitios remotos que filtrar', ()
   const sinFiltro = buildTopologyModel({ routers, devices: dosSitiosDevices, wan, wireguard: wg })
   assert.equal(m.chips.length, sinFiltro.chips.length, 'el mapa es exactamente el de siempre')
   assert.equal(m.apNodes.length, sinFiltro.apNodes.length)
+})
+
+test('#2492: clampView no recorta el encuadre que fitView acaba de medir', () => {
+  // Medido sobre el código real antes del arreglo: con un tope duro de 2×
+  // el lienzo (2000 unidades), `fitView` medía bien y `clampView` cortaba
+  // justo después. Tres sitios miden 2650 (se quedaban en 2000, un 25% fuera)
+  // y una flota de veinte clientes por unidad mide 5100 (un 61% fuera). El
+  // encuadre inicial y el botón de restablecer enseñaban un mapa recortado y
+  // nada indicaba que hubiera nodos fuera: solo aparecían paneando.
+  for (const ancho of [2000, 2550, 3400, 5000]) {
+    const encaje = fitView({ x: 0, y: 0, w: ancho, h: ancho * 0.75 })
+    assert.ok(encaje.w > MAX_W, `el escenario ${ancho} ya no prueba nada: ${encaje.w} <= ${MAX_W}`)
+    const tras = clampView(encaje, encaje.w)
+    assert.equal(tras.w, encaje.w, `el encuadre de ${ancho} se recorta a ${tras.w}`)
+    assert.equal(tras.x, encaje.x, 'y tampoco se desplaza')
+    assert.equal(tras.y, encaje.y)
+  }
+})
+
+test('#2492: alejarse más allá de lo dibujado sigue topado', () => {
+  // El tope existe para algo: sin él, la rueda del ratón se va a mirar el
+  // vacío. Lo que cambia es la referencia, de un número fijo al contenido.
+  const encaje = fitView({ x: 0, y: 0, w: 3400, h: 2550 })
+  const pasado = clampView({ x: 0, y: 0, w: encaje.w * 3, h: encaje.h * 3 }, encaje.w)
+  assert.equal(pasado.w, encaje.w, 'no se puede alejar más de lo que hay dibujado')
+})
+
+test('#2492: en un mapa que cabe, el tope sigue siendo el de siempre', () => {
+  // Toda instalación de un solo sitio entra aquí: el contenido es más estrecho
+  // que el lienzo, y entonces el suelo de alejamiento sigue siendo 2× para que
+  // el mapa no quede encerrado en su propia caja.
+  const encaje = fitView({ x: 0, y: 0, w: 700, h: 500 })
+  assert.ok(encaje.w <= MAX_W)
+  const alejado = clampView({ x: 0, y: 0, w: 99_000, h: 74_250 }, encaje.w)
+  assert.equal(alejado.w, MAX_W, 'un mapa pequeño no puede quedarse sin margen de alejamiento')
+  // Y sin pasar nada, el comportamiento histórico intacto.
+  assert.equal(clampView({ x: 0, y: 0, w: 99_000, h: 74_250 }).w, MAX_W)
+  assert.equal(clampView({ x: 0, y: 0, w: 1, h: 1 }).w, VB_W / 2)
+})
+
+test('#2492: el alto de la vista sale del ancho, no de lo que le pasen', () => {
+  // El SVG tiene proporción fija, así que una vista con otra se vería
+  // estirada. El alto de entrada se descarta a propósito: si se respetara,
+  // bastaría una vista guardada con el alto editado a mano para deformar el
+  // mapa entero, y el encuadre medido llega con el alto de la CAJA, que casi
+  // nunca tiene la proporción del lienzo (15 sitios miden 5476 x 1282).
+  const deformada = clampView({ x: 0, y: 0, w: 1200, h: 99_999 })
+  assert.equal(deformada.h, 1200 * (VB_H / VB_W), 'el alto deja de derivarse del ancho')
+  const encajada = clampView({ x: 0, y: 0, w: 5476, h: 1282 }, 5476)
+  assert.equal(encajada.w, 5476)
+  assert.equal(encajada.h, 5476 * (VB_H / VB_W), 'una caja apaisada no puede salir apaisada')
 })
