@@ -114,6 +114,12 @@ type routerListItem struct {
 	// PollInterval (#2444): cadencia de sondeo de ESTA unidad en segundos.
 	// Se omite cuando es 0, que significa "sigue el global".
 	PollInterval int `json:"poll_interval,omitempty"`
+	// AgentInterval (#1476, expuesto en #2505): cada cuánto empuja el agente
+	// nativo de ESTA unidad. Se omite cuando es 0, que significa "usa el
+	// default del binario". Es la otra mitad de PollInterval: aquella manda
+	// sobre el sondeo que hace el servidor por SSH, esta sobre el push que
+	// hace el agente, y en un enlace medido hay que poder tocar ambas.
+	AgentInterval int `json:"agent_interval,omitempty"`
 	// SNMPv3 (#2042). Las passphrases nunca salen: solo si están guardadas.
 	SnmpVersion         string `json:"snmp_version"`
 	SnmpV3User          string `json:"snmp_v3_user,omitempty"`
@@ -146,6 +152,7 @@ func newRouterListItem(rt adapters.RouterConfig) routerListItem {
 		SnmpPort:           rt.SnmpPort,
 		SnmpPollInterval:   rt.SnmpPollInterval,
 		PollInterval:       rt.PollInterval,
+		AgentInterval:      rt.AgentInterval,
 		SnmpVersion:        normalizeSnmpVersion(rt.SnmpVersion),
 		SnmpV3User:         rt.SnmpV3User,
 		// Los protocolos y el nivel se devuelven porque no son secretos: la UI
@@ -230,6 +237,12 @@ type routerInput struct {
 	// PollInterval (#2444): segundos entre sondeos de la unidad. 0 = volver al
 	// global NETPULSE_POLL_INTERVAL.
 	PollInterval *int `json:"poll_interval"`
+	// AgentInterval (#2505): segundos entre pushes del agente nativo. 0 =
+	// volver al default del binario. La columna existía desde #1476 y el
+	// reinstalador ya la leía, pero no había forma de escribirla: el valor solo
+	// llega al agente cuando se le reinstala, así que la respuesta del PUT
+	// avisa de que hace falta reinstalarlo.
+	AgentInterval *int `json:"agent_interval"`
 	// SNMPv3 (#2042). "1" | "2c" | "3". Con v3 manda el bloque USM y la
 	// comunidad se ignora. Las passphrases son secretos: nil = no tocar y ""
 	// = borrar (mismo contrato que snmp_community).
@@ -543,6 +556,17 @@ func (s *server) handleAddConfigRouter(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// #2505: y la del agente, por la misma razón. Aquí no hace falta avisar de
+	// nada: el agente todavía no está instalado, así que el valor del alta es el
+	// que se le escribirá en su primera instalación.
+	addAgentInterval := 0
+	if in.AgentInterval != nil {
+		addAgentInterval = *in.AgentInterval
+		if addAgentInterval != 0 && (addAgentInterval < 10 || addAgentInterval > 86400) {
+			writeError(w, http.StatusBadRequest, "invalid_input", "agent_interval must be 0 (use the agent default) or between 10 and 86400")
+			return
+		}
+	}
 	for _, rt := range routerstore.ListRouters(s.db.DB) {
 		if rt.Host == host {
 			writeError(w, http.StatusConflict, "duplicate_host", "Ya hay un router con "+host)
@@ -598,7 +622,7 @@ func (s *server) handleAddConfigRouter(w http.ResponseWriter, r *http.Request) {
 		SnmpVersion: snmpVersion, SnmpV3User: snmpV3User, SnmpV3SecurityLevel: snmpSecLevel,
 		SnmpV3AuthProto: snmpAuthProto, SnmpV3AuthPass: snmpAuthPass,
 		SnmpV3PrivProto: snmpPrivProto, SnmpV3PrivPass: snmpPrivPass,
-		SSHPort: sshPort, PollInterval: addPollInterval,
+		SSHPort: sshPort, PollInterval: addPollInterval, AgentInterval: addAgentInterval,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error")
@@ -738,6 +762,27 @@ func (s *server) handleUpdateConfigRouter(w http.ResponseWriter, r *http.Request
 		}
 		pollInterval = &v
 	}
+	// #2505: mismo contrato que poll_interval, con el suelo en 10 s. Por debajo,
+	// el agente empujaría más veces de las que el servidor agrega, que es justo
+	// lo contrario de lo que se le pide en un enlace medido.
+	var agentInterval *int
+	// El valor que había, leído ANTES de escribir: la cadencia nueva solo llega
+	// al agente cuando se le reinstala, así que el panel necesita saber si este
+	// PUT la ha cambiado de verdad. Guardar el mismo número no debe pedir una
+	// reinstalación por SSH.
+	agentIntervalWas := -1
+	if in.AgentInterval != nil {
+		v := *in.AgentInterval
+		if v != 0 && (v < 10 || v > 86400) {
+			writeError(w, http.StatusBadRequest, "invalid_input", "agent_interval must be 0 (use the agent default) or between 10 and 86400")
+			return
+		}
+		agentInterval = &v
+		var prev int
+		if err := s.db.QueryRow("SELECT COALESCE(agent_interval, 0) FROM routers WHERE id = ?", id).Scan(&prev); err == nil {
+			agentIntervalWas = prev
+		}
+	}
 	var snmpPort *int
 	if in.SnmpPort != nil {
 		p := *in.SnmpPort
@@ -788,8 +833,9 @@ func (s *server) handleUpdateConfigRouter(w http.ResponseWriter, r *http.Request
 		Disabled:           in.Disabled,
 		FirmwareTarget:     firmwareTarget,
 		SnmpEnabled:        in.SnmpEnabled, SnmpCommunity: snmpCommunity, SnmpPort: snmpPort, SnmpPollInterval: snmpPollInterval,
-		PollInterval: pollInterval,
-		SnmpVersion:  v3.Version, SnmpV3User: v3.User, SnmpV3SecurityLevel: v3.SecurityLevel,
+		PollInterval:  pollInterval,
+		AgentInterval: agentInterval,
+		SnmpVersion:   v3.Version, SnmpV3User: v3.User, SnmpV3SecurityLevel: v3.SecurityLevel,
 		SnmpV3AuthProto: v3.AuthProto, SnmpV3AuthPass: v3.AuthPass,
 		SnmpV3PrivProto: v3.PrivProto, SnmpV3PrivPass: v3.PrivPass,
 		SSHPort:        sshPort,
@@ -801,7 +847,19 @@ func (s *server) handleUpdateConfigRouter(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.syncRouters()
-	writeJSON(w, http.StatusOK, map[string]any{"router": newRouterListItem(updated)})
+	out := map[string]any{"router": newRouterListItem(updated)}
+	// #2505: la cadencia del agente viaja en su env, que se escribe al
+	// instalarlo, así que el número guardado no cambia nada hasta que el agente
+	// se reinstala. El panel encadena POST /api/agents/{slug}/reinstall cuando
+	// ve esta bandera; se omite si el valor no ha cambiado o si la unidad no es
+	// un agente nativo reinstalable por SSH (un scraper external o un
+	// managed-switch no usa el binario, y un agente sin SSH no se puede
+	// reinstalar desde aquí).
+	if agentInterval != nil && agentIntervalWas != -1 && *agentInterval != agentIntervalWas &&
+		s.routerUpgradeable(id) && s.sshHostFor(id) != "" {
+		out["agent_reinstall_required"] = true
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // --- AdGuard Home (GL.iNet) — solo admin; la contraseña NO se devuelve ---

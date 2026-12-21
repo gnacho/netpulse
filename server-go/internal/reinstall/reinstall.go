@@ -74,6 +74,12 @@ func TargetsFor(routers []RouterRow, slug string) WanTargets {
 		if gwIP != "" {
 			return WanTargets{GwTarget: gwIP, Interval: rc.AgentInterval}
 		}
+		// #2505: la cadencia es del equipo y no depende de que haya una sonda
+		// de latencia que configurar. Antes se perdía justo aquí: una unidad
+		// que no es gateway y cuya flota no tiene ninguno marcado salía con
+		// Interval 0, así que el reinstall BORRABA su clave UCI y el agente
+		// volvía al default de 30 s aunque la columna dijera otra cosa.
+		return WanTargets{Interval: rc.AgentInterval}
 	}
 	return WanTargets{}
 }

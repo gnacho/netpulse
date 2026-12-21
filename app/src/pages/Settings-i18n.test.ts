@@ -41,6 +41,44 @@ test('#2444 la pista explica el campo, no lo nombra', () => {
   }
 })
 
+// #2505: la cadencia del agente tiene las mismas tres claves que su gemela, más
+// dos que solo existen porque el ajuste no es instantáneo: el aviso de que se
+// está reinstalando el agente y el de que la reinstalación ha fallado. Ese
+// segundo texto es el que distingue "guardado y aplicado" de "guardado y el
+// agente sigue con el número viejo", así que no puede faltar en un idioma.
+test('#2505 la cadencia del agente está en los cuatro catálogos', () => {
+  for (const lang of LANGS) {
+    const cat = catalogo(lang)
+    for (const clave of [
+      'agentInterval',
+      'agentIntervalHint',
+      'agentIntervalPlaceholder',
+      'agentIntervalReinstalling',
+      'agentIntervalReinstallFailed',
+    ]) {
+      const valor = resolver(cat, `settings.routers.${clave}`)
+      assert.equal(typeof valor, 'string', `${lang}: falta settings.routers.${clave}`)
+      assert.ok((valor as string).trim().length > 0, `${lang}: settings.routers.${clave} está vacío`)
+    }
+  }
+})
+
+// Y su pista tiene que explicar la consecuencia, no solo el número: cambiar
+// este campo reinstala el agente por SSH. Quien lo toque sin saberlo verá su
+// agente reiniciarse y no sabrá por qué.
+test('#2505 la pista del agente explica el campo, no lo nombra', () => {
+  for (const lang of LANGS) {
+    const hint = resolver(catalogo(lang), 'settings.routers.agentIntervalHint') as string
+    const etiqueta = resolver(catalogo(lang), 'settings.routers.agentInterval') as string
+    assert.notEqual(hint, etiqueta, `${lang}: la pista repite la etiqueta`)
+    assert.ok(hint.length > 40, `${lang}: la pista no explica nada (${hint.length} caracteres)`)
+    // Y no es la de poll_interval copiada: son dos cadencias distintas y
+    // confundirlas es el error que el campo nuevo puede provocar.
+    const gemela = resolver(catalogo(lang), 'settings.routers.pollIntervalHint') as string
+    assert.notEqual(hint, gemela, `${lang}: la pista del agente repite la del sondeo SSH`)
+  }
+})
+
 // Gate general, no solo de #2444: cada clave settings.routers.* que la pantalla
 // pide tiene que existir en los cuatro idiomas. Esta pantalla es la que más
 // claves tiene de toda la app y es donde una traducción a medias se nota.
