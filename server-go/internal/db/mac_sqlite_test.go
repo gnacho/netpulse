@@ -9,8 +9,10 @@ import (
 )
 
 // TestMACRoundTripSQLite comprueba macaddr.MAC contra el driver SQLite real:
-// NULL y '' se leen como valor cero sin error, el valor cero se escribe como
-// '' (no NULL) y una MAC válida vuelve en forma canónica.
+// NULL y la cadena vacía se leen como valor cero sin error, el valor cero se
+// escribe como cadena vacía (no NULL) y una MAC válida vuelve en forma
+// canónica. Dicho con palabras y no con el literal SQL porque gofmt reescribe
+// dos apóstrofos seguidos en un comentario como comilla tipográfica (#2477).
 func TestMACRoundTripSQLite(t *testing.T) {
 	d, err := db.Open(t.TempDir())
 	if err != nil {

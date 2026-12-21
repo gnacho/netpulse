@@ -131,30 +131,30 @@ func TestDisplayRoleReporterFleet(t *testing.T) {
 		{
 			// #2440: un CPE con WAN (módem celular) y sin wifi enruta. Solo es
 			// el módem si el gateway sale A TRAVÉS de él (Host = puerta WAN).
-			name: "fleet modem CPE with WAN and no wifi",
-			cfg:  RouterConfig{ID: "cpe-modem", Type: "openwrt", Host: "192.168.8.1"},
-			p:    &routerPolled{wanInfo: probe.WanInfo{Proto: "qmi"}},
+			name:      "fleet modem CPE with WAN and no wifi",
+			cfg:       RouterConfig{ID: "cpe-modem", Type: "openwrt", Host: "192.168.8.1"},
+			p:         &routerPolled{wanInfo: probe.WanInfo{Proto: "qmi"}},
 			gwWanPeer: "192.168.8.1",
-			wantRole: "Modem", wantBadge: "modem",
+			wantRole:  "Modem", wantBadge: "modem",
 		},
 		{
 			// #2440: un router en cascada (doble NAT, WAN hacia el gateway,
 			// wifi apagado) cumple "wan && !wireless" pero NO es el módem: el
 			// gateway no sale por él. Debe quedarse como está hoy ("AP").
-			name: "cascaded router with WAN and no wifi is not the modem",
-			cfg:  RouterConfig{ID: "cascade", Type: "openwrt", Host: "192.168.1.50"},
-			p:    &routerPolled{wanInfo: probe.WanInfo{Proto: "dhcp"}},
+			name:      "cascaded router with WAN and no wifi is not the modem",
+			cfg:       RouterConfig{ID: "cascade", Type: "openwrt", Host: "192.168.1.50"},
+			p:         &routerPolled{wanInfo: probe.WanInfo{Proto: "dhcp"}},
 			gwWanPeer: "192.168.8.1",
-			wantRole: "Punto de acceso", wantBadge: "AP",
+			wantRole:  "Punto de acceso", wantBadge: "AP",
 		},
 		{
 			// #2440: un módem caído conserva su sitio: la seña sale del
 			// gateway (que sigue reportando su WAN), no del sondeo del módem.
-			name: "offline fleet modem keeps its slot",
-			cfg:  RouterConfig{ID: "cpe-modem", Type: "openwrt", Host: "192.168.8.1"},
-			p:    nil,
+			name:      "offline fleet modem keeps its slot",
+			cfg:       RouterConfig{ID: "cpe-modem", Type: "openwrt", Host: "192.168.8.1"},
+			p:         nil,
 			gwWanPeer: "192.168.8.1",
-			wantRole: "Modem", wantBadge: "modem",
+			wantRole:  "Modem", wantBadge: "modem",
 		},
 	}
 	for _, c := range cases {

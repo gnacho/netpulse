@@ -382,8 +382,9 @@ func TestListProfilesAndMountsSkipCorruptLegacyMAC(t *testing.T) {
 }
 
 // TestSaveLayoutAccessoryStoresNullMAC comprueba contra SQLite que un montaje
-// sin dispositivo guarda device_mac como NULL (NULLIF sobre el '' del valor
-// cero) y se relee como accesorio, y que uno con dispositivo guarda su MAC.
+// sin dispositivo guarda device_mac como NULL (NULLIF sobre la cadena vacía
+// del valor cero) y se relee como accesorio, y que uno con dispositivo guarda
+// su MAC.
 func TestSaveLayoutAccessoryStoresNullMAC(t *testing.T) {
 	db := openTestDB(t)
 	rack := createTestRack(t, db)
