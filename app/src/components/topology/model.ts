@@ -31,6 +31,76 @@ export const workloadRunning = (state: string | undefined) => {
 export const VB_W = 1000
 export const VB_H = 850
 
+/** Caja rectangular en coordenadas del mapa (el `View` de TopologyMap). */
+export interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Lienzo declarado: el espacio en el que el layout cree que coloca los nodos. */
+export const CANVAS: Box = { x: 0, y: 0, w: VB_W, h: VB_H }
+
+/** Margen alrededor del contenido medido, en unidades del mapa. Tiene que
+ *  absorber las animaciones en bucle: los anillos del nodo de Internet laten
+ *  y la caja medida respira ~12 unidades por arriba según el instante en que
+ *  se mida. */
+const FIT_PAD = 40
+/** La caja encajada se redondea hacia fuera a esta rejilla para que dos medidas
+ *  tomadas en fases distintas del latido den el mismo encuadre, en vez de un
+ *  zoom ligeramente distinto en cada carga. Muestreada cada 250 ms sobre la
+ *  misma topología, la caja medida respira unas 13 unidades (y de -18 a -31,
+ *  ancho de 985 a 996), así que la rejilla va bastante por encima: con 20 el
+ *  encuadre cambiaba entre cargas. */
+const FIT_GRID = 50
+
+/**
+ * Encaja una caja de contenido medida en una vista que la contenga entera (#2469).
+ *
+ * El layout coloca nodos fuera de `CANVAS`: medido sobre los datos de la demo,
+ * dos chips de cliente caen en x 1012..1051 y el nodo de Internet asoma por
+ * encima de y=0, así que la vista por defecto (y el fichero exportado, que
+ * declaraba "lienzo completo") recortaban nodos que existen. Las posiciones
+ * salen de fórmulas desde el centro (anillos, abanicos de hub, fila de peers),
+ * de modo que el desborde es por construcción y no un caso raro de la demo.
+ *
+ * En pantalla el lienzo declarado actúa de SUELO (`suelo: true`): una flota que
+ * cabe conserva exactamente el encuadre de siempre y la vista solo se aleja
+ * cuando hay algo fuera. Un fichero exportado no quiere ese suelo: es una foto
+ * del mapa y la franja vacía del lienzo solo añade peso y margen muerto.
+ * `null` (sin medida posible) devuelve el lienzo tal cual.
+ */
+export function fitView(content: Box | null, { pad = FIT_PAD, suelo = true }: { pad?: number; suelo?: boolean } = {}): Box {
+  if (!content || !(content.w > 0) || !(content.h > 0)) return { ...CANVAS }
+  const haciaFuera = (v: number) => Math.ceil(v / FIT_GRID) * FIT_GRID
+  const haciaDentro = (v: number) => Math.floor(v / FIT_GRID) * FIT_GRID
+  const min = (a: number, b: number) => (suelo ? Math.min(a, b) : b)
+  const max = (a: number, b: number) => (suelo ? Math.max(a, b) : b)
+
+  let x = min(CANVAS.x, haciaDentro(content.x - pad))
+  let y = min(CANVAS.y, haciaDentro(content.y - pad))
+  let w = max(CANVAS.x + CANVAS.w, haciaFuera(content.x + content.w + pad)) - x
+  const h = max(CANVAS.y + CANVAS.h, haciaFuera(content.y + content.h + pad)) - y
+
+  // La vista mantiene la proporción del lienzo (clampView la recalcula igual):
+  // se agranda el lado corto y se centra, nunca se recorta el largo.
+  const ratio = CANVAS.h / CANVAS.w
+  if (h > w * ratio) {
+    const ancho = h / ratio // manda el alto: se ensancha a los dos lados
+    x -= (ancho - w) / 2
+    w = ancho
+  } else {
+    y -= (w * ratio - h) / 2 // manda el ancho: el sobrante vertical se reparte
+  }
+  // Se redondea hacia fuera (origen abajo, tamaño arriba) para que la caja
+  // devuelta siga conteniendo el contenido después de redondear, y el alto se
+  // deriva del ancho igual que hace clampView, de modo que la vista encajada
+  // sea punto fijo del clamp y no se mueva sola al aplicarla.
+  const wFinal = Math.ceil(w)
+  return { x: Math.floor(x), y: Math.floor(y), w: wFinal, h: wFinal * ratio }
+}
+
 // ---------------------------------------------------------------------------
 // Tipos
 // ---------------------------------------------------------------------------

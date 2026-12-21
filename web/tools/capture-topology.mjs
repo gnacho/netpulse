@@ -47,9 +47,6 @@ const THEMES = ['light', 'dark']
 // sirve a la mitad).
 const SCALE = 2
 
-// Margen alrededor del contenido al reencuadrar, en unidades del viewBox.
-const PAD = 24
-
 // Una imagen pequeña es un mapa vacío: la demo no cargó. Mejor fallar que
 // publicar un recuadro en blanco en la portada.
 const MIN_BYTES = 10000
@@ -105,32 +102,31 @@ for (const theme of THEMES) {
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Download SVG' }).click(),
   ])
-  let svgText = await downloadText(download)
+  const svgText = await downloadText(download)
 
-  // Reencuadre al contenido. El export fija `viewBox="0 0 1000 850"` para dar
-  // "el lienzo completo", pero con los datos de la demo el dibujo se sale de
-  // ese lienzo: medido, la caja del contenido es x 55..1051, y -30..750, así
-  // que un switch de la derecha y la fila de peers de arriba salen cortados,
-  // y abajo sobran 100 unidades en blanco. Es un defecto del mapa, no de esta
-  // captura (issue aparte), pero la portada no puede enseñar un nodo partido:
-  // aquí se reencuadra a lo que realmente hay dibujado. Se enseña más, nunca
-  // menos, y el dibujo es byte a byte el del producto.
-  const box = await page.evaluate((pad) => {
+  // El export ya encuadra lo que el mapa dibuja de verdad (#2469); aquí solo se
+  // comprueba, porque la portada no puede publicar un nodo partido. Antes este
+  // bloque reescribía el `viewBox="0 0 1000 850"` fijo que el producto ponía
+  // creyendo que era "el lienzo completo", cuando el dibujo se salía de él.
+  const contenido = await page.evaluate(() => {
     const svg = document.querySelector("svg:has(path[id^='topo-link-'])")
     const bb = svg.getBBox()
-    return {
-      x: Math.floor(bb.x - pad),
-      y: Math.floor(bb.y - pad),
-      w: Math.ceil(bb.width + pad * 2),
-      h: Math.ceil(bb.height + pad * 2),
-    }
-  }, PAD)
-  svgText = svgText
-    .replace('viewBox="0 0 1000 850"', `viewBox="${box.x} ${box.y} ${box.w} ${box.h}"`)
-    .replace('width="1000"', `width="${box.w}"`)
-    .replace('height="850"', `height="${box.h}"`)
-  if (!svgText.includes(`viewBox="${box.x} ${box.y}`)) {
-    problems.push(`${theme}: el SVG exportado ya no trae viewBox="0 0 1000 850"`)
+    return { x: bb.x, y: bb.y, w: bb.width, h: bb.height }
+  })
+  const vb = /viewBox="(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)"/.exec(svgText)
+  if (!vb) {
+    problems.push(`${theme}: el SVG exportado no trae viewBox`)
+    await ctx.close()
+    continue
+  }
+  const box = { x: +vb[1], y: +vb[2], w: +vb[3], h: +vb[4] }
+  const recorta = []
+  if (box.x > contenido.x) recorta.push(`izquierda (${box.x} > ${contenido.x.toFixed(0)})`)
+  if (box.y > contenido.y) recorta.push(`arriba (${box.y} > ${contenido.y.toFixed(0)})`)
+  if (box.x + box.w < contenido.x + contenido.w) recorta.push(`derecha (${box.x + box.w} < ${(contenido.x + contenido.w).toFixed(0)})`)
+  if (box.y + box.h < contenido.y + contenido.h) recorta.push(`abajo (${box.y + box.h} < ${(contenido.y + contenido.h).toFixed(0)})`)
+  if (recorta.length) {
+    problems.push(`${theme}: el SVG exportado recorta el mapa por ${recorta.join(', ')}`)
     await ctx.close()
     continue
   }
@@ -150,8 +146,10 @@ for (const theme of THEMES) {
           img.src = url
         })
         const canvas = document.createElement('canvas')
-        canvas.width = w * scale
-        canvas.height = h * scale
+        // Pixeles enteros: el viewBox del export trae decimales (el alto se
+        // deriva del ancho) y un canvas fraccionario se trunca.
+        canvas.width = Math.round(w * scale)
+        canvas.height = Math.round(h * scale)
         const cx = canvas.getContext('2d')
         cx.drawImage(img, 0, 0, canvas.width, canvas.height)
         return canvas.toDataURL('image/webp', 0.86)
@@ -171,7 +169,7 @@ for (const theme of THEMES) {
   const out = join(OUT_DIR, `topology-${theme}.webp`)
   await writeFile(out, Buffer.from(dataUrl.split(',')[1], 'base64'))
   const { size } = await stat(out)
-  console.log(`  ${theme} -> assets/topology-${theme}.webp (${size} bytes, ${box.w * SCALE}x${box.h * SCALE})`)
+  console.log(`  ${theme} -> assets/topology-${theme}.webp (${size} bytes, ${Math.round(box.w * SCALE)}x${Math.round(box.h * SCALE)})`)
   if (size < MIN_BYTES) problems.push(`${theme}: solo ${size} bytes`)
   await ctx.close()
 }
