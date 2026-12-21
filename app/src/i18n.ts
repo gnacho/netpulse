@@ -3,15 +3,25 @@ import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import HttpBackend from 'i18next-http-backend'
 
+// Fuera del navegador no hay `localStorage`, `document` ni las variables que
+// inyecta el bundler, y este módulo las leía al CARGARSE. Como aquí viven
+// también los quince formateadores que usa media app (relTime, fmtUptime,
+// dhcpLease...), importar cualquier cosa que acabara llegando hasta aquí
+// reventaba en Node con un `Cannot read properties of undefined`, así que esos
+// formateadores no se podían probar ni de uno en uno (#2486). Los tres accesos
+// van guardados; en un navegador el camino es exactamente el de antes.
+const browserStore: Pick<Storage, 'getItem' | 'removeItem'> | null =
+  typeof localStorage === 'undefined' ? null : localStorage
+
 // 'auto' means "follow the browser", and it is an explicit choice in
 // Settings: the detector must not keep a cached language for it.
-const savedLang = localStorage.getItem('netpulse-lang')
+const savedLang = browserStore?.getItem('netpulse-lang') ?? null
 if (!savedLang || savedLang === 'auto') {
-  localStorage.removeItem('i18nextLng')
+  browserStore?.removeItem('i18nextLng')
 }
 
 // Builds with a forced language (public demo, VITE_FORCE_LANG=en).
-const forcedLang = import.meta.env.VITE_FORCE_LANG as 'es' | 'en' | 'zh' | 'ru' | undefined
+const forcedLang = import.meta.env?.VITE_FORCE_LANG as 'es' | 'en' | 'zh' | 'ru' | undefined
 // DEFAULT_LNG: English is the language this deployment shows unless somebody
 // asks for another. Following the browser as the default meant a Spanish or
 // Romanian locale opened the panel in Spanish, which is not what the people
@@ -73,6 +83,7 @@ function activeLocale(lng?: string) {
 // it -- and the translator mangles the data (hostnames "crowed" →
 // "crowded"). With the right lang, a translated UI raises no such offer.
 const applyDocLang = (lng?: string) => {
+  if (typeof document === 'undefined') return
   document.documentElement.lang = activeLocale(lng).html
 }
 applyDocLang()
