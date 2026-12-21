@@ -71,6 +71,46 @@ const FIT_GRID = 50
  * del mapa y la franja vacía del lienzo solo añade peso y margen muerto.
  * `null` (sin medida posible) devuelve el lienzo tal cual.
  */
+/** Zoom máximo: la mitad del lienzo declarado. */
+export const MIN_W = VB_W / 2
+/**
+ * Zoom mínimo por defecto: el doble del lienzo.
+ *
+ * Es un SUELO, no un techo: `clampView` admite una vista encajada más ancha
+ * que esto (#2492). Medido en el navegador, un tope duro de 2× dejaba fuera del encuadre inicial a
+ * toda flota cuyo contenido pasara de 2000 unidades: una de quince sitios con
+ * veinte clientes por unidad dibuja una caja de 5476 y se quedaba viendo el
+ * 37% de su ancho. `fitView` medía bien y `clampView` recortaba justo
+ * después, así que "restablecer vista" - el botón cuyo único trabajo es
+ * enseñar el mapa - era precisamente el que dejaba fuera la mitad, y los
+ * nodos de fuera solo se alcanzaban paneando sin nada que avisara.
+ */
+export const MAX_W = VB_W * 2
+
+/**
+ * Encaja una vista en los límites de zoom y paneo.
+ *
+ * `maxW` sube el tope de alejamiento cuando el contenido dibujado no cabe en
+ * el tope por defecto. El mapa lo pasa con el ancho de su propia caja medida:
+ * alejarse más allá de lo que hay dibujado no sirve de nada, pero alejarse
+ * hasta verlo todo es justamente lo que se espera del botón de ajustar.
+ */
+export function clampView(v: Box, maxW: number = MAX_W): Box {
+  const w = clamp(v.w, MIN_W, Math.max(MAX_W, maxW))
+  const h = w * (VB_H / VB_W)
+  // Los topes de paneo se ensanchan con la vista: una vista más grande que el
+  // lienzo (la que encaja el contenido, #2469) no cabía dentro de los topes
+  // fijos y el clamp la desplazaba, recortando justo lo que venía a enseñar.
+  const extraW = Math.max(0, w - VB_W)
+  const extraH = Math.max(0, h - VB_H)
+  return {
+    w,
+    h,
+    x: clamp(v.x, -VB_W / 2 - extraW, VB_W * 1.5 - w + extraW),
+    y: clamp(v.y, -VB_H / 2 - extraH, VB_H * 1.5 - h + extraH),
+  }
+}
+
 export function fitView(content: Box | null, { pad = FIT_PAD, suelo = true }: { pad?: number; suelo?: boolean } = {}): Box {
   if (!content || !(content.w > 0) || !(content.h > 0)) return { ...CANVAS }
   const haciaFuera = (v: number) => Math.ceil(v / FIT_GRID) * FIT_GRID
@@ -960,7 +1000,8 @@ function distToSegment(px: number, py: number, x1: number, y1: number, x2: numbe
   return Math.hypot(px - qx, py - qy)
 }
 
-function clamp(v: number, lo: number, hi: number): number {
+/** Exportado porque el mapa topa con los mismos límites que el modelo. */
+export function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v
 }
 

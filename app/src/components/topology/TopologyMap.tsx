@@ -23,7 +23,7 @@ import { DEVICE_ICONS, deviceIcon, workloadIcon } from '@/components/DeviceRow'
 import { fmtTemp, useTempUnit } from '@/lib/temperature'
 import { cn } from '@/lib/utils'
 import type { ChipNode, DistNodeView, RouterNode, TopologyModel } from './model'
-import { CANVAS, COLOR, VB_H, VB_W, bandColor, fitView, linkColor, statusColor, workloadRunning } from './model'
+import { CANVAS, COLOR, MAX_W, MIN_W, VB_H, VB_W, bandColor, clamp, clampView, fitView, linkColor, statusColor, workloadRunning } from './model'
 import { buildStandaloneSvg, downloadBlob, svgToPngBlob } from './export'
 
 /** Nombre preferente de un puerto: la etiqueta LuCI si existe, si no el id
@@ -73,9 +73,6 @@ export interface View {
  *  dibujada, que contiene este lienzo y además los nodos que el layout coloca
  *  fuera de él (#2469). */
 const INITIAL_VIEW: View = { ...CANVAS }
-/** zoom 2×–0.5× */
-const MIN_W = VB_W / 2
-const MAX_W = VB_W * 2
 /** Chip "+N" de peers WG que exceden las 4 coordenadas canónicas (zona de
  *  peers, entre la órbita de Internet y el peer interior derecho) */
 /** Icono por tipo de peer (#2461). Antes era `type === 'movil' ? Smartphone :
@@ -93,25 +90,6 @@ const PEER_ICONS: Record<PeerType, LucideIcon> = {
 
 const PEERS_OVERFLOW_COORD = { x: 560, y: 26 }
 
-function clamp(v: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, v))
-}
-
-function clampView(v: View): View {
-  const w = clamp(v.w, MIN_W, MAX_W)
-  const h = w * (VB_H / VB_W)
-  // Los topes de paneo se ensanchan con la vista: una vista más grande que el
-  // lienzo (la que encaja el contenido, #2469) no cabía dentro de los topes
-  // fijos y el clamp la desplazaba, recortando justo lo que venía a enseñar.
-  const extraW = Math.max(0, w - VB_W)
-  const extraH = Math.max(0, h - VB_H)
-  return {
-    w,
-    h,
-    x: clamp(v.x, -VB_W / 2 - extraW, VB_W * 1.5 - w + extraW),
-    y: clamp(v.y, -VB_H / 2 - extraH, VB_H * 1.5 - h + extraH),
-  }
-}
 
 // Persistencia de la vista (issue #777): el zoom/pan se guardan en el
 // navegador y se restauran al volver a abrir la topología, de modo que el
@@ -120,8 +98,20 @@ function clampView(v: View): View {
 // persiste, así que el borrado no hace falta.
 const VIEW_KEY = 'netpulse.topology.view'
 
-/** Carga la vista guardada validando tipos y aplicando clampView. null si no
- *  hay nada guardado o el valor está corrupto. */
+/**
+ * Ancho máximo que se acepta de una vista guardada.
+ *
+ * No es un tope de zoom, es un detector de basura: aquí todavía no se ha
+ * medido nada, así que no hay con qué comparar. Se deja holgado a propósito
+ * porque el encuadre de una flota grande es legítimamente ancho (una de seis
+ * sitios con veinte clientes por unidad ronda las 8300 unidades), y lo que
+ * queda fuera del rango no se recorta: se descarta como corrupto y el mapa
+ * vuelve a encuadrar solo, que es lo correcto.
+ */
+const SAVED_VIEW_MAX_W = VB_W * 100
+
+/** Carga la vista guardada validando tipos y rango. null si no hay nada
+ *  guardado o el valor está corrupto. */
 function loadSavedView(): View | null {
   try {
     const raw = localStorage.getItem(VIEW_KEY)
@@ -130,7 +120,12 @@ function loadSavedView(): View | null {
     if (typeof v.x !== 'number' || typeof v.y !== 'number' || typeof v.w !== 'number' || typeof v.h !== 'number') {
       return null
     }
-    return clampView({ x: v.x, y: v.y, w: v.w, h: v.h })
+    if (!Number.isFinite(v.w) || v.w < MIN_W || v.w > SAVED_VIEW_MAX_W) return null
+    // El ancho se respeta tal cual (#2492): clamparlo con el tope por defecto
+    // encogía la vista encajada de una flota grande en cada recarga, y el
+    // usuario volvía a un mapa recortado sin haber tocado nada. Solo se ajusta
+    // el paneo, y a los límites que corresponden a ESE ancho.
+    return clampView({ x: v.x, y: v.y, w: v.w, h: v.h }, v.w)
   } catch {
     return null
   }
@@ -805,17 +800,32 @@ export function TopologyMap({
     }
   }, [])
 
-  const applyView = useCallback((v: View) => {
-    const cv = clampView(v)
-    viewRef.current = cv
-    svgRef.current?.setAttribute('viewBox', `${cv.x} ${cv.y} ${cv.w} ${cv.h}`)
-    persistView(cv)
-  }, [persistView])
-
   /** Vista que contiene todo lo dibujado (#2469). Se mide sobre el SVG vivo
    *  porque solo el navegador sabe lo que ocupan textos e iconos; fitView usa
    *  el lienzo declarado como suelo, así que un mapa que cabe no se mueve. */
   const fitRef = useRef<View>({ ...INITIAL_VIEW })
+
+  /**
+   * Techo de alejamiento. Por defecto son 2× el lienzo, pero nunca menos de lo
+   * que hay dibujado (#2492): con un tope fijo, `fitView` medía la caja real y
+   * `clampView` la recortaba un instante después, así que el encuadre de
+   * partida y el botón de restablecer enseñaban un mapa cortado y los nodos de
+   * fuera solo aparecían paneando, sin nada que avisara de que estaban ahí.
+   * Tampoco menos que la vista guardada del usuario, que se midió cuando el
+   * mapa era el que era y todavía no se ha vuelto a medir.
+   */
+  const techoW = useCallback(
+    () => Math.max(MAX_W, fitRef.current.w, initialView?.w ?? 0),
+    [initialView],
+  )
+
+  const applyView = useCallback((v: View) => {
+    const cv = clampView(v, techoW())
+    viewRef.current = cv
+    svgRef.current?.setAttribute('viewBox', `${cv.x} ${cv.y} ${cv.w} ${cv.h}`)
+    persistView(cv)
+  }, [persistView, techoW])
+
   const medirEncaje = useCallback((): View => {
     const svg = svgRef.current
     if (!svg) return fitRef.current
@@ -858,7 +868,7 @@ export function TopologyMap({
       const v = viewRef.current
       const px = clientX - rect.left
       const py = clientY - rect.top
-      const newW = clamp(v.w * factor, MIN_W, MAX_W)
+      const newW = clamp(v.w * factor, MIN_W, techoW())
       const newH = newW * (VB_H / VB_W)
       applyView({
         w: newW,
@@ -868,7 +878,7 @@ export function TopologyMap({
       })
       setTooltip(null)
     },
-    [applyView],
+    [applyView, techoW],
   )
 
   const zoomCenter = useCallback(
@@ -911,7 +921,7 @@ export function TopologyMap({
     (x: number, y: number, radius = 40) => {
       const w = clamp(Math.max(260, radius * 8), MIN_W, MAX_W)
       const h = w * (VB_H / VB_W)
-      const to = clampView({ x: x - w / 2, y: y - h / 2, w, h })
+      const to = clampView({ x: x - w / 2, y: y - h / 2, w, h }, techoW())
       const from = { ...viewRef.current }
       if (reduce) {
         applyView(to)
@@ -1075,7 +1085,7 @@ export function TopologyMap({
         const cur = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y) || 1
         const { view0, mid0, dist0 } = pinch.current
         const factor = dist0 / cur
-        const newW = clamp(view0.w * factor, MIN_W, MAX_W)
+        const newW = clamp(view0.w * factor, MIN_W, techoW())
         const newH = newW * (VB_H / VB_W)
         applyView({
           w: newW,
