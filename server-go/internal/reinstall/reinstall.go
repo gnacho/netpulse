@@ -153,6 +153,10 @@ NETPULSE_TOKEN=$TOKEN
 # NETPULSE_SCAN_INTERVAL: "0" = no periodic scans (on demand from
 # "Channel analysis"), "30m" or another value re-enables them.
 NETPULSE_SCAN_INTERVAL=$SCAN_VALUE
+# NETPULSE_MODEM_INTERVAL=2m     # WWAN modem readings; "0" disables them. Only
+#                                # does anything on a mobile CPE: the section
+#                                # costs ~840 bytes per push, which matters on
+#                                # a metered line and nowhere else.
 ` + func() string {
 		wanLine := "# NETPULSE_WAN_TARGET=1.1.1.1    # solo si este equipo es el gateway"
 		if targets.WanTarget != "" {

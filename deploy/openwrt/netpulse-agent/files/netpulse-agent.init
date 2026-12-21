@@ -47,6 +47,13 @@ load_config() {
 	config_get scan_interval main scan_interval ""
 	[ -n "$scan_interval" ] && export NETPULSE_SCAN_INTERVAL="$scan_interval"
 
+	# Minimo entre lecturas del modem WWAN (#2408): "0" las desactiva. Vacio =
+	# default del agente (2m, mas lento que la cadencia general porque la
+	# seccion cuesta bytes en el equipo que lleva la SIM).
+	local modem_interval
+	config_get modem_interval main modem_interval ""
+	[ -n "$modem_interval" ] && export NETPULSE_MODEM_INTERVAL="$modem_interval"
+
 	# Targets de ping (solo se usan si están definidos)
 	local wan_target gw_target
 	config_get wan_target main wan_target ""
@@ -93,6 +100,7 @@ start_service() {
 		NETPULSE_INTERVAL="$NETPULSE_INTERVAL" \
 		NETPULSE_HEARTBEAT_FILE="$NETPULSE_HEARTBEAT_FILE" \
 		NETPULSE_SCAN_INTERVAL="$NETPULSE_SCAN_INTERVAL" \
+		NETPULSE_MODEM_INTERVAL="$NETPULSE_MODEM_INTERVAL" \
 		NETPULSE_WAN_TARGET="$NETPULSE_WAN_TARGET" \
 		NETPULSE_GW_TARGET="$NETPULSE_GW_TARGET" \
 		NETPULSE_SERVER_FP="$NETPULSE_SERVER_FP"
