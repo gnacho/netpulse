@@ -72,6 +72,50 @@ export const MIN_W = VB_W / 2
 export const MAX_W = VB_W * 2
 
 /**
+ * Suelo de tamaño del texto del mapa (#2490).
+ *
+ * Los textos se dimensionan en unidades del viewBox, así que su tamaño REAL en
+ * pantalla es el nominal multiplicado por la escala de la vista, y esa escala
+ * baja tanto con el zoom como con el ancho de la ventana. Medido en el
+ * navegador con la demo tal cual, sin flota grande ni zoom: a 1920 px el
+ * nombre de una unidad se dibuja a 12,4 px, y a 1024 px a 6,7 px, con 30 de
+ * los 31 textos del mapa por debajo de 7 px.
+ */
+export const MIN_LABEL_PX = 9
+/** Tamaño nominal del nombre de una unidad: la referencia de su suelo. */
+export const LABEL_BASE = 13
+/**
+ * Suelo aparte para los distintivos pequeños (`LLDP`, `+N`).
+ *
+ * Son deliberadamente discretos: dicen de dónde salió un dato o cuántos
+ * clientes no caben, y agrandarlos hasta el tamaño de un nombre los
+ * convertiría en lo primero que se mira. Pero con el factor de los nombres se
+ * quedan clavados en una fracción suya (6,0 px frente a 9,0 px del nombre a
+ * 1024 px), que ya no es discreto sino ilegible. Con suelo propio se quedan
+ * pequeños y legibles a la vez.
+ */
+export const MIN_BADGE_PX = 6
+/** Tamaño nominal del distintivo más pequeño: la referencia de su suelo. */
+export const BADGE_BASE = 6.5
+
+/**
+ * Cuánto hay que agrandar un texto del mapa para que no baje de `minPx`.
+ *
+ * Devuelve el multiplicador que se publica como variable CSS y consumen los
+ * `font-size` del SVG. Nunca encoge: por encima del suelo devuelve 1 y los
+ * tamaños quedan exactamente como estaban, que es lo que pasa en una pantalla
+ * ancha sin zoom. Como el mismo factor multiplica a todos los textos de su
+ * familia, la jerarquía de tamaños entre ellos se mantiene.
+ *
+ * Sin medida del contenedor (primer render, SVG oculto) devuelve 1 en vez de
+ * inventarse una escala: el `ResizeObserver` vuelve a llamar en cuanto la hay.
+ */
+export function factorTexto(anchoPx: number, viewW: number, minPx: number, basePx: number): number {
+  if (!(anchoPx > 0) || !(viewW > 0)) return 1
+  return Math.max(1, minPx / (basePx * (anchoPx / viewW)))
+}
+
+/**
  * Encaja una vista en los límites de zoom y paneo.
  *
  * `maxW` sube el tope de alejamiento cuando el contenido dibujado no cabe en
