@@ -89,6 +89,13 @@ type Options struct {
 	// DefaultModemInterval; ModemDisabled = no leerlo nunca
 	// (env NETPULSE_MODEM_INTERVAL).
 	ModemInterval time.Duration
+	// Logger receives the probe's own lines. nil = slog.Default(), which is
+	// what the standalone binary wants.
+	//
+	// An embedder that hands the agent a logger (#2499) was not getting the
+	// neighbour scan lines on it: they went to the process-wide default, so
+	// NetGrip saw them land on the error stream it had routed them away from.
+	Logger *slog.Logger
 }
 
 // Prober sondea el equipo local y construye payloads. Mantiene el estado de
@@ -207,6 +214,14 @@ func NewProber(run Runner, opts Options) *Prober {
 	return &Prober{run: run, opts: opts, scanInterval: si, modemInterval: mi}
 }
 
+// log is the probe's logger: the embedder's when there is one.
+func (p *Prober) log() *slog.Logger {
+	if p.opts.Logger != nil {
+		return p.opts.Logger
+	}
+	return slog.Default()
+}
+
 // activeUplink asks the embedder which uplink is carrying traffic. Never
 // panics on a callback that does: the WAN section is not worth an agent.
 func (p *Prober) activeUplink() string {
@@ -320,7 +335,7 @@ func (p *Prober) scanNeighbours(ctx context.Context, iwDev string) ([]ScanResult
 		names[i] = t.Iface
 	}
 	start := time.Now()
-	slog.Info("neighbor scan start", "radios", len(targets), "ifaces", strings.Join(names, ","))
+	p.log().Info("neighbor scan start", "radios", len(targets), "ifaces", strings.Join(names, ","))
 	var scans []ScanResult
 	outcomes := make([]ScanOutcome, 0, len(targets))
 	for _, t := range targets {
@@ -333,10 +348,10 @@ func (p *Prober) scanNeighbours(ctx context.Context, iwDev string) ([]ScanResult
 			oc.Error = err.Error()
 		}
 		outcomes = append(outcomes, oc)
-		slog.Info("neighbor scan radio", "iface", used.Iface, "phy", used.Phy,
+		p.log().Info("neighbor scan radio", "iface", used.Iface, "phy", used.Phy,
 			"bss", len(got), "duration_ms", time.Since(at).Milliseconds(), "error", oc.Error)
 	}
-	slog.Info("neighbor scan done", "bss", len(scans),
+	p.log().Info("neighbor scan done", "bss", len(scans),
 		"duration_ms", time.Since(start).Milliseconds(), "empty", len(scans) == 0)
 	return scans, outcomes
 }
@@ -358,7 +373,7 @@ func (p *Prober) scanWithFallback(ctx context.Context, ifaces []IwDevIface, chos
 		}
 		out, err = p.run.Run(ctx, CmdScanIface(alt.Iface), scanIfaceTimeout)
 		if err == nil {
-			slog.Info("neighbor scan fallback", "from", chosen.Iface, "to", alt.Iface,
+			p.log().Info("neighbor scan fallback", "from", chosen.Iface, "to", alt.Iface,
 				"phy", alt.Phy, "reason", lastErr.Error())
 			return alt, out, nil
 		}
