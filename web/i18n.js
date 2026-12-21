@@ -15,13 +15,18 @@ const LANGS = {
     ru: { name: 'Русский', dir: 'ltr', flag: '🇷🇺' },
     de: { name: 'Deutsch', dir: 'ltr', flag: '🇩🇪' },
 };
-/* Números demo reales del canon de NetPulse (demo_dataset.go) */
-const DEMO = {
-    score: 92, label: 'Excellent',
-    down: 84.2, up: 12.6, latency: 8, plan: '600/600',
-    avgDown: 61, total24h: '1.32', dnsMs: 14, clients: 60, clientsTotal: 65,
-    devices: 65,
+/* Recuentos de la demo que cita la prosa. La prosa los escribe como {devices} y
+   {routers}, y los sustituye t(): tecleados a mano en diez idiomas se quedan
+   atrás en cuanto cambia el canon, que es lo que pasó en #2476. */
+/* === generado por build-demo-data.mjs desde app/src/data/demo-canon.json === */
+// No editar a mano: `node build-demo-data.mjs` lo reescribe y el CI comprueba
+// que sigue coincidiendo con el canon.
+const CANON = {
+    devices: 68,
+    routers: 5,
+    plan: "600/600 Mbps",
 };
+/* === fin del bloque generado === */
 const I18N = {
     /* ---------------- ENGLISH ---------------- */
     en: {
@@ -151,7 +156,7 @@ const I18N = {
             f4t: 'AdGuard Home', f4p: 'Query stats, blocked share and top blocked domains, side by side with your network.',
             f5t: 'Alerts & push', f5p: 'Six categories with per-category urgency. Bell feed plus native Web Push (VAPID).',
             f6t: 'Multi-user', f6p: 'bcrypt passwords, admin and viewer roles, per-user language. Share the view without handing over the keys.',
-            f7t: 'Demo mode', f7p: 'DEMO_MODE=1 gives you a full sample network of 65 devices, no routers required. Try before you install.',
+            f7t: 'Demo mode', f7p: 'DEMO_MODE=1 gives you a full sample network of {devices} devices, no routers required. Try before you install.',
             f8t: 'Latency collector', f8p: 'Optional sidecar that polls TCP latency per router, with its own long-term time series.',
             f9t: 'Native OpenWrt package', f9p: 'The agent ships as a .ipk package installed with opkg. procd init, UCI configuration, a watchdog and iw events: a first-class OpenWrt citizen running on your routers at ~12 MB RSS.',
         },
@@ -319,7 +324,7 @@ const I18N = {
             f4t: 'AdGuard Home', f4p: 'Estadísticas de consultas, porcentaje bloqueado y dominios más bloqueados, junto a tu red.',
             f5t: 'Alertas y push', f5p: 'Seis categorías con urgencia por categoría. Feed en la campana más Web Push nativo (VAPID).',
             f6t: 'Multiusuario', f6p: 'Contraseñas bcrypt, roles admin y viewer, idioma por usuario. Comparte la vista sin entregar las llaves.',
-            f7t: 'Modo demo', f7p: 'DEMO_MODE=1 te da una red de muestra completa con 65 dispositivos, sin routers. Pruébalo antes de instalar.',
+            f7t: 'Modo demo', f7p: 'DEMO_MODE=1 te da una red de muestra completa con {devices} dispositivos, sin routers. Pruébalo antes de instalar.',
             f8t: 'Collector de latencia', f8p: 'Sidecar opcional que sondea latencia TCP por router, con sus propias series temporales de largo plazo.',
             f9t: 'Paquete nativo OpenWrt', f9p: 'El agente se distribuye como paquete .ipk para instalar con opkg. Init procd, configuración UCI, watchdog y eventos iw: un ciudadano OpenWrt de primera clase, corriendo en tus routers a ~12 MB RSS.',
         },
@@ -430,7 +435,7 @@ const I18N = {
             f4t: 'AdGuard Home', f4p: '查询统计、拦截比例和热门拦截域名，与你的网络并排呈现。',
             f5t: '提醒与推送', f5p: '六个类别，每类可设紧急程度。铃铛信息流加原生 Web Push（VAPID）。',
             f6t: '多用户', f6p: 'bcrypt 密码、admin 与 viewer 角色、按用户设置语言。分享视图而不交出钥匙。',
-            f7t: '演示模式', f7p: 'DEMO_MODE=1 给你一个包含 65 台设备的完整示例网络——无需路由器。先试后装。',
+            f7t: '演示模式', f7p: 'DEMO_MODE=1 给你一个包含 {devices} 台设备的完整示例网络——无需路由器。先试后装。',
             f8t: '延迟采集器', f8p: '可选 sidecar，按路由器轮询 TCP 延迟，拥有自己的长期时间序列。',
         },
         install: {
@@ -517,7 +522,7 @@ const I18N = {
             f4t: 'AdGuard Home', f4p: 'إحصاءات الاستعلامات ونسبة الحظر وأعلى النطاقات المحظورة، جنبًا إلى جنب مع شبكتك.',
             f5t: 'تنبيهات وإشعارات', f5p: 'ست فئات مع مستوى إلحاح لكل فئة. سجل في الجرس إضافة إلى Web Push أصلي (VAPID).',
             f6t: 'متعدد المستخدمين', f6p: 'كلمات مرور bcrypt وأدوار admin وviewer ولغة لكل مستخدم. شارك العرض دون تسليم المفاتيح.',
-            f7t: 'وضع العرض', f7p: 'DEMO_MODE=1 يمنحك شبكة عيّنة كاملة بـ 65 جهازًا - دون راوترات. جرّب قبل أن تثبّت.',
+            f7t: 'وضع العرض', f7p: 'DEMO_MODE=1 يمنحك شبكة عيّنة كاملة بـ {devices} جهازًا - دون راوترات. جرّب قبل أن تثبّت.',
             f8t: 'جامع زمن الاستجابة', f8p: 'Sidecar اختياري يستطلع زمن استجابة TCP لكل راوتر، بسلاسله الزمنية طويلة الأمد.',
         },
         install: {
@@ -604,7 +609,7 @@ const I18N = {
             f4t: 'AdGuard Home', f4p: 'क्वेरी आँकड़े, ब्लॉक हिस्सा और टॉप ब्लॉक्ड डोमेन, आपके नेटवर्क के साथ।',
             f5t: 'अलर्ट और पुश', f5p: 'छह श्रेणियाँ, प्रति-श्रेणी तात्कालिकता। बेल फ़ीड के साथ नेटिव Web Push (VAPID)।',
             f6t: 'मल्टी-यूज़र', f6p: 'bcrypt पासवर्ड, admin और viewer भूमिकाएँ, प्रति-यूज़र भाषा। चाबियाँ दिए बिना व्यू साझा करें।',
-            f7t: 'डेमो मोड', f7p: 'DEMO_MODE=1 से 65 डिवाइस का पूरा सैंपल नेटवर्क - बिना राउटर। इंस्टॉल से पहले आज़माएँ।',
+            f7t: 'डेमो मोड', f7p: 'DEMO_MODE=1 से {devices} डिवाइस का पूरा सैंपल नेटवर्क - बिना राउटर। इंस्टॉल से पहले आज़माएँ।',
             f8t: 'लेटेंसी कलेक्टर', f8p: 'वैकल्पिक sidecar जो प्रति-राउटर TCP लेटेंसी पोल करता है, अपनी लंबी समय-श्रृंखलाओं के साथ।',
         },
         install: {
@@ -691,7 +696,7 @@ const I18N = {
             f4t: 'AdGuard Home', f4p: 'Estatísticas de consultas, taxa de bloqueio e domínios mais bloqueados, ao lado da sua rede.',
             f5t: 'Alertas e push', f5p: 'Seis categorias com urgência por categoria. Feed no sino mais Web Push nativo (VAPID).',
             f6t: 'Multiusuário', f6p: 'Senhas bcrypt, papéis admin e viewer, idioma por usuário. Compartilhe a visão sem entregar as chaves.',
-            f7t: 'Modo demo', f7p: 'DEMO_MODE=1 dá uma rede de amostra completa com 65 dispositivos - sem roteadores. Teste antes de instalar.',
+            f7t: 'Modo demo', f7p: 'DEMO_MODE=1 dá uma rede de amostra completa com {devices} dispositivos - sem roteadores. Teste antes de instalar.',
             f8t: 'Coletor de latência', f8p: 'Sidecar opcional que mede latência TCP por roteador, com suas próprias séries temporais de longo prazo.',
         },
         install: {
@@ -778,7 +783,7 @@ const I18N = {
             f4t: 'AdGuard Home', f4p: 'Statistiques de requêtes, part bloquée et domaines les plus bloqués, à côté de votre réseau.',
             f5t: 'Alertes et push', f5p: 'Six catégories avec urgence par catégorie. Fil dans la cloche plus Web Push natif (VAPID).',
             f6t: 'Multi-utilisateur', f6p: 'Mots de passe bcrypt, rôles admin et viewer, langue par utilisateur. Partagez la vue sans donner les clés.',
-            f7t: 'Mode démo', f7p: 'DEMO_MODE=1 offre un réseau d’exemple complet de 65 appareils - sans routeurs. Essayez avant d’installer.',
+            f7t: 'Mode démo', f7p: 'DEMO_MODE=1 offre un réseau d’exemple complet de {devices} appareils - sans routeurs. Essayez avant d’installer.',
             f8t: 'Collecteur de latence', f8p: 'Sidecar optionnel qui sonde la latence TCP par routeur, avec ses propres séries temporelles longue durée.',
         },
         install: {
@@ -865,7 +870,7 @@ const I18N = {
             f4t: 'AdGuard Home', f4p: 'クエリ統計、ブロック率、上位ブロックドメインをネットワークと並べて表示。',
             f5t: 'アラートとプッシュ', f5p: '6 カテゴリ、カテゴリごとの緊急度。ベルのフィードに加えネイティブ Web Push（VAPID）。',
             f6t: 'マルチユーザー', f6p: 'bcrypt パスワード、admin と viewer ロール、ユーザーごとの言語。鍵を渡さずビューを共有。',
-            f7t: 'デモモード', f7p: 'DEMO_MODE=1 で 65 デバイスの完全なサンプルネットワーク - ルーター不要。導入前にお試し。',
+            f7t: 'デモモード', f7p: 'DEMO_MODE=1 で {devices} デバイスの完全なサンプルネットワーク - ルーター不要。導入前にお試し。',
             f8t: 'レイテンシコレクター', f8p: 'オプションの sidecar がルーターごとの TCP レイテンシをポーリング。独自の長期時系列付き。',
         },
         install: {
@@ -952,7 +957,7 @@ const I18N = {
             f4t: 'AdGuard Home', f4p: 'Статистика запросов, доля блокировок и топ доменов - рядом с вашей сетью.',
             f5t: 'Оповещения и push', f5p: 'Шесть категорий с настройкой срочности. Лента в колокольчике плюс нативный Web Push (VAPID).',
             f6t: 'Мультипользовательность', f6p: 'Пароли bcrypt, роли admin и viewer, язык для каждого. Делитесь видом, не отдавая ключи.',
-            f7t: 'Демо-режим', f7p: 'DEMO_MODE=1 даёт полную образцовую сеть из 65 устройств - без роутеров. Попробуйте до установки.',
+            f7t: 'Демо-режим', f7p: 'DEMO_MODE=1 даёт полную образцовую сеть из {devices} устройств - без роутеров. Попробуйте до установки.',
             f8t: 'Коллектор задержек', f8p: 'Опциональный sidecar, опрашивающий TCP-задержку по каждому роутеру, со своими долгосрочными временными рядами.',
         },
         install: {
@@ -1039,7 +1044,7 @@ const I18N = {
             f4t: 'AdGuard Home', f4p: 'Abfragestatistiken, Blockanteil und meistgeblockte Domains, neben deinem Netz.',
             f5t: 'Alarme & Push', f5p: 'Sechs Kategorien mit Dringlichkeit pro Kategorie. Glocken-Feed plus natives Web Push (VAPID).',
             f6t: 'Mehrbenutzer', f6p: 'bcrypt-Passwörter, Rollen admin und viewer, Sprache pro Benutzer. Teile die Ansicht, ohne die Schlüssel herzugeben.',
-            f7t: 'Demo-Modus', f7p: 'DEMO_MODE=1 liefert ein komplettes Beispielenetz mit 65 Geräten - ohne Router. Erst testen, dann installieren.',
+            f7t: 'Demo-Modus', f7p: 'DEMO_MODE=1 liefert ein komplettes Beispielenetz mit {devices} Geräten - ohne Router. Erst testen, dann installieren.',
             f8t: 'Latenz-Collector', f8p: 'Optionaler Sidecar, der TCP-Latenz pro Router abfragt, mit eigenen Langzeit-Zeitreihen.',
         },
         install: {
@@ -1141,7 +1146,7 @@ const I18N_EXTRA = {
             q3: 'Does my data leave my network?', a3: 'There is no telemetry, and NetPulse runs inside your LAN. Internet speed tests and any update, notification or integration services you configure can make outbound connections.',
             q4: 'Can NetPulse change anything on my routers?', a4: 'Polling only reads. Actions that write (reserve an IP, block a device, orchestrate services, flash firmware) are explicit, admin-triggered, and covered by a snapshot with automatic rollback.',
             q5: 'How do I install it?', a5: 'One line (curl | sh) installs the binary as a systemd service. The agent is an .ipk package (opkg). Updates arrive via the built-in auto-updater or by re-running the installer.',
-            q6: 'Can I try it without routers?', a6: 'Yes: the public demo is live, and DEMO_MODE=1 spins up a 65-device sample network on your own machine.',
+            q6: 'Can I try it without routers?', a6: 'Yes: the public demo is live, and DEMO_MODE=1 spins up a {devices}-device sample network on your own machine.',
         },
         features: {
             f10t: 'WiFi & roaming', f10p: 'DAWN signal matrix, 802.11r status per SSID, channel utilization and a persistent roaming events feed (30 days).',
@@ -1265,8 +1270,8 @@ const I18N_EXTRA = {
             settingsL3: 'Auto-update with changelog',
             settingsL4: 'Integrations: MQTT/Home Assistant publisher, MCP server, API tokens, HTTPS',
             demoTitle: 'Demo mode',
-            demoP: 'DEMO_MODE=1 spins up a complete sample network with 65 devices without real routers. Useful for testing the UI before installing.',
-            demoL1: 'Canonical 65-device dataset',
+            demoP: 'DEMO_MODE=1 spins up a complete sample network with {devices} devices without real routers. Useful for testing the UI before installing.',
+            demoL1: 'Canonical {devices}-device dataset',
             demoL2: 'Same interface as real mode',
             demoL3: 'Public live demo at demo.netpulse.cloudless.club',
             luciTitle: 'LuCI app',
@@ -1475,7 +1480,7 @@ const I18N_EXTRA = {
             q3: '¿Mis datos salen de mi red?', a3: 'No hay telemetría y NetPulse corre dentro de tu LAN. Los tests de velocidad y los servicios de actualización, notificaciones o integraciones que configures pueden establecer conexiones salientes.',
             q4: '¿Puede cambiar algo en mis routers?', a4: 'El sondeo solo lee. Las acciones que escriben (reservar una IP, bloquear un dispositivo, orquestar servicios, actualizar firmware) son explícitas, las lanzas tú y van con snapshot y rollback.',
             q5: '¿Cómo se instala?', a5: 'Una línea (curl | sh) instala el binario como servicio systemd. El agente es un paquete .ipk (opkg). Las actualizaciones llegan con el auto-updater integrado o re-ejecutando el instalador.',
-            q6: '¿Puedo probarlo sin routers?', a6: 'Sí: la demo pública está en vivo, y DEMO_MODE=1 levanta una red de muestra de 65 dispositivos en tu propia máquina.',
+            q6: '¿Puedo probarlo sin routers?', a6: 'Sí: la demo pública está en vivo, y DEMO_MODE=1 levanta una red de muestra de {devices} dispositivos en tu propia máquina.',
         },
         features: {
             f10t: 'WiFi y roaming', f10p: 'Matriz de señal DAWN, estado 802.11r por SSID, utilización de canal y feed persistente de eventos de roaming (30 días).',
@@ -1599,8 +1604,8 @@ const I18N_EXTRA = {
             settingsL3: 'Auto-actualización con changelog',
             settingsL4: 'Integraciones: publicador MQTT/Home Assistant, servidor MCP, tokens de API, HTTPS',
             demoTitle: 'Modo demo',
-            demoP: 'DEMO_MODE=1 levanta una red de muestra completa con 65 dispositivos sin necesidad de routers reales. Útil para probar la interfaz antes de instalar.',
-            demoL1: 'Dataset canónico de 65 dispositivos',
+            demoP: 'DEMO_MODE=1 levanta una red de muestra completa con {devices} dispositivos sin necesidad de routers reales. Útil para probar la interfaz antes de instalar.',
+            demoL1: 'Dataset canónico de {devices} dispositivos',
             demoL2: 'Misma interfaz que modo real',
             demoL3: 'Demo online pública en demo.netpulse.cloudless.club',
             luciTitle: 'App LuCI',
@@ -1809,7 +1814,7 @@ const I18N_EXTRA = {
             q3: '我的数据会离开我的网络吗？', a3: '没有遥测，NetPulse 运行在你的局域网内。互联网测速以及你配置的更新、通知或集成服务可能会建立外部连接。',
             q4: 'NetPulse 能修改我的路由器吗？', a4: '轮询只读取。写入类操作（保留 IP、封禁设备、编排服务、刷写固件）都是显式的、由管理员触发，并带有快照和自动回滚。',
             q5: '如何安装？', a5: '一行命令（curl | sh）即可将二进制安装为 systemd 服务。agent 是 .ipk 包（opkg）。更新通过内置自动更新器或重新运行安装脚本完成。',
-            q6: '没有路由器能试用吗？', a6: '可以：公开演示在线运行，也可以用 DEMO_MODE=1 在自己机器上启动一个 65 台设备的示例网络。',
+            q6: '没有路由器能试用吗？', a6: '可以：公开演示在线运行，也可以用 DEMO_MODE=1 在自己机器上启动一个 {devices} 台设备的示例网络。',
         },
         features: {
             f10t: 'WiFi 与漫游', f10p: 'DAWN 信号矩阵、每个 SSID 的 802.11r 状态、信道利用率，以及持久的漫游事件流（30 天）。',
@@ -1864,7 +1869,7 @@ const I18N_EXTRA = {
             q3: 'هل تغادر بياناتي شبكتي؟', a3: 'لا توجد قياسات عن بُعد، ويعمل NetPulse داخل شبكتك المحلية. قد تنشئ اختبارات سرعة الإنترنت وخدمات التحديث أو الإشعارات أو التكاملات التي تضبطها اتصالات صادرة.',
             q4: 'هل يمكن لـ NetPulse تغيير شيء في أجهزتي؟', a4: 'الاستعلام يقرأ فقط. الإجراءات الكتابية (حجز IP، حظر جهاز، تنسيق الخدمات، تحديث البرنامج الثابت) صريحة، يُطلقها المشرف، ومغطاة بلقطة مع تراجع تلقائي.',
             q5: 'كيف أثبّته؟', a5: 'سطر واحد (curl | sh) يثبّت الثنائي كخدمة systemd. الوكيل حزمة .ipk ‏(opkg). وتصل التحديثات عبر المحدّث التلقائي المدمج أو بإعادة تشغيل المثبّت.',
-            q6: 'هل أجرّبه بدون أجهزة راوتر؟', a6: 'نعم: العرض العام متاح مباشرة، وDEMO_MODE=1 يشغّل شبكة تجريبية من 65 جهازًا على جهازك.',
+            q6: 'هل أجرّبه بدون أجهزة راوتر؟', a6: 'نعم: العرض العام متاح مباشرة، وDEMO_MODE=1 يشغّل شبكة تجريبية من {devices} جهازًا على جهازك.',
         },
         features: {
             f10t: 'WiFi والتجوال', f10p: 'مصفوفة إشارة DAWN، حالة 802.11r لكل SSID، استغلال القناة، وسجل دائم لأحداث التجوال (30 يومًا).',
@@ -1919,7 +1924,7 @@ const I18N_EXTRA = {
             q3: 'क्या मेरा डेटा मेरे नेटवर्क से बाहर जाता है?', a3: 'कोई telemetry नहीं है और NetPulse आपके LAN के अंदर चलता है। इंटरनेट स्पीड टेस्ट और आपके द्वारा कॉन्फ़िगर की गई अपडेट, नोटिफिकेशन या इंटीग्रेशन सेवाएँ बाहरी कनेक्शन बना सकती हैं।',
             q4: 'क्या NetPulse मेरे राउटर में कुछ बदल सकता है?', a4: 'पोलिंग केवल पढ़ता है। लिखने वाली क्रियाएँ (IP आरक्षित करना, डिवाइस ब्लॉक करना, सेवाओं का ऑर्केस्ट्रेशन, फ़र्मवेयर फ़्लैश करना) स्पष्ट हैं, एडमिन द्वारा ट्रिगर की जाती हैं, और स्नैपशॉट के साथ स्वतः रोलबैक से ढकी हैं।',
             q5: 'इंस्टॉल कैसे करें?', a5: 'एक लाइन (curl | sh) बाइनरी को systemd सेवा के रूप में इंस्टॉल करती है। एजेंट .ipk पैकेज (opkg) है। अपडेट बिल्ट-इन ऑटो-अपडेटर से या इंस्टॉलर दोबारा चलाकर मिलते हैं।',
-            q6: 'बिना राउटर के आज़मा सकता हूँ?', a6: 'हाँ: सार्वजनिक डेमो लाइव है, और DEMO_MODE=1 आपकी मशीन पर 65 डिवाइस का सैंपल नेटवर्क चलाता है।',
+            q6: 'बिना राउटर के आज़मा सकता हूँ?', a6: 'हाँ: सार्वजनिक डेमो लाइव है, और DEMO_MODE=1 आपकी मशीन पर {devices} डिवाइस का सैंपल नेटवर्क चलाता है।',
         },
         features: {
             f10t: 'WiFi और रोमिंग', f10p: 'DAWN सिग्नल मैट्रिक्स, हर SSID की 802.11r स्थिति, चैनल उपयोग और स्थायी रोमिंग इवेंट फ़ीड (30 दिन)।',
@@ -1974,7 +1979,7 @@ const I18N_EXTRA = {
             q3: 'Os meus dados saem da minha rede?', a3: 'Sem telemetria, e o NetPulse corre dentro da sua LAN. Testes de velocidade à Internet e serviços de atualização, notificação ou integração que configurar podem estabelecer ligações de saída.',
             q4: 'O NetPulse pode alterar algo nos meus routers?', a4: 'O inquérito apenas lê. Ações que escrevem (reservar um IP, bloquear um dispositivo, orquestrar serviços, atualizar firmware) são explícitas, disparadas pelo admin e cobertas por snapshot com reversão automática.',
             q5: 'Como se instala?', a5: 'Uma linha (curl | sh) instala o binário como serviço systemd. O agente é um pacote .ipk (opkg). As atualizações chegam via auto-updater integrado ou reexecutando o instalador.',
-            q6: 'Posso experimentar sem routers?', a6: 'Sim: a demo pública está no ar, e DEMO_MODE=1 levanta uma rede de exemplo com 65 dispositivos na sua máquina.',
+            q6: 'Posso experimentar sem routers?', a6: 'Sim: a demo pública está no ar, e DEMO_MODE=1 levanta uma rede de exemplo com {devices} dispositivos na sua máquina.',
         },
         features: {
             f10t: 'WiFi e roaming', f10p: 'Matriz de sinal DAWN, estado 802.11r por SSID, utilização de canal e feed persistente de eventos de roaming (30 dias).',
@@ -2029,7 +2034,7 @@ const I18N_EXTRA = {
             q3: 'Mes données quittent-elles mon réseau ?', a3: 'Aucune télémétrie, et NetPulse fonctionne dans votre LAN. Les tests de débit Internet et les services de mise à jour, de notification ou d’intégration que vous configurez peuvent établir des connexions sortantes.',
             q4: 'NetPulse peut-il modifier mes routeurs ?', a4: 'Le sondage ne fait que lire. Les actions qui écrivent (réserver une IP, bloquer un appareil, orchestrer des services, flasher un firmware) sont explicites, déclenchées par l’admin et couvertes par un instantané avec retour arrière automatique.',
             q5: 'Comment l’installer ?', a5: 'Une ligne (curl | sh) installe le binaire en service systemd. L’agent est un paquet .ipk (opkg). Les mises à jour arrivent via l’auto-updater intégré ou en relançant l’installateur.',
-            q6: 'Puis-je l’essayer sans routeurs ?', a6: 'Oui : la démo publique est en ligne, et DEMO_MODE=1 lance un réseau d’exemple de 65 appareils sur votre machine.',
+            q6: 'Puis-je l’essayer sans routeurs ?', a6: 'Oui : la démo publique est en ligne, et DEMO_MODE=1 lance un réseau d’exemple de {devices} appareils sur votre machine.',
         },
         features: {
             f10t: 'WiFi et roaming', f10p: 'Matrice de signal DAWN, état 802.11r par SSID, utilisation des canaux et flux persistant d’événements de roaming (30 jours).',
@@ -2084,7 +2089,7 @@ const I18N_EXTRA = {
             q3: 'データはネットワークの外に出ますか?', a3: 'テレメトリーはなく、NetPulseはLAN内で動作します。インターネット速度テストや、設定した更新・通知・統合サービスは外部接続を行う場合があります。',
             q4: 'ルーターの設定を変更できますか?', a4: 'ポーリングは読み取り専用です。書き込みを伴う操作(IPの予約、機器のブロック、サービスのオーケストレーション、ファームウェアの書き込み)は明示的で、管理者がトリガーし、スナップショットと自動ロールバックで保護されます。',
             q5: 'インストール方法は?', a5: '1行(curl | sh)でバイナリがsystemdサービスとしてインストールされます。エージェントは.ipkパッケージ(opkg)。更新は内蔵の自動アップデーターかインストーラー再実行で。',
-            q6: 'ルーターなしで試せますか?', a6: 'はい。公開デモが稼働中です。DEMO_MODE=1で65台のサンプルネットワークを自分のマシンで起動できます。',
+            q6: 'ルーターなしで試せますか?', a6: 'はい。公開デモが稼働中です。DEMO_MODE=1で{devices}台のサンプルネットワークを自分のマシンで起動できます。',
         },
         features: {
             f10t: 'WiFiとローミング', f10p: 'DAWN信号マトリクス、SSIDごとの802.11r状態、チャネル利用率、永続的なローミングイベントフィード(30日間)。',
@@ -2139,7 +2144,7 @@ const I18N_EXTRA = {
             q3: 'Мои данные покидают сеть?', a3: 'Телеметрии нет, и NetPulse работает внутри вашей LAN. Тесты скорости интернета и настроенные вами службы обновлений, уведомлений или интеграций могут устанавливать исходящие соединения.',
             q4: 'Может ли NetPulse что-то менять на роутерах?', a4: 'Опрос только читает. Действия с записью (резерв IP, блокировка устройства, оркестрация сервисов, прошивка) явные, запускаются администратором и покрыты снапшотом с автоматическим откатом.',
             q5: 'Как установить?', a5: 'Одна строка (curl | sh) ставит бинарник как systemd-сервис. Агент - пакет .ipk (opkg). Обновления приходят через встроенный авто-апдейтер или повторный запуск установщика.',
-            q6: 'Можно попробовать без роутеров?', a6: 'Да: публичное демо работает онлайн, а DEMO_MODE=1 поднимает пример сети из 65 устройств на вашей машине.',
+            q6: 'Можно попробовать без роутеров?', a6: 'Да: публичное демо работает онлайн, а DEMO_MODE=1 поднимает пример сети из {devices} устройств на вашей машине.',
         },
         features: {
             f10t: 'WiFi и роуминг', f10p: 'Матрица сигнала DAWN, статус 802.11r для каждого SSID, загрузка каналов и постоянная лента событий роуминга (30 дней).',
@@ -2194,7 +2199,7 @@ const I18N_EXTRA = {
             q3: 'Verlassen meine Daten mein Netz?', a3: 'Keine Telemetrie, und NetPulse läuft in deinem LAN. Internet-Geschwindigkeitstests sowie von dir konfigurierte Update-, Benachrichtigungs- oder Integrationsdienste können ausgehende Verbindungen herstellen.',
             q4: 'Kann NetPulse etwas an meinen Routern ändern?', a4: 'Das Polling liest nur. Schreibende Aktionen (IP reservieren, Gerät sperren, Dienste orchestrieren, Firmware flashen) sind explizit, vom Admin ausgelöst und durch Snapshot mit automatischem Rollback abgesichert.',
             q5: 'Wie installiere ich es?', a5: 'Eine Zeile (curl | sh) installiert die Binärdatei als systemd-Dienst. Der Agent ist ein .ipk-Paket (opkg). Updates kommen über den eingebauten Auto-Updater oder durch erneutes Ausführen des Installers.',
-            q6: 'Kann ich es ohne Router testen?', a6: 'Ja: Die öffentliche Demo läuft live, und DEMO_MODE=1 startet ein 65-Geräte-Beispielnetz auf deiner Maschine.',
+            q6: 'Kann ich es ohne Router testen?', a6: 'Ja: Die öffentliche Demo läuft live, und DEMO_MODE=1 startet ein {devices}-Geräte-Beispielnetz auf deiner Maschine.',
         },
         features: {
             f10t: 'WiFi & Roaming', f10p: 'DAWN-Signalmatrix, 802.11r-Status pro SSID, Kanalauslastung und ein persistenter Roaming-Event-Feed (30 Tage).',
@@ -2510,8 +2515,8 @@ const I18N_FILL = {
             "settingsL3": "带 changelog 的自动更新",
             "settingsL4": "集成：MQTT/Home Assistant 发布器、MCP 服务器、API 令牌、HTTPS",
             "demoTitle": "演示模式",
-            "demoP": "DEMO_MODE=1 会启动一个包含 65 台设备的完整示例网络，无需真实路由器。适合在安装前测试界面。",
-            "demoL1": "标准 65 设备数据集",
+            "demoP": "DEMO_MODE=1 会启动一个包含 {devices} 台设备的完整示例网络，无需真实路由器。适合在安装前测试界面。",
+            "demoL1": "标准 {devices} 设备数据集",
             "demoL2": "与真实模式相同的界面",
             "demoL3": "公开在线演示：demo.netpulse.cloudless.club",
             "luciTitle": "LuCI 应用",
@@ -2890,8 +2895,8 @@ const I18N_FILL = {
             "settingsL3": "تحديث تلقائي مع سجل التغييرات",
             "settingsL4": "التكاملات: ناشر MQTT/Home Assistant، خادم MCP، رموز API، HTTPS",
             "demoTitle": "وضع العرض",
-            "demoP": "DEMO_MODE=1 يرفع شبكة عيّنة كاملة بـ 65 جهازًا دون راوترات حقيقية. مفيد لاختبار الواجهة قبل التثبيت.",
-            "demoL1": "مجموعة بيانات نموذجية بـ 65 جهازًا",
+            "demoP": "DEMO_MODE=1 يرفع شبكة عيّنة كاملة بـ {devices} جهازًا دون راوترات حقيقية. مفيد لاختبار الواجهة قبل التثبيت.",
+            "demoL1": "مجموعة بيانات نموذجية بـ {devices} جهازًا",
             "demoL2": "نفس واجهة الوضع الحقيقي",
             "demoL3": "عرض حي عام على demo.netpulse.cloudless.club",
             "luciTitle": "تطبيق LuCI",
@@ -3270,8 +3275,8 @@ const I18N_FILL = {
             "settingsL3": "changelog के साथ ऑटो-अपडेट",
             "settingsL4": "इंटीग्रेशन: MQTT/Home Assistant पब्लिशर, MCP सर्वर, API टोकन, HTTPS",
             "demoTitle": "डेमो मोड",
-            "demoP": "DEMO_MODE=1 बिना असली राउटरों के 65 डिवाइस का पूरा सैंपल नेटवर्क खड़ा करता है। इंस्टॉल से पहले UI आज़माने के लिए उपयोगी।",
-            "demoL1": "कैनोनिकल 65-डिवाइस डेटासेट",
+            "demoP": "DEMO_MODE=1 बिना असली राउटरों के {devices} डिवाइस का पूरा सैंपल नेटवर्क खड़ा करता है। इंस्टॉल से पहले UI आज़माने के लिए उपयोगी।",
+            "demoL1": "कैनोनिकल {devices}-डिवाइस डेटासेट",
             "demoL2": "असली मोड जैसा ही इंटरफ़ेस",
             "demoL3": "सार्वजनिक लाइव डेमो demo.netpulse.cloudless.club पर",
             "luciTitle": "LuCI ऐप",
@@ -3650,8 +3655,8 @@ const I18N_FILL = {
             "settingsL3": "Atualização automática com changelog",
             "settingsL4": "Integrações: publicador MQTT/Home Assistant, servidor MCP, tokens de API, HTTPS",
             "demoTitle": "Modo demo",
-            "demoP": "DEMO_MODE=1 levanta uma rede de exemplo completa com 65 dispositivos, sem routers reais. Útil para testar a interface antes de instalar.",
-            "demoL1": "Dataset canónico de 65 dispositivos",
+            "demoP": "DEMO_MODE=1 levanta uma rede de exemplo completa com {devices} dispositivos, sem routers reais. Útil para testar a interface antes de instalar.",
+            "demoL1": "Dataset canónico de {devices} dispositivos",
             "demoL2": "A mesma interface que o modo real",
             "demoL3": "Demo online pública em demo.netpulse.cloudless.club",
             "luciTitle": "App LuCI",
@@ -4030,8 +4035,8 @@ const I18N_FILL = {
             "settingsL3": "Mise à jour automatique avec changelog",
             "settingsL4": "Intégrations : éditeur MQTT/Home Assistant, serveur MCP, jetons API, HTTPS",
             "demoTitle": "Mode démo",
-            "demoP": "DEMO_MODE=1 lance un réseau d’exemple complet de 65 appareils sans routeurs réels. Utile pour tester l’interface avant d’installer.",
-            "demoL1": "Jeu de données canonique de 65 appareils",
+            "demoP": "DEMO_MODE=1 lance un réseau d’exemple complet de {devices} appareils sans routeurs réels. Utile pour tester l’interface avant d’installer.",
+            "demoL1": "Jeu de données canonique de {devices} appareils",
             "demoL2": "Même interface qu’en mode réel",
             "demoL3": "Démo publique en ligne sur demo.netpulse.cloudless.club",
             "luciTitle": "App LuCI",
@@ -4410,8 +4415,8 @@ const I18N_FILL = {
             "settingsL3": "変更履歴付きの自動更新",
             "settingsL4": "統合：MQTT/Home Assistant パブリッシャー、MCP サーバー、API トークン、HTTPS",
             "demoTitle": "デモモード",
-            "demoP": "DEMO_MODE=1 は、実際のルーターなしで 65 台のデバイスからなる完全なサンプルネットワークを起動します。インストール前に UI を試すのに便利です。",
-            "demoL1": "正規の 65 デバイスデータセット",
+            "demoP": "DEMO_MODE=1 は、実際のルーターなしで {devices} 台のデバイスからなる完全なサンプルネットワークを起動します。インストール前に UI を試すのに便利です。",
+            "demoL1": "正規の {devices} デバイスデータセット",
             "demoL2": "実モードと同じインターフェース",
             "demoL3": "demo.netpulse.cloudless.club で公開中のライブデモ",
             "luciTitle": "LuCI アプリ",
@@ -4790,8 +4795,8 @@ const I18N_FILL = {
             "settingsL3": "Авто-обновление с changelog",
             "settingsL4": "Интеграции: издатель MQTT/Home Assistant, сервер MCP, API-токены, HTTPS",
             "demoTitle": "Демо-режим",
-            "demoP": "DEMO_MODE=1 поднимает полную образцовую сеть из 65 устройств без реальных роутеров. Полезно, чтобы проверить интерфейс до установки.",
-            "demoL1": "Канонический датасет из 65 устройств",
+            "demoP": "DEMO_MODE=1 поднимает полную образцовую сеть из {devices} устройств без реальных роутеров. Полезно, чтобы проверить интерфейс до установки.",
+            "demoL1": "Канонический датасет из {devices} устройств",
             "demoL2": "Тот же интерфейс, что и в реальном режиме",
             "demoL3": "Публичное живое демо на demo.netpulse.cloudless.club",
             "luciTitle": "Приложение LuCI",
@@ -5170,8 +5175,8 @@ const I18N_FILL = {
             "settingsL3": "Auto-Update mit Changelog",
             "settingsL4": "Integrationen: MQTT/Home-Assistant-Publisher, MCP-Server, API-Tokens, HTTPS",
             "demoTitle": "Demo-Modus",
-            "demoP": "DEMO_MODE=1 startet ein vollständiges Beispielnetzwerk mit 65 Geräten, ohne echte Router. Nützlich, um die UI vor der Installation zu testen.",
-            "demoL1": "Kanonischer Datensatz mit 65 Geräten",
+            "demoP": "DEMO_MODE=1 startet ein vollständiges Beispielnetzwerk mit {devices} Geräten, ohne echte Router. Nützlich, um die UI vor der Installation zu testen.",
+            "demoL1": "Kanonischer Datensatz mit {devices} Geräten",
             "demoL2": "Gleiche Oberfläche wie im echten Modus",
             "demoL3": "Öffentliche Live-Demo unter demo.netpulse.cloudless.club",
             "luciTitle": "LuCI-App",
@@ -5332,9 +5337,14 @@ function t(path, vars) {
         }
     }
     const out = o ?? path;
-    if (vars)
-        return out.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? `{${k}}`);
-    return out;
+    // Hay claves que son objetos (topo.names): esas se devuelven tal cual.
+    if (typeof out !== 'string')
+        return out;
+    // Los recuentos del canon se sustituyen SIEMPRE, no solo cuando el llamante
+    // pasa vars: la prosa los cita en diez idiomas y casi toda se traduce por
+    // data-i18n, que llama a t() con un único argumento (#2476).
+    const todo = vars ? { ...CANON, ...vars } : CANON;
+    return out.replace(/\{(\w+)\}/g, (_, k) => (todo[k] !== undefined ? String(todo[k]) : `{${k}}`));
 }
 /** Nombre localizado de un nodo del canon (routers/dispositivos/peers).
  *  La clave es el nombre canónico (ES); si no hay traducción en el idioma
@@ -5381,6 +5391,9 @@ function applyLang(lang) {
         renderTopoNames();
     if (typeof renderAdGuardTexts === 'function')
         renderAdGuardTexts();
+    // El total de tráfico se formatea con la configuración regional (#2476).
+    if (typeof renderWanFooter === 'function')
+        renderWanFooter();
     if (typeof renderShot === 'function')
         renderShot();
     if (typeof renderHashots === 'function')
