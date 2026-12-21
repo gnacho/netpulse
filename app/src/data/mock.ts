@@ -130,6 +130,9 @@ export const DEMO_ROLE_EN: Record<string, string> = {
   'Gateway principal': 'Main gateway',
   'Punto de acceso': 'Access point',
   'AP exterior': 'Outdoor AP',
+  // #2472: la unidad del segundo sitio es el gateway DE SU sitio, no otro
+  // "gateway principal": la flota tiene una sola salida a Internet.
+  'Gateway del sitio': 'Site gateway',
 }
 
 /** Textos libres de salud del canon (caption/note/breakdown) → EN. */

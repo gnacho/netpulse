@@ -49,9 +49,10 @@ func TestCanonDatasetSinIDsDuplicadas(t *testing.T) {
 func TestCanonTotalesDerivadosDelDataset(t *testing.T) {
 	devices := canonAllDevices()
 	totals := deviceTotalsOf(devices)
-	// Enumeración del canon reconciliado: 65 IDs únicos, 59 online, 6
-	// offline conocidos, 3 nuevos hoy.
-	if totals != (DeviceTotals{Total: 65, Online: 59, KnownOffline: 6, NewToday: 3}) {
+	// Enumeración del canon reconciliado: 68 IDs únicos, 62 online, 6
+	// offline conocidos, 3 nuevos hoy. Los tres últimos son los clientes del
+	// segundo sitio (#2472).
+	if totals != (DeviceTotals{Total: 68, Online: 62, KnownOffline: 6, NewToday: 3}) {
 		t.Fatalf("enumeración del dataset: %+v", totals)
 	}
 
@@ -185,5 +186,67 @@ func TestCanonPuertosD4(t *testing.T) {
 	}
 	if !living["lan3"].Up || living["lan3"].ConnectedTo != "GS308E" {
 		t.Fatalf("living lan3 (GS308E up): %+v", living["lan3"])
+	}
+}
+
+// #2472: el canon tiene que poder ENSEÑAR el túnel de sitio. Hasta ahora su
+// único peer de tipo "sitio" llevaba nueve días caído y no tenía unidad al
+// otro extremo, así que #2461 (la clasificación), #2468 (la etiqueta honesta
+// del uplink) y #2439 (la arista) eran indemostrables en la demo, que es
+// justo lo que enseña la web. Esto cae si una regeneración futura vuelve a
+// dejarla sin segundo sitio.
+func TestCanonDemoTieneSitioRemoto(t *testing.T) {
+	wg := canonWireguard()
+	routers := canonRouters()
+
+	var sitio *WGPeer
+	for i := range wg.Peers {
+		if wg.Peers[i].Type == "sitio" {
+			if sitio != nil {
+				t.Fatal("más de un túnel de sitio: el canon dejó de ser el caso que documenta")
+			}
+			sitio = &wg.Peers[i]
+		}
+	}
+	if sitio == nil {
+		t.Fatal("el canon no tiene ningún túnel de sitio")
+	}
+	if !sitio.Active {
+		t.Fatal("el túnel está caído: sin él no hay nada del otro lado que dibujar")
+	}
+	// El id NO se escribe a mano en el dataset: lo resuelve matchSitePeers, la
+	// misma función que en producción. Si el casado se rompe, la demo se rompe
+	// con él en vez de seguir enseñando un enlace que ya no se infiere.
+	if sitio.SiteRouterID == "" {
+		t.Fatalf("peer %q sin emparejar (networks=%v)", sitio.ID, sitio.Networks)
+	}
+
+	var remoto *Router
+	for i := range routers {
+		if routers[i].ID == sitio.SiteRouterID {
+			remoto = &routers[i]
+		}
+	}
+	if remoto == nil {
+		t.Fatalf("el peer apunta a %q, que no está en la flota", sitio.SiteRouterID)
+	}
+	if remoto.Site == "" || remoto.Site == routers[0].Site {
+		t.Fatalf("la unidad remota tiene que estar en OTRO sitio: %q", remoto.Site)
+	}
+	if remoto.LanSubnet == "" {
+		t.Fatal("sin LanSubnet no hay nada que casar con las redes del peer")
+	}
+
+	clientes := 0
+	for _, d := range canonAllDevices() {
+		if d.RouterID == remoto.ID {
+			clientes++
+		}
+	}
+	if clientes == 0 {
+		t.Fatal("el sitio remoto no tiene clientes: una caja sola no es un sitio")
+	}
+	if remoto.Clients != clientes {
+		t.Fatalf("Clients=%d pero el dataset enumera %d", remoto.Clients, clientes)
 	}
 }

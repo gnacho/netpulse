@@ -239,7 +239,8 @@ func TestOverviewProtegido(t *testing.T) {
 	if ov["vm"] != float64(1) {
 		t.Fatalf("vm debe ser 1 (ViewModelVersion): %v", ov["vm"])
 	}
-	if routers, ok := ov["routers"].([]any); !ok || len(routers) != 4 {
+	// 5 desde #2472: cuatro unidades en casa y la del segundo sitio.
+	if routers, ok := ov["routers"].([]any); !ok || len(routers) != 5 {
 		t.Fatalf("routers: %v", ov["routers"])
 	}
 	// ts en SEGUNDOS (no ms)
@@ -693,7 +694,8 @@ func TestDevicesPaginacionYFiltros(t *testing.T) {
 	// (SPEC-CANON D1/D3/D5: GS308E de vuelta como Device, sin IDs duplicadas)
 	res := get(t, srv.URL, "/api/devices?page=1&pageSize=10", cookie)
 	body := readJSON(t, res)
-	if body["total"].(float64) != 65 || len(body["items"].([]any)) != 10 {
+	// 68 desde #2472: los 65 de casa más los tres clientes del segundo sitio.
+	if body["total"].(float64) != 68 || len(body["items"].([]any)) != 10 {
 		t.Fatalf("page1: %v items, total %v", len(body["items"].([]any)), body["total"])
 	}
 	if body["page"].(float64) != 1 || body["pageSize"].(float64) != 10 {
@@ -701,7 +703,8 @@ func TestDevicesPaginacionYFiltros(t *testing.T) {
 	}
 	res = get(t, srv.URL, "/api/devices?page=7&pageSize=10", cookie)
 	body = readJSON(t, res)
-	if len(body["items"].([]any)) != 5 {
+	// 68 clientes: seis páginas llenas y un resto de 8.
+	if len(body["items"].([]any)) != 8 {
 		t.Fatalf("page7 (resto): %v", len(body["items"].([]any)))
 	}
 	// Sin solape con la página anterior
@@ -730,8 +733,8 @@ func TestDevicesPaginacionYFiltros(t *testing.T) {
 		for _, v := range tc {
 			sum += int(v.(float64))
 		}
-		if sum != 65 {
-			t.Fatalf("typeCounts suma %d, esperaba 65: %v", sum, tc)
+		if sum != 68 {
+			t.Fatalf("typeCounts suma %d, esperaba 68: %v", sum, tc)
 		}
 	}
 	// Filtros
@@ -822,7 +825,7 @@ func TestRoutersYDetalle(t *testing.T) {
 
 	res := get(t, srv.URL, "/api/routers", cookie)
 	body := readJSON(t, res)
-	if len(body["routers"].([]any)) != 4 {
+	if len(body["routers"].([]any)) != 5 {
 		t.Fatalf("routers: %v", body)
 	}
 	res = get(t, srv.URL, "/api/routers/flint2", cookie)

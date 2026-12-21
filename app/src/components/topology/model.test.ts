@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { VB_H, VB_W, buildTopologyModel, fitView } from './model'
 import type { Device, DistributionNode, Router, WanInfo, WGPeer, WireGuardStats } from '@/data/mock'
+import canon from '@/data/demo-canon.json'
 
 const wan: WanInfo = {
   plan: 'Fibra 600',
@@ -661,3 +662,87 @@ test('fitView: el latido de los anillos no cambia el encuadre', () => {
   assert.deepEqual(pronto, tarde, 'el encuadre depende de la fase de la animacion')
 })
 
+
+// ---------------------------------------------------------------------------
+// #2472: el canon de la demo tiene que poder enseñar el túnel de sitio.
+// No es un test del modelo sino del DATO: toda la cadena #2461 → #2468 → #2439
+// era indemostrable en la demo porque no había ninguna unidad al otro extremo
+// de un túnel, y el mapa de la portada se captura de la demo. Si una
+// regeneración futura del canon vuelve a dejarla sin sitio remoto, esto cae.
+test('#2472: la demo trae un túnel de sitio y se dibuja como arista', () => {
+  const c = canon as unknown as {
+    routers: Router[]
+    devices: Device[]
+    wan: WanInfo
+    wireguard: WireGuardStats
+    distributionNodes?: DistributionNode[]
+  }
+  const sitios = c.wireguard.peers.filter((p) => p.type === 'sitio')
+  assert.equal(sitios.length, 1, 'la demo tiene exactamente un túnel de sitio')
+  const sitio = sitios[0]!
+  assert.ok(sitio.active, 'el túnel está en pie: con el túnel caído no hay nada del otro lado que enseñar')
+  const remoto = sitio.siteRouterId
+  assert.ok(remoto, 'el peer está emparejado con una unidad de la flota (lo resuelve matchSitePeers)')
+
+  const m = buildTopologyModel({
+    routers: c.routers,
+    devices: c.devices,
+    wan: c.wan,
+    wireguard: c.wireguard,
+    distributionNodes: c.distributionNodes ?? [],
+  })
+  assert.ok(
+    m.links.some((l) => l.id === `uplink-${remoto}` && l.tunnel),
+    'la unidad remota llega por el túnel, no por un cable',
+  )
+  assert.ok(
+    !m.peerNodes.some((p) => p.peer.type === 'sitio'),
+    'y no cuelga además de Internet como una hoja: eso era la duplicación de #2439',
+  )
+  assert.equal(m.tunnelPeerByRouter.get(remoto)?.id, sitio.id, 'su tarjeta lleva el estado del túnel')
+  assert.ok(
+    c.devices.some((d) => d.routerId === remoto),
+    'el sitio remoto tiene clientes: un sitio sin nadie dentro no es un sitio',
+  )
+})
+
+// #2472: las etiquetas de los uplinks no pueden pisarse. Salen todas del
+// mismo vértice en abanico, así que en el punto medio del enlace caen en una
+// banda estrecha: con las cuatro unidades de siempre el solape medido era de
+// 7 px y pasaba por bueno, y al entrar la quinta del segundo sitio subió a 66
+// y el texto quedó ilegible en el mapa de la portada, que se captura de la
+// demo. El ancho se estima a 6 px por carácter (fuente mono a 10 px), que es
+// generoso: si pasa con esa caja, pasa con la real.
+test('#2472: las etiquetas de los uplinks no se solapan entre sí', () => {
+  const c = canon as unknown as {
+    routers: Router[]
+    devices: Device[]
+    wan: WanInfo
+    wireguard: WireGuardStats
+    distributionNodes?: DistributionNode[]
+  }
+  const m = buildTopologyModel({
+    routers: c.routers,
+    devices: c.devices,
+    wan: c.wan,
+    wireguard: c.wireguard,
+    distributionNodes: c.distributionNodes ?? [],
+  })
+  // Solo las etiquetas con texto literal: las que se traducen (labelKey) no
+  // tienen aquí su texto final y medir la clave daría un falso positivo.
+  const cajas = m.links
+    .filter((l) => l.kind === 'uplink' && l.label)
+    .map((l) => {
+      const w = l.label.length * 6
+      return { id: l.id, x0: l.lanchor === 'end' ? l.lx - w : l.lx, x1: l.lanchor === 'end' ? l.lx : l.lx + w, y: l.ly }
+    })
+  assert.ok(cajas.length >= 4, `pocas etiquetas para que el test diga algo: ${cajas.length}`)
+  for (let i = 0; i < cajas.length; i++) {
+    for (let j = i + 1; j < cajas.length; j++) {
+      const a = cajas[i]!
+      const b = cajas[j]!
+      const choca = Math.abs(a.y - b.y) < 12 && a.x0 < b.x1 && b.x0 < a.x1
+      assert.ok(!choca, `${a.id} y ${b.id} se pisan: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`)
+    }
+  }
+})

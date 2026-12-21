@@ -57,11 +57,12 @@ func TestDemoPrimerSnapshotEsCanon(t *testing.T) {
 	if p0.ID != "pixel-8-pro" || !p0.Active || p0.Rx != "1,2 GB" || p0.Tx != "214 MB" || p0.LastHandshake != "hace 38 s" {
 		t.Fatalf("peer0: %+v", p0)
 	}
-	// DeviceTotals (D5: derivados del dataset reconciliado — 65 IDs únicos)
-	if ov.DeviceTotals != (DeviceTotals{Total: 65, Online: 59, KnownOffline: 6, NewToday: 3}) {
+	// DeviceTotals (D5: derivados del dataset reconciliado — 68 IDs únicos:
+	// 65 de casa + los 3 del segundo sitio que entraron con #2472)
+	if ov.DeviceTotals != (DeviceTotals{Total: 68, Online: 62, KnownOffline: 6, NewToday: 3}) {
 		t.Fatalf("deviceTotals: %+v", ov.DeviceTotals)
 	}
-	if ov.Adguard.ClientsTotal != 65 {
+	if ov.Adguard.ClientsTotal != 68 {
 		t.Fatalf("adguard clientsTotal: %v", ov.Adguard.ClientsTotal)
 	}
 	// Health
@@ -78,10 +79,10 @@ func TestDemoPrimerSnapshotEsCanon(t *testing.T) {
 	}
 }
 
-func TestDemoDevices65YTop(t *testing.T) {
+func TestDemoDevices68YTop(t *testing.T) {
 	d := NewDemo()
 	devs := d.GetDevices(context.Background())
-	if len(devs) != 65 {
+	if len(devs) != 68 {
 		t.Fatalf("devices: %d", len(devs))
 	}
 	offline := 0
@@ -461,9 +462,12 @@ func TestParseWirelessUplink(t *testing.T) {
 }
 
 // Canon demo del backhaul: Patio "wifi" (único AP inalámbrico), resto "cable".
+// La unidad del segundo sitio (#2472) también dice "cable": ese es su backhaul
+// EN SU sitio. Que hasta aquí se llegue por el túnel lo dice el peer, no este
+// campo, y es justo la distinción que arregló #2468.
 func TestDemoBackhaulCanon(t *testing.T) {
 	d := NewDemo()
-	want := map[string]string{"flint2": "cable", "living": "cable", "estudio": "cable", "patio": "wifi"}
+	want := map[string]string{"flint2": "cable", "living": "cable", "estudio": "cable", "patio": "wifi", "familia": "cable"}
 	seen := 0
 	for _, r := range d.GetRouters(context.Background()) {
 		if r.Backhaul != want[r.ID] {
@@ -471,7 +475,7 @@ func TestDemoBackhaulCanon(t *testing.T) {
 		}
 		seen++
 	}
-	if seen != 4 {
+	if seen != 5 {
 		t.Fatalf("routers: %d", seen)
 	}
 	// El overview lleva el mismo dato (routersCopy preserva el campo)
@@ -573,6 +577,7 @@ func TestDemoRouterLldpCanon(t *testing.T) {
 		"estudio": {Chassis: "Flint 2", Mgmt: "192.168.8.1", Caps: "Bridge, Router", PortDesc: "lan2"},
 		"patio":   nil, // uplink wifi: sin LLDP
 		"flint2":  nil, // gateway: su uplink es WAN
+		"familia": nil, // segundo sitio: su uplink es el túnel, no un cable vecino
 	}
 	seen := 0
 	for _, r := range d.GetRouters(context.Background()) {
@@ -591,7 +596,7 @@ func TestDemoRouterLldpCanon(t *testing.T) {
 		}
 		seen++
 	}
-	if seen != 4 {
+	if seen != 5 {
 		t.Fatalf("routers: %d", seen)
 	}
 }

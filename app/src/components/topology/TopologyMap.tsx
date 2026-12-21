@@ -2028,6 +2028,7 @@ export function TopologyMap({
                 key={l.id}
                 x={l.lx}
                 y={l.ly}
+                textAnchor={l.lanchor ?? 'start'}
                 fontSize={10}
                 className="fill-text-muted font-mono"
                 style={{ paintOrder: 'stroke' }}
