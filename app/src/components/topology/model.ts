@@ -55,35 +55,19 @@ const FIT_PAD = 40
  *  encuadre cambiaba entre cargas. */
 const FIT_GRID = 50
 
-/**
- * Encaja una caja de contenido medida en una vista que la contenga entera (#2469).
- *
- * El layout coloca nodos fuera de `CANVAS`: medido sobre los datos de la demo,
- * dos chips de cliente caen en x 1012..1051 y el nodo de Internet asoma por
- * encima de y=0, así que la vista por defecto (y el fichero exportado, que
- * declaraba "lienzo completo") recortaban nodos que existen. Las posiciones
- * salen de fórmulas desde el centro (anillos, abanicos de hub, fila de peers),
- * de modo que el desborde es por construcción y no un caso raro de la demo.
- *
- * En pantalla el lienzo declarado actúa de SUELO (`suelo: true`): una flota que
- * cabe conserva exactamente el encuadre de siempre y la vista solo se aleja
- * cuando hay algo fuera. Un fichero exportado no quiere ese suelo: es una foto
- * del mapa y la franja vacía del lienzo solo añade peso y margen muerto.
- * `null` (sin medida posible) devuelve el lienzo tal cual.
- */
 /** Zoom máximo: la mitad del lienzo declarado. */
 export const MIN_W = VB_W / 2
 /**
  * Zoom mínimo por defecto: el doble del lienzo.
  *
  * Es un SUELO, no un techo: `clampView` admite una vista encajada más ancha
- * que esto (#2492). Medido en el navegador, un tope duro de 2× dejaba fuera del encuadre inicial a
- * toda flota cuyo contenido pasara de 2000 unidades: una de quince sitios con
- * veinte clientes por unidad dibuja una caja de 5476 y se quedaba viendo el
- * 37% de su ancho. `fitView` medía bien y `clampView` recortaba justo
- * después, así que "restablecer vista" - el botón cuyo único trabajo es
- * enseñar el mapa - era precisamente el que dejaba fuera la mitad, y los
- * nodos de fuera solo se alcanzaban paneando sin nada que avisara.
+ * que esto (#2492). Medido en el navegador, un tope duro de 2× dejaba fuera
+ * del encuadre inicial a toda flota cuyo contenido pasara de 2000 unidades:
+ * una de quince sitios con veinte clientes por unidad dibuja una caja de 5476
+ * y se quedaba viendo el 37% de su ancho. `fitView` medía bien y `clampView`
+ * recortaba justo después, así que "restablecer vista" - el botón cuyo único
+ * trabajo es enseñar el mapa - era precisamente el que dejaba fuera la mitad,
+ * y los nodos de fuera solo se alcanzaban paneando sin nada que avisara.
  */
 export const MAX_W = VB_W * 2
 
@@ -111,6 +95,22 @@ export function clampView(v: Box, maxW: number = MAX_W): Box {
   }
 }
 
+/**
+ * Encaja una caja de contenido medida en una vista que la contenga entera (#2469).
+ *
+ * El layout coloca nodos fuera de `CANVAS`: medido sobre los datos de la demo,
+ * dos chips de cliente caen en x 1012..1051 y el nodo de Internet asoma por
+ * encima de y=0, así que la vista por defecto (y el fichero exportado, que
+ * declaraba "lienzo completo") recortaban nodos que existen. Las posiciones
+ * salen de fórmulas desde el centro (anillos, abanicos de hub, fila de peers),
+ * de modo que el desborde es por construcción y no un caso raro de la demo.
+ *
+ * En pantalla el lienzo declarado actúa de SUELO (`suelo: true`): una flota que
+ * cabe conserva exactamente el encuadre de siempre y la vista solo se aleja
+ * cuando hay algo fuera. Un fichero exportado no quiere ese suelo: es una foto
+ * del mapa y la franja vacía del lienzo solo añade peso y margen muerto.
+ * `null` (sin medida posible) devuelve el lienzo tal cual.
+ */
 export function fitView(content: Box | null, { pad = FIT_PAD, suelo = true }: { pad?: number; suelo?: boolean } = {}): Box {
   if (!content || !(content.w > 0) || !(content.h > 0)) return { ...CANVAS }
   const haciaFuera = (v: number) => Math.ceil(v / FIT_GRID) * FIT_GRID
