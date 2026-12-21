@@ -273,13 +273,22 @@ export interface TopologyModel {
    *  nube anónima (la mayoría de instalaciones). */
   modemNode: RouterNode | null
   /**
-   * Peers WireGuard visibles, TODOS los configurados (issue #1440): activos
-   * primero y caídos después, atenuados y sin túnel. Un peer sin handshake
-   * reciente sigue en el mapa para que una caída site-to-site no sea invisible.
+   * Peers WireGuard visibles como hoja: los configurados (issue #1440) menos
+   * los túneles de sitio, que #2439 dibuja como la arista entre las dos
+   * unidades. Activos primero y caídos después, atenuados y sin túnel: un peer
+   * sin handshake reciente sigue en el mapa para que una caída site-to-site no
+   * sea invisible.
    */
   peerNodes: PeerNode[]
   /** Peers configurados que exceden las coordenadas canónicas (chip "+N") */
   hiddenPeers: WGPeer[]
+  /**
+   * #2439: peer que está al otro extremo del túnel de cada unidad, por id de
+   * router. El mapa lo usa para enseñar el estado del túnel (handshake, tráfico,
+   * IP de wg0) en la unidad remota, que es el nodo que lo representa desde que
+   * el peer dejó de dibujarse como hoja.
+   */
+  tunnelPeerByRouter: Map<string, WGPeer>
   chips: ChipNode[]
   distNodes: DistNodeView[]
   /** CTs/VMs anidados por host hipervisor (hostId → chips en grid) */
@@ -1697,12 +1706,41 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
   // 4 primeros coinciden con los enlaces `wg` de la semántica del servidor,
   // que aplica las mismas dos pasadas (urgentes activos primero). Los que
   // exceden van al chip "+N".
+  // #2439: unidades que están al otro extremo de un túnel de sitio, por id.
+  // El servidor es quien lo resuelve (casando las redes del peer con la LAN de
+  // cada unidad); aquí solo se consume para no etiquetar como cable algo que
+  // viaja por WireGuard. Se incluyen los peers caídos a propósito: el enlace
+  // sigue siendo un túnel aunque ahora mismo no pase tráfico, y llamarlo cable
+  // mientras está roto sería el peor momento para mentir.
+  //
+  // Solo cuentan las unidades que tienen uplink dibujado (AP o switch): el
+  // túnel se representa en ese enlace, y la puerta de enlace no tiene uplink
+  // donde apoyarlo. Un `siteRouterId` que no case con ninguna de ellas (otra
+  // flota, una unidad que ya no está) no existe para esta tabla.
+  const conUplink = new Set([...apNodes, ...switchNodes].map((n) => n.id))
+  const tunnelPeerByRouter = new Map<string, WGPeer>()
+  for (const peer of wireguard.peers) {
+    const id = peer.siteRouterId
+    if (id && conUplink.has(id) && !tunnelPeerByRouter.has(id)) tunnelPeerByRouter.set(id, peer)
+  }
+  const tunnelLabel = (peer: WGPeer): string => `Túnel WireGuard · ${peer.name}${peer.active ? '' : ' · caído'}`
+
   const activePeers = wireguard.peers.filter((p) => p.active)
   const peerRank = (p: WGPeer): number => (p.active ? 0 : 2) + (p.urgent ? 0 : 1)
+  // #2439: un túnel cuyo otro extremo es una unidad del mapa ya está dibujado
+  // como la arista que une las dos unidades, así que no se dibuja ADEMÁS como
+  // una hoja colgando de Internet. Mientras se dibujaban las dos cosas, el
+  // mismo túnel aparecía dos veces en el mapa y dos veces en la tabla de
+  // enlaces (una como "Internet → apartamento" y otra como "Gateway →
+  // Apartamento"), que es justo la confusión que la hoja provoca: parece que el
+  // sitio remoto entra por la VPN y además cuelga de la puerta de enlace.
+  // Los contadores de peers NO se filtran: hablan de la configuración de
+  // WireGuard, donde el túnel de sitio sigue siendo un peer como cualquier otro.
+  const tunelDeSitio = new Set([...tunnelPeerByRouter.values()].map((p) => p.id))
   // #2347: con hideDisconnectedPeers solo entran al mapa los peers con
   // handshake reciente. Los contadores (abajo) siguen calculandose sobre la
   // lista completa, asi que ocultar no falsea el "0 of N VPN peers".
-  const drawnPeers = hideDisconnectedPeers ? activePeers : wireguard.peers
+  const drawnPeers = (hideDisconnectedPeers ? activePeers : wireguard.peers).filter((p) => !tunelDeSitio.has(p.id))
   const orderedPeers = [...drawnPeers].sort((a, b) => peerRank(a) - peerRank(b))
   const peerNodes: PeerNode[] = orderedPeers.slice(0, PEER_COORDS.length).map((peer, i) => ({
     kind: 'peer',
@@ -1878,19 +1916,6 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       })
     }
   }
-  // #2439: unidades que están al otro extremo de un túnel de sitio, por id.
-  // El servidor es quien lo resuelve (casando las redes del peer con la LAN de
-  // cada unidad); aquí solo se consume para no etiquetar como cable algo que
-  // viaja por WireGuard. Se incluyen los peers caídos a propósito: el enlace
-  // sigue siendo un túnel aunque ahora mismo no pase tráfico, y llamarlo cable
-  // mientras está roto sería el peor momento para mentir.
-  const tunnelPeerByRouter = new Map<string, WGPeer>()
-  for (const peer of wireguard.peers) {
-    const id = peer.siteRouterId
-    if (id && !tunnelPeerByRouter.has(id)) tunnelPeerByRouter.set(id, peer)
-  }
-  const tunnelLabel = (peer: WGPeer): string => `Túnel WireGuard · ${peer.name}${peer.active ? '' : ' · caído'}`
-
   const makeUplink = (node: RouterNode) => {
     const isWifi = node.router.backhaul === 'wifi'
     const isSwitch = node.router.roleBadge === 'SW'
@@ -2466,6 +2491,7 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
     modemNode,
     peerNodes,
     hiddenPeers,
+    tunnelPeerByRouter,
     chips,
     distNodes,
     ctsByHost,

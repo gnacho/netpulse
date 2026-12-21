@@ -212,10 +212,49 @@ function PeerUrgentToggle({ peer }: { peer: WGPeer }) {
   )
 }
 
+/**
+ * #2439: estado del túnel de sitio dentro de la tarjeta de la unidad remota.
+ * Es la misma información que daba el chip de peer que colgaba de Internet
+ * (handshake, tráfico, IP de wg0 y el interruptor de urgente), contada en el
+ * nodo que de verdad está al otro extremo en vez de en una hoja aparte.
+ */
+function TunnelCard({ peer }: { peer: WGPeer }) {
+  const { t } = useTranslation()
+  const { wireguard } = useNetPulse()
+  const live = wireguard.peers.find((p) => p.key === peer.key) ?? peer
+  return (
+    <div className="mt-2 rounded-lg border border-border bg-surface p-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-caption font-semibold text-text-primary">{peer.name}</span>
+        <span className="flex items-center gap-1.5">
+          {live.urgent && <StatusPill tone="warn" label={t('topology.peer.urgent')} />}
+          {peer.active ? (
+            <StatusPill tone="tunnel" label={t('common.active')} pulse />
+          ) : (
+            <StatusPill tone="danger" label={t('topology.peer.down')} />
+          )}
+        </span>
+      </div>
+      <div className="mt-0.5 font-mono text-caption text-text-muted">
+        {peer.tunnelIp} · wg0 · {t('topology.viaInternet')}
+      </div>
+      {!peer.active && <div className="mt-1 text-caption text-danger">{t('topology.peer.downHint')}</div>}
+      <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+        <MiniStat label="Handshake" value={relTime(peer.lastHandshake)} />
+        <MiniStat label={t('topology.tunnel')} value={peer.active ? 'WireGuard' : '—'} />
+        <MiniStat label={t('topology.received')} value={`↓ ${peer.rx}`} />
+        <MiniStat label={t('topology.sent')} value={`↑ ${peer.tx}`} />
+      </div>
+      <PeerUrgentToggle peer={peer} />
+    </div>
+  )
+}
+
 function TooltipCard({
   tip,
   touch,
   wan,
+  tunnelPeerByRouter,
   portOwnerName,
   onTagDevice,
   onOpen,
@@ -225,6 +264,10 @@ function TooltipCard({
   tip: TooltipState
   touch: boolean
   wan: WanInfo
+  /** #2439: peer al otro extremo del túnel de cada unidad. Desde que el túnel
+   *  de sitio dejó de dibujarse como hoja, su estado se cuenta aquí: en la
+   *  tarjeta de la unidad que está al otro extremo. */
+  tunnelPeerByRouter: Map<string, WGPeer>
   /** #2049: a dónde lleva este nodo. Sin target no se promete navegación. */
   onOpen?: () => void
   /** nombre del equipo dueño del puerto de un nodo (D8: tooltip dist): el
@@ -283,6 +326,13 @@ function TooltipCard({
             <MiniStat label={t('routers.colTemp')} value={tip.router.temp === null ? '—' : fmtTemp(tip.router.temp, tempUnit)} hot={tip.router.hotMetric === 'temp'} />
             <MiniStat label={t('routers.colClients')} value={String(tip.router.clients)} />
           </div>
+          {/* #2439: esta unidad está al otro extremo de un túnel, así que el
+              estado del túnel se cuenta aquí. Antes vivía en un chip de peer
+              que colgaba de Internet, y el mismo enlace salía dos veces en el
+              mapa. */}
+          {tunnelPeerByRouter.get(tip.router.id) && (
+            <TunnelCard peer={tunnelPeerByRouter.get(tip.router.id)!} />
+          )}
           <div className="mt-2 text-caption font-semibold text-accent">
             {onOpen && (
               <button
@@ -696,7 +746,7 @@ export function TopologyMap({
   const { t } = useTranslation()
   const reduce = useReducedMotion()
   const navigate = useNavigate()
-  const { chips, ctsByHost, ctCountByHost, distNodes, hiddenPeers, hypervisorHosts, hypervisorSourceByHost, internetNode, links, peerNodes, relatedTo, ringOverflowChips, routerNodes, wan } = model
+  const { chips, ctsByHost, ctCountByHost, distNodes, hiddenPeers, hypervisorHosts, hypervisorSourceByHost, internetNode, links, peerNodes, relatedTo, ringOverflowChips, routerNodes, tunnelPeerByRouter, wan } = model
   // #2371: subtítulo del nodo Internet: el tipo de conexión declarado por el
   // admin delante del plan; sin tipo, solo el plan (antes se hardcodeaba
   // "Fibra").
@@ -2008,6 +2058,7 @@ export function TopologyMap({
           }
           touch={!hoverCapable}
           wan={wan}
+          tunnelPeerByRouter={tunnelPeerByRouter}
           portOwnerName={portOwnerName}
           onTagDevice={
             onTagDevice
