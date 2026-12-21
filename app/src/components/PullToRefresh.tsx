@@ -7,9 +7,26 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { RefreshCw } from 'lucide-react'
+import { pullIsClaimed } from '@/lib/pullGesture'
 import { cn } from '@/lib/utils'
 
 const THRESHOLD = 70
+
+/**
+ * ¿Nace el gesto sobre algo que se ha quedado los arrastres verticales?
+ *
+ * Esto escucha en `window`, así que un `touch-action: none` no lo frena: esa
+ * propiedad solo gobierna los gestos del navegador. Hay que mirarla a mano
+ * (#1983), o el arrastre de un nodo del mapa hacia abajo acaba recargando la
+ * página y llevándose por delante el modo edición y el layout sin guardar.
+ */
+function reservado(target: EventTarget | null): boolean {
+  const cadena: string[] = []
+  for (let el = target as Element | null; el instanceof Element; el = el.parentElement) {
+    cadena.push(getComputedStyle(el).touchAction)
+  }
+  return pullIsClaimed(cadena)
+}
 
 export default function PullToRefresh({ children }: { children: ReactNode }) {
   const startY = useRef<number | null>(null)
@@ -19,7 +36,7 @@ export default function PullToRefresh({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onTouchStart = (e: TouchEvent) => {
-      if (window.scrollY <= 0 && e.touches.length === 1) {
+      if (window.scrollY <= 0 && e.touches.length === 1 && !reservado(e.target)) {
         startY.current = e.touches[0]!.clientY
       } else {
         startY.current = null
