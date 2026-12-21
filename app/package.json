@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "test": "node --import ./scripts/ts-test-loader.mjs --test src/components/topology/model.test.ts",
+    "test": "node --import ./scripts/ts-test-loader.mjs --test \"src/**/*.test.ts\"",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -30,6 +30,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { alertRelTime, relTime } from '@/i18n'
 import { alertDescription, alertHint, alertTitle } from '@/lib/alerts-i18n'
+import { suppressorName, type NamedUnit } from '@/lib/unitName'
 import { snoozeLabel } from '@/lib/snooze'
 import type { SnoozeWhen } from '@/lib/snooze'
 import type { AlertCategory, AlertConfigLevel, AlertSeverity } from '@/data/types'
@@ -412,6 +413,8 @@ interface FeedRowProps {
   /** #1349: feed por id para resolver los eventos que un evento de cierre
    *  (`ev.resolves`) cerró y listarlos al expandirlo. */
   feedById?: Map<string, FeedEvent>
+  /** #2484: unidades de la flota, para nombrar a la que suprime la alerta. */
+  units?: readonly NamedUnit[]
 }
 
 // #862: RowAction vive en components/RowAction.tsx (compartido con AlertItem).
@@ -423,7 +426,7 @@ const ROW_ACTION =
 // de 32 px (36 con puntero grueso) sin cambiar el alto de la fila.
 const MARK_READ_ACTION = cn(ROW_ACTION, 'h-8 w-8 p-0 pointer-coarse:h-9 pointer-coarse:w-9')
 
-function FeedRow({ ev, index, read, expanded, onToggle, reduce, onMarkRead, onSnooze, onUnsnooze, onDismiss, onApproveImpostor, feedById }: FeedRowProps) {
+function FeedRow({ ev, index, read, expanded, onToggle, reduce, onMarkRead, onSnooze, onUnsnooze, onDismiss, onApproveImpostor, feedById, units = [] }: FeedRowProps) {
   const { t, i18n } = useTranslation()
   const sev = SEVERITY[ev.severity]
   const Icon = ev.icon ?? sev.icon
@@ -570,7 +573,7 @@ function FeedRow({ ev, index, read, expanded, onToggle, reduce, onMarkRead, onSn
           )}
           {ev.suppressedBy && (
             <p className="mt-0.5 truncate text-caption text-text-muted" title={t('alertSuppression.suppressedHint')}>
-              {t('alertSuppression.suppressedBy', { router: ev.suppressedBy })}
+              {t('alertSuppression.suppressedBy', { router: suppressorName(units, ev.suppressedBy) })}
             </p>
           )}
         </div>
@@ -1217,6 +1220,7 @@ export default function Alerts() {
                   <FeedRow
                     key={ev.id}
                     ev={ev}
+                    units={routers}
                     index={i}
                     read={isRead(ev)}
                     expanded={expandedId === ev.id}
