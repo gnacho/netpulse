@@ -277,6 +277,15 @@ export interface WGPeer {
   lastHandshake: string
   rx: string
   tx: string
+  /** #2439: redes que enruta el peer, normalizadas igual que `Router.lanSubnet`
+   *  (forma enmascarada). Un cliente que solo trae su dirección de túnel llega
+   *  sin ellas, así que la lista vacía es el caso normal de un móvil. */
+  networks?: string[]
+  /** #2439: unidad de la flota al otro extremo del túnel, resuelta en el
+   *  servidor casando `networks` con la LAN de cada unidad. Vacío si el otro
+   *  extremo no es una unidad conocida, o si la subred está duplicada y no se
+   *  puede afirmar cuál de las dos es. */
+  siteRouterId?: string
 }
 
 export interface WireGuardStats {

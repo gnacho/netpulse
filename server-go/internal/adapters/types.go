@@ -187,6 +187,17 @@ type WGPeer struct {
 	// Urgent (#1441): el peer merece notificación cuando se cae (túnel
 	// site-to-site, servidor). Un portátil o un móvil que entra y sale no.
 	Urgent bool `json:"urgent"`
+	// Networks (#2439): las REDES que enruta el peer, normalizadas igual que
+	// Router.LanSubnet (forma enmascarada, p. ej. "192.168.20.0/24"). Venían
+	// en los allowed IPs del dump y se tiraban: buildWGPeer solo conservaba la
+	// primera entrada como TunnelIP. Excluye los hosts (/32, /128) y el /0,
+	// así que un móvil llega con la lista vacía.
+	Networks []string `json:"networks,omitempty"`
+	// SiteRouterID (#2439): unidad de la flota que está al otro extremo del
+	// túnel, cuando alguna de las redes de Networks es su LAN. Vacío si el
+	// otro extremo no es una unidad conocida, que es el caso de un sitio que
+	// NetPulse no monitoriza.
+	SiteRouterID string `json:"siteRouterId,omitempty"`
 }
 
 // WireGuardStats (quirk: Status siempre "active" si `wg show` respondió).

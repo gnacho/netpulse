@@ -1280,7 +1280,13 @@ export function TopologyMap({
             const baseOpacity = link.kind === 'wired' ? 0.45 : link.kind === 'dist' ? 0.55 : isWifiUp ? 0.8 : link.kind === 'uplink' ? 0.55 : 0.9
             // #2269: enlace entre sitios distintos se dibuja discontinuo.
             // #2343: el WAN de respaldo sin trafico va discontinuo.
-            const dash = isWg ? '7 7' : isWifiUp ? '8 6' : link.interSite ? '10 6' : link.wanInactive ? '6 5' : undefined
+            // #2439: la unidad unida por tunel se dibuja con el MISMO trazo que
+            // los tuneles wg ('7 7'), antes que con el de inter-sitio: lo que
+            // tiene que leerse de un vistazo es que eso va por WireGuard, no
+            // por un cable. Va primero que interSite porque las dos cosas son
+            // ciertas a la vez (otro sitio Y tunel) y la del tunel es la que
+            // explica por que la latencia no es de LAN.
+            const dash = isWg || link.tunnel ? '7 7' : isWifiUp ? '8 6' : link.interSite ? '10 6' : link.wanInactive ? '6 5' : undefined
             return (
               <g key={link.id}>
                 {/* base */}

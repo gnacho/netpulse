@@ -325,3 +325,184 @@ test('señalar un nodo ilumina exactamente a quien habla con él', () => {
   assert.ok(!delPc.nodes.has('ap1'), 'un AP que no tiene nada que ver se queda atenuado')
   assert.ok(delPc.links.size > 0, 'con su cable iluminado')
 })
+
+// ---------------------------------------------------------------------------
+// #2439: una unidad al otro extremo de un túnel WireGuard se dibujaba con el
+// mismo uplink que un AP del pasillo, etiquetado "Cable 1G". Para un sitio a
+// cientos de kilómetros eso no es aproximado: es falso. El servidor resuelve
+// qué unidad está al otro extremo (`WGPeer.siteRouterId`) y aquí se consume.
+// ---------------------------------------------------------------------------
+
+test('el uplink de una unidad unida por túnel deja de decir que es un cable', () => {
+  const routers = [
+    mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' }),
+    mkRouter({ id: 'apartamento', name: 'Apartamento', roleBadge: 'AP' }),
+  ]
+  const wireguard: WireGuardStats = {
+    ...wg,
+    peers: [mkPeer({ id: 'p1', active: true, name: 'apartamento', type: 'sitio', siteRouterId: 'apartamento' })],
+  }
+  const model = buildTopologyModel({ routers, devices: noDevices, wan, wireguard })
+
+  const uplink = model.links.find((l) => l.id === 'uplink-apartamento')
+  assert.ok(uplink, 'la unidad remota sigue teniendo su enlace')
+  assert.equal(uplink?.tunnel, true, 'el enlace se marca como túnel')
+  assert.match(uplink!.label, /Túnel WireGuard/, `la etiqueta dice que es un túnel, no un cable: ${uplink!.label}`)
+  assert.doesNotMatch(uplink!.label, /Cable/, 'y no puede seguir diciendo Cable')
+})
+
+test('una unidad que NO está al otro lado de ningún túnel conserva su etiqueta de cable', () => {
+  // El control: sin esto, marcar todo como túnel pasaría el test de arriba.
+  const routers = [
+    mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' }),
+    mkRouter({ id: 'ap1', name: 'Salón', roleBadge: 'AP' }),
+  ]
+  const model = buildTopologyModel({ routers, devices: noDevices, wan, wireguard: wg })
+
+  const uplink = model.links.find((l) => l.id === 'uplink-ap1')
+  assert.ok(uplink, 'el AP tiene su enlace')
+  assert.ok(!uplink?.tunnel, 'un AP del pasillo no es un túnel')
+  assert.match(uplink!.label, /Cable/, `sigue siendo un cable: ${uplink!.label}`)
+})
+
+test('el peer caído sigue siendo un túnel, y lo dice', () => {
+  // Es justo cuando el enlace está roto cuando llamarlo "Cable 1G" más
+  // confunde: manda a mirar un cable que no existe.
+  const routers = [
+    mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' }),
+    mkRouter({ id: 'apartamento', name: 'Apartamento', roleBadge: 'AP' }),
+  ]
+  const wireguard: WireGuardStats = {
+    ...wg,
+    peers: [mkPeer({ id: 'p1', active: false, name: 'apartamento', type: 'sitio', siteRouterId: 'apartamento' })],
+  }
+  const model = buildTopologyModel({ routers, devices: noDevices, wan, wireguard })
+
+  const uplink = model.links.find((l) => l.id === 'uplink-apartamento')
+  assert.equal(uplink?.tunnel, true, 'un túnel caído sigue siendo un túnel')
+  assert.match(uplink!.label, /caído/, `la etiqueta dice que está caído: ${uplink!.label}`)
+})
+
+test('el túnel apaga el ámbar de wifi: ese backhaul es del otro sitio, no el camino hasta aquí', () => {
+  const routers = [
+    mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' }),
+    mkRouter({ id: 'apartamento', name: 'Apartamento', roleBadge: 'AP', backhaul: 'wifi' }),
+  ]
+  const wireguard: WireGuardStats = {
+    ...wg,
+    peers: [mkPeer({ id: 'p1', active: true, name: 'apartamento', type: 'sitio', siteRouterId: 'apartamento' })],
+  }
+  const model = buildTopologyModel({ routers, devices: noDevices, wan, wireguard })
+
+  const uplink = model.links.find((l) => l.id === 'uplink-apartamento')
+  assert.equal(uplink?.tunnel, true)
+  assert.ok(!uplink?.wifi, 'el wifi de la unidad remota no es la forma en que llega hasta aquí')
+  assert.doesNotMatch(uplink!.label, /WiFi uplink/, 'ni la etiqueta puede decirlo')
+})
+
+test('un siteRouterId que no corresponde a ninguna unidad del mapa no rompe nada', () => {
+  // El servidor puede nombrar una unidad que el mapa no dibuja (pausada,
+  // filtrada): no hay enlace que marcar y no puede caerse por ello.
+  const routers = [mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' })]
+  const wireguard: WireGuardStats = {
+    ...wg,
+    peers: [mkPeer({ id: 'p1', active: true, type: 'sitio', siteRouterId: 'fantasma' })],
+  }
+  const model = buildTopologyModel({ routers, devices: noDevices, wan, wireguard })
+
+  assert.ok(!model.links.some((l) => l.tunnel), 'ningún enlace se marca como túnel')
+  assert.ok(model.links.some((l) => l.kind === 'wan'), 'el resto del mapa sigue en pie')
+})
+
+test('con la semántica del servidor (la ruta de producción) el túnel también se dice', () => {
+  // `buildTopologyModel` tiene DOS rutas de uplink: el cálculo local y la
+  // semántica server-side, que es la que manda con vm>=1 y `topology`
+  // presente, o sea la que ve el usuario. Arreglar solo una habría dejado el
+  // "Cable 1G" falso exactamente donde se ve.
+  // Medido: la rama semántica del uplink solo construye enlace cuando el
+  // padre que dice el servidor NO coincide con el que deduce el cálculo local
+  // (si coinciden, se reutiliza el derivado por `kind|from|to`). Por eso aquí
+  // el padre es el switch: con el gateway como padre este test pasaría sin
+  // tocar la rama semántica, que es exactamente lo que me pasó al escribirlo.
+  const routers = [
+    mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' }),
+    mkRouter({ id: 'sw1', name: 'Switch', roleBadge: 'SW' }),
+    mkRouter({ id: 'apartamento', name: 'Apartamento', roleBadge: 'AP' }),
+  ]
+  const wireguard: WireGuardStats = {
+    ...wg,
+    peers: [mkPeer({ id: 'p1', active: true, name: 'apartamento', type: 'sitio', siteRouterId: 'apartamento' })],
+  }
+  const model = buildTopologyModel({
+    routers, devices: noDevices, wan, wireguard, vm: 1,
+    topology: {
+      rings: {},
+      links: [
+        { from: 'internet', to: 'gw', kind: 'wan' },
+        { from: 'gw', to: 'sw1', kind: 'uplink' },
+        // El servidor manda la velocidad medida: con túnel no aplica, y
+        // anunciar "Cable 1 Gbps" por un enlace que va por WireGuard es
+        // justo el defecto de #2439.
+        { from: 'sw1', to: 'apartamento', kind: 'uplink', speedMbps: 1000, port: 'lan2' },
+      ],
+    },
+  })
+
+  const uplink = model.links.find((l) => l.id === 'uplink-apartamento')
+  assert.ok(uplink, 'el enlace semántico existe')
+  assert.equal(uplink?.tunnel, true, 'la ruta semántica también marca el túnel')
+  assert.match(uplink!.label, /Túnel WireGuard/, `etiqueta: ${uplink!.label}`)
+  assert.doesNotMatch(uplink!.label, /Cable|Gbps|lan2/, 'ni velocidad ni puerto: por un túnel no hay boca que medir')
+})
+
+test('la tabla de enlaces no anuncia velocidad de cable por un túnel', () => {
+  const routers = [
+    mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' }),
+    mkRouter({ id: 'apartamento', name: 'Apartamento', roleBadge: 'AP' }),
+  ]
+  const conTunel = (active: boolean): WireGuardStats => ({
+    ...wg,
+    peers: [mkPeer({ id: 'p1', active, name: 'apartamento', type: 'sitio', siteRouterId: 'apartamento' })],
+  })
+
+  // La velocidad de la tabla sale de la semántica del servidor
+  // (`uplinkSemByNodeId`), así que sin `topology` siempre es "—" y la
+  // aserción no diría nada: medido con una mutación que no puso nada en rojo.
+  // Con speedMbps de verdad es cuando la fila podía anunciar "1 Gbps" por un
+  // enlace que va por WireGuard.
+  const semantica = {
+    rings: {},
+    links: [
+      { from: 'internet', to: 'gw', kind: 'wan' as const },
+      { from: 'gw', to: 'apartamento', kind: 'uplink' as const, speedMbps: 1000, port: 'lan2' },
+    ],
+  }
+  const vivo = buildTopologyModel({ routers, devices: noDevices, wan, wireguard: conTunel(true), vm: 1, topology: semantica })
+  const fila = vivo.backhauls.find((b) => b.id === 'uplink-apartamento')
+  assert.ok(fila, 'la unidad remota sigue en la tabla')
+  assert.equal(fila?.type, 'topology.links.siteTunnel', 'la fila dice túnel, no cable')
+  assert.equal(fila?.speed, '—', 'por un túnel no hay boca negociada que enseñar')
+  assert.equal(fila?.tone, 'tunnel', 'el tono es el de un túnel')
+
+  // Y el control de esa misma velocidad: sin túnel, el 1 Gbps medido sí sale.
+  const medido = buildTopologyModel({ routers, devices: noDevices, wan, wireguard: wg, vm: 1, topology: semantica })
+  assert.equal(
+    medido.backhauls.find((b) => b.id === 'uplink-apartamento')?.speed,
+    '1 Gbps',
+    'sin túnel la velocidad medida en la boca del padre se sigue enseñando',
+  )
+
+  const roto = buildTopologyModel({ routers, devices: noDevices, wan, wireguard: conTunel(false) })
+  const filaRota = roto.backhauls.find((b) => b.id === 'uplink-apartamento')
+  assert.equal(filaRota?.tone, 'danger', 'un túnel caído se ve como caído, no como un cable sano')
+  assert.equal(filaRota?.statusLabel, 'common.status.offline')
+
+  // Control: sin túnel, la fila es exactamente la de siempre.
+  const normal = buildTopologyModel({
+    routers: [mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' }), mkRouter({ id: 'ap1', name: 'Salón', roleBadge: 'AP' })],
+    devices: noDevices, wan, wireguard: wg,
+  })
+  const filaCable = normal.backhauls.find((b) => b.id === 'uplink-ap1')
+  assert.equal(filaCable?.type, 'common.cable', 'un AP de casa sigue siendo cable')
+  assert.equal(filaCable?.tone, 'ok')
+})

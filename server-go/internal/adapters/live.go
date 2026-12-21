@@ -5757,6 +5757,10 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	l.fillSparklineFromPorts(routerList)
 	adguard := l.pollAdGuard(ctx)
 	wireguard := l.pollWireGuard(devices)
+	// #2439: con la flota ya construida se puede decir qué unidad está al otro
+	// extremo de cada túnel de sitio. pollWireGuard no puede hacerlo: solo ve
+	// el dump del gateway.
+	matchSitePeers(wireguard, routerList)
 	// MACs registradas (routers.mac): permiten a fleetFdbEvidence anclar
 	// unidades sin bridge MAC utilizable (DSM: docker0 en bridgeDetect, sin
 	// lldpd) desde el FDB del switch que aprende su NIC (p. ej. NAS en xg4).

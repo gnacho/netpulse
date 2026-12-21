@@ -306,7 +306,8 @@
       "managedAp": "无线接入点",
       "throughput": "链路吞吐",
       "title": "设备间链路",
-      "wifiUplink": "WiFi 上行"
+      "wifiUplink": "WiFi 上行",
+      "siteTunnel": "WireGuard 隧道"
     },
     "mapAria": "网络图：互联网连接到 Flint 2 网关，三个无线接入点（客厅、书房、露台）及其客户端，以及两条活动的 WireGuard 隧道。",
     "peerAria": "{{name}}，活动 WireGuard 隧道，{{ip}}",

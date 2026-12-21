@@ -322,9 +322,10 @@ func WGPeerKey(pubkey string) string {
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
-// carriesNetwork dice si la lista de allowed IPs de un peer enruta alguna RED,
-// que es lo que distingue el otro extremo de un túnel de sitio de un cliente
-// que solo trae su propia dirección de túnel (#2461).
+// peerNetworks extrae de los allowed IPs de un peer las REDES que enruta, que
+// es lo que distingue el otro extremo de un túnel de sitio de un cliente que
+// solo trae su propia dirección de túnel (#2461), y lo que permite casar ese
+// extremo con la unidad que tiene esa LAN (#2439).
 //
 // Cuentan como red los prefijos estrictamente entre /0 y el ancho del host:
 //   - /32 en IPv4 y /128 en IPv6 son un host, que es lo que trae un móvil.
@@ -334,7 +335,13 @@ func WGPeerKey(pubkey string) string {
 // Una entrada que no parsea se ignora en vez de contar: firmwares raros meten
 // cosas que no son prefijos (AmneziaWG, "(none)"), y ante la duda el peer se
 // queda como estaba.
-func carriesNetwork(allowedIPs string) bool {
+//
+// Cada red sale por normalizeCIDR, el MISMO helper con el que se rellena
+// Router.LanSubnet (live.go). Eso no es cosmético: hace que casar las dos
+// cosas sea comparar cadenas, sin contención de direcciones ni margen para
+// que "192.168.20.5/24" y "192.168.20.0/24" cuenten como redes distintas.
+func peerNetworks(allowedIPs string) []string {
+	var nets []string
 	for _, raw := range strings.Split(allowedIPs, ",") {
 		entry := strings.TrimSpace(raw)
 		if entry == "" {
@@ -344,11 +351,14 @@ func carriesNetwork(allowedIPs string) bool {
 		if err != nil {
 			continue
 		}
-		if pfx.Bits() > 0 && pfx.Bits() < pfx.Addr().BitLen() {
-			return true
+		if pfx.Bits() <= 0 || pfx.Bits() >= pfx.Addr().BitLen() {
+			continue
+		}
+		if s := normalizeCIDR(entry); s != "" {
+			nets = append(nets, s)
 		}
 	}
-	return false
+	return nets
 }
 
 // buildWGPeer convierte un peer del dump en un WGPeer, resolviendo el nombre
@@ -385,8 +395,9 @@ func buildWGPeer(p WGDumpPeer, peerNames map[string]WGPeerName, descs map[string
 			}
 		}
 	}
+	networks := peerNetworks(p.AllowedIPs)
 	typ := named.Type
-	if typ == "" && carriesNetwork(p.AllowedIPs) {
+	if typ == "" && len(networks) > 0 {
 		// #2461: un peer que enruta una RED entera (no solo su propia IP de
 		// túnel) es el otro extremo de un túnel de sitio, no un móvil. El
 		// tipo salía siempre de casar la IP del túnel con un device de la
@@ -409,7 +420,8 @@ func buildWGPeer(p WGDumpPeer, peerNames map[string]WGPeerName, descs map[string
 		Active: active, LastHandshake: lastHandshake,
 		Rx: fmtBytes(float64(p.RxBytes)), Tx: fmtBytes(float64(p.TxBytes)),
 		RxBytes: p.RxBytes, TxBytes: p.TxBytes,
-		Urgent: urgent[key] || urgent[id],
+		Urgent:   urgent[key] || urgent[id],
+		Networks: networks,
 	}
 }
 
