@@ -940,7 +940,7 @@ export function TopologyMap({
         },
       })
     },
-    [applyView, reduce],
+    [applyView, reduce, techoW],
   )
 
   // #2345: exportacion del mapa a SVG/PNG sin direcciones MAC ni IP. El SVG
@@ -1110,7 +1110,7 @@ export function TopologyMap({
         drag.current = { px: e.clientX, py: e.clientY }
       }
     },
-    [applyView, onMoveNode],
+    [applyView, onMoveNode, techoW],
   )
 
   const endPointer = useCallback(
