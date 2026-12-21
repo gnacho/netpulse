@@ -307,7 +307,8 @@
       "throughput": "链路吞吐",
       "title": "设备间链路",
       "wifiUplink": "WiFi 上行",
-      "siteTunnel": "WireGuard 隧道"
+      "siteTunnel": "WireGuard 隧道",
+      "includesHiddenSites": "包含地图未绘制的站点（{{sites}}）：即使站点被隐藏，断开的链路仍会显示在这里。"
     },
     "mapAria": "网络图：互联网连接到 Flint 2 网关，三个无线接入点（客厅、书房、露台）及其客户端，以及两条活动的 WireGuard 隧道。",
     "peerAria": "{{name}}，活动 WireGuard 隧道，{{ip}}",
@@ -409,7 +410,11 @@
       "noteIn": "{{host}} 上的虚拟机 · 虚拟网桥（{{port}}）· 流量走宿主机的网线"
     },
     "defaultRoute": "默认路由",
-    "vlan": "VLAN"
+    "vlan": "VLAN",
+    "sites": "站点",
+    "filterSites": "选择地图显示哪些站点",
+    "sitesVisible": "{{total}} 个站点中的 {{visible}} 个",
+    "showAllSites": "显示所有站点"
   },
   "devices": {
     "traffic": {

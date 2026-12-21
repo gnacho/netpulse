@@ -1887,7 +1887,8 @@
       "throughput": "Throughput del enlace",
       "title": "Enlaces entre equipos",
       "wifiUplink": "WiFi uplink",
-      "siteTunnel": "Túnel WireGuard"
+      "siteTunnel": "Túnel WireGuard",
+      "includesHiddenSites": "Incluye los sitios que el mapa no está dibujando ({{sites}}): un enlace caído se ve aquí aunque su sitio esté oculto."
     },
     "mapAria": "Mapa de la red: Internet conectado al Gateway Flint 2, tres puntos de acceso (Salón, Estudio y Patio) con sus clientes, y dos túneles WireGuard activos.",
     "peerAria": "{{name}}, túnel WireGuard activo, {{ip}}",
@@ -1989,7 +1990,11 @@
       "noteIn": "Máquina virtual en {{host}} · bridge virtual ({{port}}) · tráfico por el cable del host"
     },
     "defaultRoute": "Ruta por defecto",
-    "vlan": "VLAN"
+    "vlan": "VLAN",
+    "sites": "Sitios",
+    "filterSites": "Elegir qué sitios se dibujan en el mapa",
+    "sitesVisible": "{{visible}} de {{total}} sitios",
+    "showAllSites": "Mostrar todos los sitios"
   },
   "settings": {
     "share": {
