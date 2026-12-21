@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
+import { summarizeUpgradeAll } from '@/lib/upgradeAll-i18n'
 
 /** Tiempo máximo SIN NOTICIAS por agente antes de marcarlo como fallido (ms).
  * El self-update real tarda ~10-20 s (descarga + swap + restart + primer push);
@@ -62,7 +63,11 @@ export default function Routers() {
     const res = await upgradeAllAgents()
     setUpgrading(false)
     if (res) {
-      setUpgradeMsg(res.message)
+      // El resumen se compone aquí a partir de los estados por slug (#2494):
+      // la frase del servidor viene en castellano y decía lo mismo con la
+      // flota al día que con la única unidad que hay fuera. Si trae un
+      // desenlace que este panel no conoce, manda la suya.
+      setUpgradeMsg(summarizeUpgradeAll(res, t) ?? res.message)
       // Seguimiento: los "sent" Y los "queued" quedan en el panel hasta que
       // el poll de agentes los marque al día (updateAvailable=false) o
       // expire su timeout (los encolados esperan la reconexión del SSE,
