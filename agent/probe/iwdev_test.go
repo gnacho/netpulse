@@ -233,3 +233,51 @@ func TestScanLogsCycle(t *testing.T) {
 		}
 	}
 }
+
+// TestScanLogsGoToTheEmbeddersLogger covers #2499: an embedder that hands the
+// agent a logger was still getting the scan lines on slog.Default(), which is
+// exactly the stream it had routed them away from.
+func TestScanLogsGoToTheEmbeddersLogger(t *testing.T) {
+	var propio, porDefecto strings.Builder
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&porDefecto, nil)))
+	defer slog.SetDefault(prev)
+
+	run := &recordingRunner{outs: map[string]string{
+		CmdIwDev:                 iwDevMultiBSSID,
+		CmdScanIface("phy1-ap0"): scanVecino24,
+		CmdScanIface("phy0-ap0"): scanVecino24,
+	}}
+	p := NewProber(run, Options{Logger: slog.New(slog.NewTextHandler(&propio, nil))})
+	p.Build(context.Background(), "mt6000", "test")
+
+	for _, want := range []string{"neighbor scan start", "neighbor scan radio", "neighbor scan done"} {
+		if !strings.Contains(propio.String(), want) {
+			t.Fatalf("el logger del embebedor no recibe %q:\n%s", want, propio.String())
+		}
+	}
+	if strings.Contains(porDefecto.String(), "neighbor scan") {
+		t.Fatalf("las líneas siguen cayendo en slog.Default():\n%s", porDefecto.String())
+	}
+}
+
+// TestScanLogsFallBackToTheDefault keeps the standalone binary's output as it
+// was: without a logger in Options there is nothing to thread, and the lines
+// have to stay where the init script collects them.
+func TestScanLogsFallBackToTheDefault(t *testing.T) {
+	var porDefecto strings.Builder
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&porDefecto, nil)))
+	defer slog.SetDefault(prev)
+
+	run := &recordingRunner{outs: map[string]string{
+		CmdIwDev:                 iwDevMultiBSSID,
+		CmdScanIface("phy1-ap0"): scanVecino24,
+		CmdScanIface("phy0-ap0"): scanVecino24,
+	}}
+	NewProber(run, Options{}).Build(context.Background(), "mt6000", "test")
+
+	if !strings.Contains(porDefecto.String(), "neighbor scan start") {
+		t.Fatalf("sin logger propio las líneas desaparecen:\n%s", porDefecto.String())
+	}
+}

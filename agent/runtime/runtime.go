@@ -142,6 +142,7 @@ func proberOptions(opts Options, activeUplink func() string) probe.Options {
 		ScanInterval:  opts.ScanInterval,
 		ModemInterval: opts.ModemInterval,
 		ActiveUplink:  activeUplink,
+		Logger:        opts.logger(),
 	}
 }
 
