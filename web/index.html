@@ -412,9 +412,11 @@
               </div>
             </div>
 
-            <!-- Stage 2: Topology -->
+            <!-- Stage 2: Topology. La imagen la genera tools/capture-topology.mjs
+                 exportando el mapa de la app en modo demo (#2460): aquí se enseña
+                 el mapa del producto, no una reimplementación que se queda atrás. -->
             <div class="stage" id="stage2">
-              <svg id="topoSvg" viewBox="0 0 1000 680"></svg>
+              <img id="topoShot" src="assets/topology-dark.webp" alt="" width="1044" height="827" decoding="async" loading="lazy">
             </div>
 
             <!-- Stage 3: Routers -->
