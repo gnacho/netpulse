@@ -355,6 +355,11 @@ interface ConfigRouter {
   // #2444: cadencia de sondeo de ESTA unidad en segundos. Ausente o 0 = sigue
   // la global (el servidor omite el campo cuando vale 0).
   poll_interval?: number
+  // #2505: cada cuánto empuja el agente nativo de ESTA unidad, en segundos.
+  // Ausente o 0 = usa el default del binario. Es la otra mitad de
+  // poll_interval: aquella manda sobre el sondeo SSH del servidor, esta sobre
+  // el push del agente.
+  agent_interval?: number
   ssh_port?: number
   temp_threshold?: number | null
   console_polling?: boolean
@@ -534,7 +539,7 @@ function SnmpV3Fields(props: SnmpV3FieldsProps) {
 
 function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => void }) {
   const { t } = useTranslation()
-  const { refresh } = useNetPulse()
+  const { refresh, reinstallAgent } = useNetPulse()
   const [list, setList] = useState<ConfigRouter[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -592,6 +597,10 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
   const [editSnmpPort, setEditSnmpPort] = useState(161)
   const [editSnmpPollInterval, setEditSnmpPollInterval] = useState(60)
   const [editPollInterval, setEditPollInterval] = useState('')
+  // #2505: la cadencia del agente y el aviso de que se está reinstalando para
+  // aplicarla, que es lo único que la hace efectiva.
+  const [editAgentInterval, setEditAgentInterval] = useState('')
+  const [reinstallingAgent, setReinstallingAgent] = useState(false)
   const [editSshPort, setEditSshPort] = useState(22)
   const [editTempThreshold, setEditTempThreshold] = useState('')
   const [editSubmitting, setEditSubmitting] = useState(false)
@@ -857,6 +866,8 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
     setEditSnmpPollInterval(r.snmp_poll_interval ?? 60)
     // #2444: vacío = sigue la cadencia global, que es lo que significa 0.
     setEditPollInterval(r.poll_interval ? String(r.poll_interval) : '')
+    // #2505: vacío = el default del binario del agente.
+    setEditAgentInterval(r.agent_interval ? String(r.agent_interval) : '')
     setEditSshPort(r.ssh_port ?? 22)
     setEditTempThreshold(r.temp_threshold != null ? String(r.temp_threshold) : '')
     setError(null)
@@ -894,6 +905,7 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
           snmp_port: editSnmpPort,
           snmp_poll_interval: editSnmpPollInterval,
           poll_interval: editPollInterval.trim() === '' ? 0 : Number(editPollInterval),
+          agent_interval: editAgentInterval.trim() === '' ? 0 : Number(editAgentInterval),
           ssh_port: editSshPort,
           temp_threshold: editTempThreshold.trim() === '' ? 0 : Number(editTempThreshold),
           console_polling: editConsolePolling,
@@ -904,6 +916,33 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
         return
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      // #2505: la cadencia del agente vive en el env que le escribe el
+      // instalador, así que guardarla no cambia nada hasta reinstalarlo. El
+      // servidor dice cuándo hace falta - solo si el número ha cambiado de
+      // verdad y la unidad corre el binario - y aquí se encadena, porque un
+      // ajuste que se guarda y no hace nada es peor que no tenerlo.
+      const saved = (await res.json().catch(() => ({}))) as { agent_reinstall_required?: boolean }
+      if (saved.agent_reinstall_required) {
+        setReinstallingAgent(true)
+        try {
+          const out = await reinstallAgent(editing.id)
+          // null = la petición no se hizo (fuera de modo live, p. ej. la demo).
+          // No es un éxito, así que se cuenta como lo que es: el número está
+          // guardado y el agente sigue con el anterior.
+          if (!out || !out.recovered) {
+            // El script terminó pero el agente no volvió a empujar: el número
+            // está guardado y el agente sigue con el anterior, que es
+            // exactamente lo que el operador necesita saber.
+            setError(t('settings.routers.agentIntervalReinstallFailed'))
+            return
+          }
+        } catch {
+          setError(t('settings.routers.agentIntervalReinstallFailed'))
+          return
+        } finally {
+          setReinstallingAgent(false)
+        }
+      }
       setEditing(null)
       await load()
       refresh()
@@ -1386,6 +1425,23 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
                 />
               </div>
               <div>
+                <label htmlFor="agent-interval" className="mb-1 flex items-center gap-1 text-caption font-medium uppercase tracking-[0.06em] text-text-muted">
+                  {t('settings.routers.agentInterval')}
+                  <InfoTip text={t('settings.routers.agentIntervalHint')} />
+                </label>
+                <input
+                  id="agent-interval"
+                  type="number"
+                  min={10}
+                  max={86400}
+                  value={editAgentInterval}
+                  onChange={(e) => setEditAgentInterval(e.target.value)}
+                  placeholder={t('settings.routers.agentIntervalPlaceholder')}
+                  aria-label={t('settings.routers.agentInterval')}
+                  className="w-full rounded-lg border border-border bg-elevated px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+                />
+              </div>
+              <div>
                 <label htmlFor="temp-threshold" className="mb-1 flex items-center gap-1 text-caption font-medium uppercase tracking-[0.06em] text-text-muted">
                   {t('settings.routers.tempThreshold')}
                   <InfoTip text={t('settings.routers.tempThresholdHint')} />
@@ -1627,7 +1683,14 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
                     className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-canvas transition-opacity duration-150 hover:opacity-90 disabled:opacity-40"
                   >
                     <Pencil className="h-4 w-4" strokeWidth={2} />
-                    {editSubmitting ? t('settings.routers.saving') : t('settings.routers.save')}
+                    {/* #2505: reinstalar el agente por SSH tarda bastante más
+                        que guardar, así que el botón dice en qué se está
+                        yendo el tiempo en lugar de quedarse en "Guardando". */}
+                    {reinstallingAgent
+                      ? t('settings.routers.agentIntervalReinstalling')
+                      : editSubmitting
+                        ? t('settings.routers.saving')
+                        : t('settings.routers.save')}
                   </button>
                 </div>
               </div>
