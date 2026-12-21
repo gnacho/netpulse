@@ -104,6 +104,11 @@ export interface TopoLink {
   wifi?: boolean
   /** #2269: enlace entre unidades de sitios distintos (trazo discontinuo) */
   interSite?: boolean
+  /** #2439: la unidad remota no cuelga de un cable, está al otro extremo de un
+   *  túnel WireGuard. Lo resuelve el servidor (`WGPeer.siteRouterId`) casando
+   *  las redes del peer con la LAN de cada unidad. Sin esto el enlace se
+   *  etiquetaba "Cable 1G", que para un sitio a 400 km es sencillamente falso. */
+  tunnel?: boolean
   /** #2343: WAN de respaldo que no lleva el tráfico (trazo discontinuo) */
   wanInactive?: boolean
   /** posición de la etiqueta del enlace (sin etiqueta si label='') */
@@ -1803,11 +1808,27 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       })
     }
   }
+  // #2439: unidades que están al otro extremo de un túnel de sitio, por id.
+  // El servidor es quien lo resuelve (casando las redes del peer con la LAN de
+  // cada unidad); aquí solo se consume para no etiquetar como cable algo que
+  // viaja por WireGuard. Se incluyen los peers caídos a propósito: el enlace
+  // sigue siendo un túnel aunque ahora mismo no pase tráfico, y llamarlo cable
+  // mientras está roto sería el peor momento para mentir.
+  const tunnelPeerByRouter = new Map<string, WGPeer>()
+  for (const peer of wireguard.peers) {
+    const id = peer.siteRouterId
+    if (id && !tunnelPeerByRouter.has(id)) tunnelPeerByRouter.set(id, peer)
+  }
+  const tunnelLabel = (peer: WGPeer): string => `Túnel WireGuard · ${peer.name}${peer.active ? '' : ' · caído'}`
+
   const makeUplink = (node: RouterNode) => {
     const isWifi = node.router.backhaul === 'wifi'
     const isSwitch = node.router.roleBadge === 'SW'
     const traffic = subtreeTraffic(node.id)
-    const label = isWifi
+    const tunnelPeer = tunnelPeerByRouter.get(node.router.id)
+    const label = tunnelPeer
+      ? tunnelLabel(tunnelPeer)
+      : isWifi
       ? 'WiFi uplink'
       : isSwitch
         ? `Switch ${node.router.name}${node.router.lldp ? ' · LLDP' : ''}`
@@ -1831,7 +1852,10 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       ly = Math.round((edge.y + node.y) / 2)
     }
     links.push({
-      id: `uplink-${node.id}`, kind: 'uplink', wifi: isWifi, interSite,
+      // #2439: con túnel, `wifi` se apaga aunque la unidad remota tenga
+      // backhaul inalámbrico: ese wifi es el suyo, dentro de su sitio, no la
+      // forma en que llega hasta aquí.
+      id: `uplink-${node.id}`, kind: 'uplink', wifi: isWifi && !tunnelPeer, interSite, tunnel: !!tunnelPeer,
       d, lx, ly,
       label,
       width: isSwitch ? 2 : isWifi ? 2 : 3, ...flowFor(Math.max(traffic, isWifi ? 40 : isSwitch ? 60 : 120)),
@@ -1981,7 +2005,13 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
               : `${sl.speedMbps} Mbps`)
             : '1G'
           const portSuffix = sl.port ? ` · ${sl.port}` : ''
-          const label = isWifi ? 'WiFi uplink' : `Cable ${speedText}${evidenceTag(sl.evidence)}${portSuffix}`
+          // #2439: si la unidad está al otro extremo de un túnel de sitio, el
+          // enlace lo dice. La velocidad medida en la boca del padre no aplica
+          // aquí: no hay boca, y "Cable 1G" era falso de cabo a rabo.
+          const tunnelPeer = tunnelPeerByRouter.get(node.router.id)
+          const label = tunnelPeer
+            ? tunnelLabel(tunnelPeer)
+            : isWifi ? 'WiFi uplink' : `Cable ${speedText}${evidenceTag(sl.evidence)}${portSuffix}`
           // #1047: el padre lo decide la semántica (FDB del switch cuando no
           // hay LLDP); solo se cae al gateway si el server no lo resolvió.
           // #1060: el padre puede ser un distnode (círculo inferido/gestionado):
@@ -2004,7 +2034,7 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
           // mapa; va en el punto medio del enlace, como makeUplink.
           const edge = from ? curveEdge(from, node) : null
           return {
-            id: `uplink-${node.id}`, kind: 'uplink', wifi: isWifi, interSite,
+            id: `uplink-${node.id}`, kind: 'uplink', wifi: isWifi && !tunnelPeer, interSite, tunnel: !!tunnelPeer,
             d,
             lx: edge ? Math.round((edge.x + node.x) / 2) : 0,
             ly: edge ? Math.round((edge.y + node.y) / 2) : 0,
@@ -2242,20 +2272,30 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
     // 'dist' de abajo: la sombra distnode del switch se absorbe server-side
     // (#1374/#1376) y no llega en distributionNodes.
     const isWifi = node.router.backhaul === 'wifi'
+    // #2439: la unidad al otro extremo de un túnel no llega por un cable ni
+    // por el wifi de esta casa. La tabla decía "Cable" con una velocidad
+    // medida en una boca que no existe.
+    const tunnelPeer = tunnelPeerByRouter.get(node.router.id)
     backhauls.push({
       id: `uplink-${node.id}`, a: `${uplinkParentName(node.id)}${uplinkPortSuffix(node.id)}`, b: node.router.name, kind: 'uplink',
-      type: isWifi ? 'topology.links.wifiUplink' : 'common.cable',
+      type: tunnelPeer ? 'topology.links.siteTunnel' : isWifi ? 'topology.links.wifiUplink' : 'common.cable',
       // El contrato no trae señal del backhaul de un AP, así que no se
       // afirma ninguna. La velocidad sí cuando el padre la midió en esa
       // boca (#1321); "—" si nadie la midió. El tono sí es información
       // real: un enlace por wifi merece mirarse más que uno por cable.
-      speed: uplinkSpeed(node.id),
+      // #2439: por un túnel no hay boca negociada que enseñar, así que la
+      // velocidad se calla en vez de inventarse. El tono es el mismo que el de
+      // un peer (tunnel/danger): lo que importa de un sitio remoto es si el
+      // túnel está en pie.
+      speed: tunnelPeer ? '—' : uplinkSpeed(node.id),
       ping: fmtPing(node.router.latencyMs),
       signal: '—',
-      tone: isWifi ? 'warn' : 'ok',
-      statusLabel: isWifi ? 'common.status.warn' : 'common.status.online',
+      tone: tunnelPeer ? (tunnelPeer.active ? 'tunnel' : 'danger') : isWifi ? 'warn' : 'ok',
+      statusLabel: tunnelPeer
+        ? (tunnelPeer.active ? 'common.status.online' : 'common.status.offline')
+        : isWifi ? 'common.status.warn' : 'common.status.online',
       spark: node.router.sparkline,
-      sparkColor: isWifi ? COLOR.warn : COLOR.accent,
+      sparkColor: tunnelPeer && !tunnelPeer.active ? COLOR.danger : isWifi ? COLOR.warn : COLOR.accent,
     })
   }
   // D7: enlaces de distribución — el mapa ya los dibuja (dist-*) y

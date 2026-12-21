@@ -1886,7 +1886,8 @@
       "managedAp": "Access point",
       "throughput": "Link throughput",
       "title": "Links between units",
-      "wifiUplink": "WiFi uplink"
+      "wifiUplink": "WiFi uplink",
+      "siteTunnel": "WireGuard tunnel"
     },
     "mapAria": "Network map: Internet connected to the Flint 2 Gateway, three access points (Living Room, Study and Patio) with their clients, and two active WireGuard tunnels.",
     "peerAria": "{{name}}, active WireGuard tunnel, {{ip}}",
