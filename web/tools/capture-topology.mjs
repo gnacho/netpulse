@@ -31,12 +31,16 @@
 // ya trae su propio Playwright fijado en package.json. Un script más en web/ no
 // añade dependencias; uno en scripts/ sí.
 import { chromium } from 'playwright'
-import { mkdir, writeFile, stat } from 'node:fs/promises'
+import { mkdir, writeFile, stat, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const OUT_DIR = join(HERE, '..', 'assets')
+// Cuántas unidades tiene que dibujar el modo demo. Un nodo que desaparece del
+// mapa no deja hueco visible, así que se cuenta (#2438).
+const unidadesEsperadas = JSON.parse(await readFile(join(HERE, '..', '..', 'app', 'src', 'data', 'demo-canon.json'), 'utf8')).routers
+  .length
 
 // Los dos temas que la landing ya conmuta para el resto de capturas. No hay
 // variante por idioma: lo único con texto son los nombres de los equipos de la
@@ -113,6 +117,30 @@ for (const theme of THEMES) {
     const bb = svg.getBBox()
     return { x: bb.x, y: bb.y, w: bb.width, h: bb.height }
   })
+  // #2438: toda unidad de la flota tiene que salir con su nombre. El mapa pinta
+  // los círculos desde una lista y los rótulos desde otras cuatro, así que una
+  // clase de nodo nueva se dibuja pero se queda sin etiqueta: pasó con las
+  // unidades de un sitio remoto, que salieron como círculos anónimos. Mirarlo
+  // aquí es barato y cubre la próxima clase, no solo esta.
+  const sinRotulo = await page.evaluate(() => {
+    const svg = document.querySelector("svg:has(path[id^='topo-link-'])")
+    const rotulados = new Set([...svg.querySelectorAll('[data-label-for]')].map((g) => g.dataset.labelFor))
+    return [...svg.querySelectorAll('[data-node-kind="router"]')].map((n) => n.dataset.nodeId).filter((id) => !rotulados.has(id))
+  })
+  if (sinRotulo.length) {
+    problems.push(`${theme}: el mapa dibuja sin nombre ${sinRotulo.join(', ')}`)
+    await ctx.close()
+    continue
+  }
+  if (unidadesEsperadas > 0) {
+    const dibujadas = await page.evaluate(() => document.querySelectorAll('svg:has(path[id^="topo-link-"]) [data-node-kind="router"]').length)
+    if (dibujadas < unidadesEsperadas) {
+      problems.push(`${theme}: el canon trae ${unidadesEsperadas} unidades y el mapa dibuja ${dibujadas}`)
+      await ctx.close()
+      continue
+    }
+  }
+
   const vb = /viewBox="(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)"/.exec(svgText)
   if (!vb) {
     problems.push(`${theme}: el SVG exportado no trae viewBox`)

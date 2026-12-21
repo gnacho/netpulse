@@ -1342,6 +1342,32 @@ export function TopologyMap({
           </filter>
         </defs>
 
+        {/* --------------------- Sitios remotos (#2438) ----------------------- */}
+        {/* Al fondo del todo: encierra el sitio con sus clientes para que "esto
+            está en otro edificio" se vea de un vistazo. Hasta ahora la única
+            pista era leer los nombres de los equipos uno a uno. */}
+        <g aria-hidden>
+          {model.siteGroups.map((g) => {
+            const color = g.root.siteColor ?? COLOR.tunnel
+            return (
+              <g key={`site-${g.site}`}>
+                <rect
+                  x={g.bbox.x} y={g.bbox.y} width={g.bbox.w} height={g.bbox.h} rx={28}
+                  fill={color} fillOpacity={0.045}
+                  stroke={color} strokeOpacity={0.3} strokeWidth={1.5} strokeDasharray="7 7"
+                />
+                <text
+                  x={g.bbox.x + 18} y={g.bbox.y + 26}
+                  className="font-mono text-[14px] uppercase tracking-[0.1em]"
+                  fill={color} fillOpacity={0.85}
+                >
+                  {g.site}
+                </text>
+              </g>
+            )
+          })}
+        </g>
+
         {/* ------------------------- Anillos guía wifi ------------------------- */}
         {/* guías para TODOS los anillos usados (el modelo añade anillos extra
             si el wifi supera el aforo de los dos primeros) */}
@@ -1549,6 +1575,9 @@ export function TopologyMap({
               role="button"
               tabIndex={0}
               data-node-id={node.id}
+              // #2438: una unidad SIEMPRE lleva su nombre al lado y un chip de
+              // cliente no; el guardián de la captura los distingue por esto.
+              data-node-kind="router"
               aria-label={t('topology.routerAria', { name: node.router.name, model: node.router.modelShort, clients: node.router.clients })}
               animate={{ opacity: nodeOpacity(node.id) }}
               transition={{ duration: 0.2 }}
@@ -1946,14 +1975,14 @@ export function TopologyMap({
             title={`Internet · ${wan.isp}`} sub={wanSubLine} />
           {/* Gateway */}
           {model.gatewayNode && (
-            <LabelText x={model.gatewayNode.label.x} y={model.gatewayNode.label.y} anchor={model.gatewayNode.label.anchor}
+            <LabelText forNode={model.gatewayNode.id} x={model.gatewayNode.label.x} y={model.gatewayNode.label.y} anchor={model.gatewayNode.label.anchor}
               delay={2.05 * T} reduce={reduce ?? false}
               title={model.gatewayNode.router.name}
               sub={`${model.gatewayNode.router.modelShort} · ${roleLabel(model.gatewayNode.router.roleBadge)} · ${t('common.clientsCount', { count: model.gatewayNode.router.clients })}`} />
           )}
           {/* APs */}
           {model.apNodes.map((node, i) => (
-            <LabelText key={node.id} x={node.label.x} y={node.label.y} anchor={node.label.anchor}
+            <LabelText key={node.id} forNode={node.id} x={node.label.x} y={node.label.y} anchor={node.label.anchor}
               delay={(2.1 + i * 0.03) * T} reduce={reduce ?? false}
               title={node.router.name}
               sub={node.router.status === 'warn'
@@ -1965,7 +1994,7 @@ export function TopologyMap({
               calculaba en el modelo pero no se renderizaba, y los switches
               SNMP quedaban como círculos anónimos en el mapa. */}
           {model.switchNodes.map((node, i) => (
-            <LabelText key={node.id} x={node.label.x} y={node.label.y} anchor={node.label.anchor}
+            <LabelText key={node.id} forNode={node.id} x={node.label.x} y={node.label.y} anchor={node.label.anchor}
               delay={(2.2 + i * 0.03) * T} reduce={reduce ?? false}
               title={node.router.name}
               sub={node.router.status === 'warn'
@@ -1973,9 +2002,23 @@ export function TopologyMap({
                 : t('common.clientsCount', { count: node.router.clients })}
               subColor={node.router.status === 'warn' ? COLOR.warn : undefined} />
           ))}
+          {/* #2438: unidades de otro sitio. Sin esto quedaban como círculos
+              anónimos: el mapa pinta los nodos desde routerNodes pero los
+              rótulos van por colección, y estas no estaban en ninguna. */}
+          {model.siteGroups.flatMap((g, gi) =>
+            g.nodes.map((node, i) => (
+              <LabelText key={node.id} forNode={node.id} x={node.label.x} y={node.label.y} anchor={node.label.anchor}
+                delay={(2.25 + (gi * 4 + i) * 0.03) * T} reduce={reduce ?? false}
+                title={node.router.name}
+                sub={node.router.status === 'warn'
+                  ? `${t('common.clientsCount', { count: node.router.clients })} · ${t('common.status.warn')}`
+                  : t('common.clientsCount', { count: node.router.clients })}
+                subColor={node.router.status === 'warn' ? COLOR.warn : undefined} />
+            )),
+          )}
           {/* Módem de la flota (#2440): nodo real en el camino de salida. */}
           {model.modemNode && (
-            <LabelText x={model.modemNode.label.x} y={model.modemNode.label.y} anchor={model.modemNode.label.anchor}
+            <LabelText forNode={model.modemNode.id} x={model.modemNode.label.x} y={model.modemNode.label.y} anchor={model.modemNode.label.anchor}
               delay={2.05 * T} reduce={reduce ?? false}
               title={model.modemNode.router.name}
               sub={`${roleLabel(model.modemNode.router.roleBadge)} · ${model.modemNode.router.modelShort}`} />
@@ -2101,6 +2144,7 @@ function LabelText({
   subColor,
   delay,
   reduce,
+  forNode,
 }: {
   x: number
   y: number
@@ -2110,9 +2154,15 @@ function LabelText({
   subColor?: string
   delay: number
   reduce: boolean
+  /** Unidad que rotula. Lo usa el guardián de la captura para cazar un nodo
+   *  dibujado sin nombre: los círculos salen de una lista y los rótulos de
+   *  otras cuatro, y una clase de nodo nueva se queda muda sin que nada avise
+   *  (#2438). */
+  forNode?: string
 }) {
   return (
     <motion.g
+      data-label-for={forNode}
       initial={reduce ? { opacity: 1 } : { opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ delay, duration: reduce ? 0 : 0.3 }}

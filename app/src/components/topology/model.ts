@@ -268,6 +268,22 @@ export interface RingOverflowChip {
   y: number
 }
 
+/** #2438: un sitio remoto ya colocado, con su raíz y sus unidades. */
+export interface SiteGroup {
+  /** Etiqueta de sitio tal cual la escribió el usuario. */
+  site: string
+  root: RouterNode
+  units: RouterNode[]
+  /** Todas (raíz incluida), para medir el recinto del grupo. */
+  nodes: RouterNode[]
+  /**
+   * Recinto que encierra el sitio con sus clientes. El mapa lo dibuja para que
+   * "esto está en otro sitio" se vea sin leer nombres de equipo, que es como
+   * había que averiguarlo hasta ahora.
+   */
+  bbox: { x: number; y: number; w: number; h: number }
+}
+
 export interface TopologyModel {
   gatewayNode: RouterNode | null
   apNodes: RouterNode[]
@@ -275,6 +291,14 @@ export interface TopologyModel {
    *  un abanico calculado sobre el total, así que el cuarto switch también
    *  recibe sitio propio (#1279, medido en #2457). */
   switchNodes: RouterNode[]
+  /**
+   * #2438: una flota repartida entre dos sitios. Cada grupo es un sitio que no
+   * es el del gateway: su raíz (por donde entra, al otro extremo del túnel) y
+   * las unidades que cuelgan de ella. Van agrupados y no sueltos en `apNodes`
+   * porque el mapa tiene que poder rotular el sitio y porque sus unidades no
+   * cuelgan de la LAN de aquí.
+   */
+  siteGroups: SiteGroup[]
   routerNodes: RouterNode[]
   internetNode: { id: 'internet'; x: number; y: number }
   /** #2440: el módem de la flota (roleBadge "modem"), nodo real en el camino
@@ -462,6 +486,73 @@ function apCoords(n: number, total: number): { x: number; y: number; r: number; 
     label: { x, y: y + AP_RADIUS + 20, anchor: 'middle' as const },
   }
 }
+/**
+ * #2438: una unidad de OTRO sitio no cuelga de la LAN del gateway, así que no
+ * puede ir en su arco de APs. Allí se leía como un AP más, a 280 px de un
+ * gateway del que está a kilómetros, y sus clientes se mezclaban con los del AP
+ * vecino: justo la pregunta que un mapa por sitios existe para contestar (qué
+ * se quedó sin red cuando cayó el túnel) quedaba sin respuesta.
+ *
+ * Los sitios remotos van en una fila POR DEBAJO del sitio principal, ordenados
+ * por nombre para que el dibujo no baile entre recargas. Caben ahí porque desde
+ * #2469 la vista se ajusta al contenido medido: antes, salirse del lienzo de
+ * 1000x850 era recortar nodos, y por eso una segunda raíz parecía cara.
+ */
+const SITE_BASE_Y = AP_BASE_Y + 330
+const SITE_RADIUS = 36
+/** Hueco mínimo entre los recintos de dos sitios contiguos. */
+const SITE_GAP = 70
+/** Lo que ocupan los clientes alrededor de una unidad, con sus anillos. */
+const SITE_CLIENT_R = 150
+/** Arco propio de cada sitio remoto, por debajo de su raíz. */
+const SITE_AP_RADIUS = 200
+const SITE_AP_ARC_HALF = 58
+
+/**
+ * Posiciones de los sitios remotos, centradas bajo el gateway pero SALTÁNDOSE
+ * su vertical: ahí cae el AP central del arco local, y medido en el mapa de la
+ * demo el túnel bajaba por esa línea y pasaba justo por encima de él, que se
+ * lee como "para llegar al otro sitio se pasa por este AP". Con un número impar
+ * de sitios la fila se descentra medio paso; con uno par ya no hace falta.
+ */
+function siteSlots(total: number): number[] {
+  const medio = (total - 1) / 2
+  const sesgo = total % 2 === 1 ? 0.5 : 0
+  return Array.from({ length: total }, (_, k) => k - medio + sesgo)
+}
+
+/**
+ * Lo ancho que va a salir un sitio, antes de colocarlo. Medido sobre los datos:
+ * con un paso fijo entre sitios, dos de tres APs y nueve clientes cada uno se
+ * pisaban el recinto (x 130..573 contra 442..1035), y un recinto que se come
+ * medio sitio vecino deja de contestar la pregunta por la que existe. El ancho
+ * no puede salir de la caja ya medida porque los clientes se colocan a partir
+ * de la posición de su unidad, que es justo lo que estamos decidiendo aquí.
+ */
+function siteWidth(aps: number, maxClients: number): number {
+  const extremo = aps > 1 ? SITE_AP_RADIUS * Math.sin(rad(SITE_AP_ARC_HALF)) : 0
+  // Un aforo grande saca anillos extra; crecen hacia fuera, así que suman.
+  const anillosExtra = Math.max(0, Math.ceil((maxClients - 16) / 8)) * 28
+  return 2 * (extremo + SITE_CLIENT_R + anillosExtra)
+}
+
+function siteRootCoord(k: number, total: number, step: number) {
+  const x = Math.round(GATEWAY_COORD.x + siteSlots(total)[k]! * step)
+  return {
+    x,
+    y: SITE_BASE_Y,
+    r: SITE_RADIUS,
+    label: { x, y: SITE_BASE_Y + SITE_RADIUS + 20, anchor: 'middle' as const },
+  }
+}
+
+function siteApCoord(n: number, total: number, root: { x: number; y: number }) {
+  const angle = total === 1 ? AP_ARC_CENTER : AP_ARC_CENTER - SITE_AP_ARC_HALF + (2 * SITE_AP_ARC_HALF * n) / (total - 1)
+  const x = Math.round(root.x + SITE_AP_RADIUS * Math.cos(rad(angle)))
+  const y = Math.round(root.y + SITE_AP_RADIUS * Math.sin(rad(angle)))
+  return { x, y, r: AP_RADIUS, label: { x, y: y + AP_RADIUS + 20, anchor: 'middle' as const } }
+}
+
 const INTERNET_COORD = { x: 500, y: 26 }
 const PEER_COORDS = [
   { x: 265, y: 26 },
@@ -894,8 +985,29 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
   // ARRIBA del gateway), no un AP que cuelga de su LAN. Se clasifica aparte:
   // sale del anillo de APs y se dibuja como nodo en el camino de salida.
   const modem = routers.find((r) => r.id !== gateway?.id && r.roleBadge === 'modem')
-  const aps = routers.filter((r) => r.id !== gateway?.id && r.roleBadge !== 'SW' && r.roleBadge !== 'modem')
+  const noGateway = routers.filter((r) => r.id !== gateway?.id && r.roleBadge !== 'SW' && r.roleBadge !== 'modem')
+  // #2438: el sitio del gateway es "aquí". Una unidad sin sitio también es de
+  // aquí: así es como está TODA instalación existente, y no puede acabar en un
+  // grupo fantasma por no haber rellenado una etiqueta.
+  const siteOf = (r: Router) => (r.site ?? '').trim()
+  const homeSite = gateway ? siteOf(gateway) : ''
+  const remoteUnits = homeSite === '' ? [] : noGateway.filter((r) => siteOf(r) !== '' && siteOf(r) !== homeSite)
+  const aps = noGateway.filter((r) => !remoteUnits.includes(r))
   const switches = routers.filter((r) => r.roleBadge === 'SW')
+
+  // Un sitio remoto por grupo, ordenados por nombre: el dibujo no puede bailar
+  // porque el servidor devuelva las unidades en otro orden.
+  const remoteSites = [...new Set(remoteUnits.map(siteOf))].sort().map((site) => {
+    const units = remoteUnits.filter((r) => siteOf(r) === site)
+    // La raíz es por donde entra el sitio: su gateway. Si nadie se declara
+    // principal, la que enruta una LAN; si tampoco, la primera por nombre, que
+    // al menos es estable.
+    const root =
+      units.find((r) => r.roleBadge === 'Principal') ??
+      units.find((r) => (r.lanSubnet ?? '').trim() !== '') ??
+      [...units].sort((a, b) => a.name.localeCompare(b.name))[0]!
+    return { site, root, aps: units.filter((r) => r.id !== root.id) }
+  })
 
   const gatewayNode: RouterNode | null = gateway
     ? { kind: 'router', id: gateway.id, router: gateway, ...GATEWAY_COORD, siteColor: siteColor(gateway.site) }
@@ -916,6 +1028,31 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
     : null
   const internetNode = { id: 'internet' as const, ...INTERNET_COORD, r: 42 }
   const apNodes: RouterNode[] = aps.map((router, i) => ({ kind: 'router', id: router.id, router, ...apCoords(i, aps.length), siteColor: siteColor(router.site) }))
+  // #2438: cada sitio remoto es su propia raíz con su propio abanico. Los
+  // chips de cliente ya cuelgan de la posición de su unidad, así que viajan
+  // con ella sin tocar nada más.
+  // El paso lo marca el sitio más ancho: una fila de columnas desiguales con
+  // paso fijo acaba pisándose en cuanto uno crece.
+  // El aforo sale de los dispositivos que vamos a dibujar, no del contador que
+  // declara la unidad: son esos chips los que ocupan sitio.
+  const aforo = new Map<string, number>()
+  for (const d of devices) aforo.set(d.routerId, (aforo.get(d.routerId) ?? 0) + 1)
+  const clientesDe = (r: Router) => Math.max(r.clients, aforo.get(r.id) ?? 0)
+  const sitePaso =
+    Math.max(0, ...remoteSites.map((s) => siteWidth(s.aps.length, Math.max(0, ...[s.root, ...s.aps].map(clientesDe))))) + SITE_GAP
+  const siteGroups: Omit<SiteGroup, 'bbox'>[] = remoteSites.map((s, k) => {
+    const rootCoord = siteRootCoord(k, remoteSites.length, sitePaso)
+    const root: RouterNode = { kind: 'router', id: s.root.id, router: s.root, ...rootCoord, siteColor: siteColor(s.root.site) }
+    const units = s.aps.map((router, i) => ({
+      kind: 'router' as const,
+      id: router.id,
+      router,
+      ...siteApCoord(i, s.aps.length, rootCoord),
+      siteColor: siteColor(router.site),
+    }))
+    return { site: s.site, root, units, nodes: [root, ...units] }
+  })
+  const remoteNodes: RouterNode[] = siteGroups.flatMap((g) => g.nodes)
   // Switches gestionados: REFACTOR PORTABLE (9-Ago-2026).
   // Se colocan en el HUECO ANGULAR MÁS GRANDE alrededor del gateway (lejos de
   // los APs y del Internet), apilados radialmente. Antes se fijaban en una
@@ -954,8 +1091,8 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
     }
   })
   const routerNodes: RouterNode[] = gatewayNode
-    ? [gatewayNode, ...apNodes, ...switchNodes, ...(modemNode ? [modemNode] : [])]
-    : [...apNodes, ...switchNodes, ...(modemNode ? [modemNode] : [])]
+    ? [gatewayNode, ...apNodes, ...switchNodes, ...remoteNodes, ...(modemNode ? [modemNode] : [])]
+    : [...apNodes, ...switchNodes, ...remoteNodes, ...(modemNode ? [modemNode] : [])]
   const routerById = new Map(routerNodes.map((n) => [n.id, n]))
 
   // -- layout personalizado (issue #656): nodos router ------------------------
@@ -1726,7 +1863,9 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
   // túnel se representa en ese enlace, y la puerta de enlace no tiene uplink
   // donde apoyarlo. Un `siteRouterId` que no case con ninguna de ellas (otra
   // flota, una unidad que ya no está) no existe para esta tabla.
-  const conUplink = new Set([...apNodes, ...switchNodes].map((n) => n.id))
+  // #2438: las raíces de los sitios remotos también tienen uplink (es
+  // literalmente el túnel), aunque desde entonces ya no estén en apNodes.
+  const conUplink = new Set([...apNodes, ...switchNodes, ...remoteNodes].map((n) => n.id))
   const tunnelPeerByRouter = new Map<string, WGPeer>()
   for (const peer of wireguard.peers) {
     const id = peer.siteRouterId
@@ -1925,7 +2064,11 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       })
     }
   }
-  const makeUplink = (node: RouterNode) => {
+  // #2438: `parent` por defecto es el gateway, que es de donde cuelga todo en
+  // una flota de un solo sitio. Dentro de un sitio remoto el padre es SU raíz:
+  // un AP de la casa de la familia no llega por el gateway de aquí, llega por
+  // el router de allí, y dibujar ese cable cruzando el mapa sería mentir.
+  const makeUplink = (node: RouterNode, parent?: RouterNode) => {
     const isWifi = node.router.backhaul === 'wifi'
     const isSwitch = node.router.roleBadge === 'SW'
     const traffic = subtreeTraffic(node.id)
@@ -1937,7 +2080,7 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       : isSwitch
         ? `Switch ${node.router.name}${node.router.lldp ? ' · LLDP' : ''}`
         : `Cable 1G${node.router.lldp ? ' · LLDP' : ''}`
-    const from = gatewayNode ?? null
+    const from = parent ?? gatewayNode ?? null
     // #2269: enlace inter-sitio cuando la unidad cuelga de la puerta de enlace
     // y su sitio difiere (ambos con sitio no vacío).
     const interSite =
@@ -1974,8 +2117,13 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       from: from?.id ?? 'internet', to: node.id,
     })
   }
-  apNodes.forEach(makeUplink)
-  switchNodes.forEach(makeUplink)
+  apNodes.forEach((n) => makeUplink(n))
+  switchNodes.forEach((n) => makeUplink(n))
+  for (const g of siteGroups) {
+    // La raíz sí cuelga del gateway de aquí: ese enlace es el túnel.
+    makeUplink(g.root)
+    for (const u of g.units) makeUplink(u, g.root)
+  }
   // enlaces router → distnode / device-hub / cableado directo
   const distUpstream = (dv: DistNodeView): { x: number; y: number; r: number } | null => {
     if (dv.node.parent) return distNodes.find((n) => n.id === dv.node.parent) ?? null
@@ -2506,10 +2654,34 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
   const relatedTo = (nodeId: string) =>
     adjacency.get(nodeId) ?? { nodes: new Set([nodeId]), links: new Set<string>() }
 
+  // #2438: el recinto se mide sobre lo ya colocado (unidades, sus etiquetas y
+  // sus clientes), no sobre una caja fija: un sitio con tres cacharros y otro
+  // con treinta no ocupan lo mismo, y una caja de tamaño único mentiría sobre
+  // uno de los dos.
+  const MARGEN_SITIO = 30
+  const siteGroupsOut: SiteGroup[] = siteGroups.map((g) => {
+    const idsDelSitio = new Set(g.nodes.map((n) => n.id))
+    const xs: number[] = []
+    const ys: number[] = []
+    for (const n of g.nodes) {
+      xs.push(n.x - n.r, n.x + n.r)
+      ys.push(n.y - n.r, n.y + n.r, n.label.y + 6)
+    }
+    for (const c of chips) {
+      if (!idsDelSitio.has(c.hubId)) continue
+      xs.push(c.x - c.size, c.x + c.size)
+      ys.push(c.y - c.size, c.y + c.size)
+    }
+    const x = Math.min(...xs) - MARGEN_SITIO
+    const y = Math.min(...ys) - MARGEN_SITIO
+    return { ...g, bbox: { x, y, w: Math.max(...xs) + MARGEN_SITIO - x, h: Math.max(...ys) + MARGEN_SITIO - y } }
+  })
+
   return {
     gatewayNode,
     apNodes,
     switchNodes,
+    siteGroups: siteGroupsOut,
     routerNodes,
     internetNode,
     modemNode,

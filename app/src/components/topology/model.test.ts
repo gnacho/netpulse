@@ -746,3 +746,177 @@ test('#2472: las etiquetas de los uplinks no se solapan entre sí', () => {
     }
   }
 })
+
+// ---------------------------------------------------------------------------
+// #2438: una flota repartida entre dos sitios
+// ---------------------------------------------------------------------------
+// La etiqueta de sitio existía desde #2269 y el mapa ya la usaba para el color
+// y para saber qué enlace cruza de un sitio a otro, pero el DIBUJO la ignoraba:
+// las unidades de la casa de la familia salían en el arco de APs del gateway de
+// aquí, a 280 px de un router que está a kilómetros, y sus clientes se mezclaban
+// con los del AP vecino.
+
+const dosSitios: Router[] = [
+  mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal', site: 'Casa' }),
+  mkRouter({ id: 'ap1', name: 'Salón', roleBadge: 'AP', site: 'Casa' }),
+  mkRouter({ id: 'sinsitio', name: 'Trastero', roleBadge: 'AP' }),
+  mkRouter({ id: 'fam-gw', name: 'Familia GW', roleBadge: 'Principal', site: 'Casa familia', lanSubnet: '192.168.9.0/24' }),
+  mkRouter({ id: 'fam-ap', name: 'Familia AP', roleBadge: 'AP', site: 'Casa familia' }),
+  mkRouter({ id: 'ofi-a', name: 'Oficina A', roleBadge: 'AP', site: 'Oficina', lanSubnet: '192.168.8.0/24' }),
+  mkRouter({ id: 'ofi-b', name: 'Oficina B', roleBadge: 'AP', site: 'Oficina' }),
+]
+
+// Con clientes: un recinto medido sobre unidades peladas no prueba nada, y lo
+// que hay que encerrar es el sitio ENTERO, cacharros incluidos.
+const dosSitiosDevices: Device[] = [
+  ...Array.from({ length: 6 }, (_, i) => mkDevice({ id: `d-fam-${i}`, name: `Familia ${i}`, routerId: 'fam-gw', band: '5 GHz' })),
+  ...Array.from({ length: 5 }, (_, i) => mkDevice({ id: `d-famap-${i}`, name: `FamiliaAP ${i}`, routerId: 'fam-ap', band: '2.4 GHz' })),
+  ...Array.from({ length: 7 }, (_, i) => mkDevice({ id: `d-ofia-${i}`, name: `OfiA ${i}`, routerId: 'ofi-a', band: '5 GHz' })),
+  ...Array.from({ length: 4 }, (_, i) => mkDevice({ id: `d-ofib-${i}`, name: `OfiB ${i}`, routerId: 'ofi-b', band: '5 GHz' })),
+  ...Array.from({ length: 5 }, (_, i) => mkDevice({ id: `d-casa-${i}`, name: `Casa ${i}`, routerId: 'ap1', band: '5 GHz' })),
+]
+
+test('#2438: las unidades de otro sitio salen del arco de APs y forman su propio grupo', () => {
+  const m = buildTopologyModel({ routers: dosSitios, devices: noDevices, wan, wireguard: wg })
+
+  assert.deepEqual(
+    m.apNodes.map((n) => n.id).sort(),
+    ['ap1', 'sinsitio'],
+    'en el arco de aquí solo queda lo de aquí; una unidad SIN etiqueta es de aquí, que es como está toda instalación existente',
+  )
+  assert.deepEqual(m.siteGroups.map((g) => g.site), ['Casa familia', 'Oficina'], 'un grupo por sitio, ordenados por nombre')
+  assert.deepEqual(m.siteGroups.map((g) => g.root.id), ['fam-gw', 'ofi-a'], 'la raíz es quien se declara principal o, si nadie, quien enruta una LAN')
+  assert.deepEqual(m.siteGroups.map((g) => g.units.map((u) => u.id)), [['fam-ap'], ['ofi-b']], 'el resto del sitio cuelga de su raíz')
+  assert.ok(
+    m.routerNodes.some((n) => n.id === 'fam-ap'),
+    'las unidades remotas siguen en routerNodes: son nodos del mapa, no un listado aparte',
+  )
+})
+
+test('#2438: una unidad remota cuelga de la raíz de SU sitio, no del gateway de aquí', () => {
+  const m = buildTopologyModel({ routers: dosSitios, devices: noDevices, wan, wireguard: wg })
+  const padre = (id: string) => m.links.find((l) => l.id === `uplink-${id}`)?.from
+
+  assert.equal(padre('fam-ap'), 'fam-gw', 'el AP de la casa de la familia llega por el router de allí')
+  assert.equal(padre('ofi-b'), 'ofi-a', 'y el de la oficina por el suyo')
+  assert.equal(padre('fam-gw'), 'gw', 'la raíz del sitio sí cuelga del gateway: ese enlace es el que cruza')
+  assert.equal(padre('ap1'), 'gw', 'y lo de aquí no cambia')
+  for (const id of ['fam-gw', 'ofi-a']) {
+    assert.ok(m.links.find((l) => l.id === `uplink-${id}`)?.interSite, `${id}: el enlace al otro sitio se marca como tal`)
+  }
+})
+
+test('#2438: ninguna raíz remota cae en la vertical del gateway', () => {
+  // Medido en el render: con un solo sitio la fila quedaba centrada bajo el
+  // gateway, justo donde el arco local pone su AP central, y el túnel bajaba
+  // pasando por encima de él. Se lee como "para llegar al otro sitio se pasa
+  // por este AP", que es exactamente lo contrario de lo que ocurre.
+  const unSolo = dosSitios.filter((r) => r.site !== 'Oficina')
+  for (const [caso, routers] of [['un sitio', unSolo], ['dos sitios', dosSitios]] as const) {
+    const m = buildTopologyModel({ routers, devices: noDevices, wan, wireguard: wg })
+    const gwX = m.gatewayNode!.x
+    for (const g of m.siteGroups) {
+      assert.ok(Math.abs(g.root.x - gwX) > 120, `${caso}: ${g.site} se aparta de la vertical del gateway`)
+    }
+    for (const ap of m.apNodes) {
+      for (const g of m.siteGroups) {
+        assert.ok(Math.hypot(g.root.x - ap.x, g.root.y - ap.y) > 150, `${caso}: ${g.site} no se echa encima de ${ap.id}`)
+      }
+    }
+  }
+})
+
+test('#2438: cada recinto encierra su sitio entero y no invade el de al lado', () => {
+  const m = buildTopologyModel({ routers: dosSitios, devices: dosSitiosDevices, wan, wireguard: wg })
+  const [a, b] = m.siteGroups.map((g) => g.bbox)
+  assert.ok(a && b, 'dos recintos')
+  const solapan = a!.x < b!.x + b!.w && b!.x < a!.x + a!.w && a!.y < b!.y + b!.h && b!.y < a!.y + a!.h
+  assert.ok(!solapan, 'dos sitios distintos no pueden compartir recinto: el recinto es la respuesta a "qué hay en cada sitio"')
+
+  for (const g of m.siteGroups) {
+    const dentro = (x: number, y: number) => x > g.bbox.x && x < g.bbox.x + g.bbox.w && y > g.bbox.y && y < g.bbox.y + g.bbox.h
+    const suyos = new Set(g.nodes.map((n) => n.id))
+    for (const n of g.nodes) assert.ok(dentro(n.x, n.y), `${n.id} queda dentro del recinto de ${g.site}`)
+    const chips = m.chips.filter((c) => suyos.has(c.hubId))
+    assert.ok(chips.length >= 9, `${g.site}: el sitio tiene clientes que encerrar`)
+    for (const c of chips) {
+      assert.ok(dentro(c.x, c.y), `${c.device.name} está en ${g.site} y tiene que caer dentro de su recinto`)
+    }
+    // Y al revés: el recinto no puede tragarse equipos de otro sitio, o deja de
+    // contestar la pregunta por la que existe.
+    for (const c of m.chips) {
+      if (suyos.has(c.hubId)) continue
+      assert.ok(!dentro(c.x, c.y), `${c.device.name} NO está en ${g.site} y el recinto se lo está comiendo`)
+    }
+    for (const n of [...m.apNodes, ...(m.gatewayNode ? [m.gatewayNode] : [])]) {
+      assert.ok(!dentro(n.x, n.y), `${n.id} es de aquí y el recinto de ${g.site} se lo está comiendo`)
+    }
+  }
+})
+
+test('#2438: una flota sin etiquetas de sitio se dibuja exactamente igual que antes', () => {
+  // La compatibilidad no es un detalle: así está TODA instalación existente, y
+  // un grupo fantasma por no haber rellenado una etiqueta sería una regresión
+  // para todo el mundo menos para quien pidió esto.
+  const m = buildTopologyModel({ routers: fleetRouters, devices: noDevices, wan, wireguard: wg })
+  assert.deepEqual(m.siteGroups, [], 'sin etiquetas no hay sitios remotos')
+  assert.deepEqual(m.apNodes.map((n) => n.id), ['ap1'], 'y el arco de APs es el de siempre')
+
+  // Y con etiqueta en TODAS las unidades tampoco: un solo sitio es "aquí".
+  const unSitio = fleetRouters.map((r) => ({ ...r, site: 'Casa' }))
+  const m2 = buildTopologyModel({ routers: unSitio, devices: noDevices, wan, wireguard: wg })
+  assert.deepEqual(m2.siteGroups, [], 'una flota entera en un sitio no es una flota repartida')
+  assert.deepEqual(m2.apNodes.map((n) => n.id), ['ap1'], 'el arco no cambia')
+})
+
+
+
+test('#2438: dos sitios grandes tampoco se pisan el recinto', () => {
+  // El caso que destapó el fallo: con un paso fijo entre sitios, dos de tres
+  // APs y nueve clientes cada uno acababan con los recintos montados
+  // (x 130..573 contra 442..1035), y un recinto que se come medio sitio vecino
+  // deja de contestar la pregunta por la que existe.
+  const routers = [
+    ...dosSitios,
+    mkRouter({ id: 'ofi-c', name: 'Oficina C', roleBadge: 'AP', site: 'Oficina' }),
+    mkRouter({ id: 'ofi-d', name: 'Oficina D', roleBadge: 'AP', site: 'Oficina' }),
+    mkRouter({ id: 'fam-b', name: 'Familia B', roleBadge: 'AP', site: 'Casa familia' }),
+    mkRouter({ id: 'fam-c', name: 'Familia C', roleBadge: 'AP', site: 'Casa familia' }),
+  ]
+  const pobla = (routerId: string, n: number) =>
+    Array.from({ length: n }, (_, i) => mkDevice({ id: `d-${routerId}-${i}`, name: `${routerId} ${i}`, routerId, band: '5 GHz' }))
+  const devices = [
+    ...dosSitiosDevices,
+    ...pobla('ofi-c', 9), ...pobla('ofi-d', 9), ...pobla('fam-b', 9),
+    // Y uno con un aforo que saca anillos extra, que crecen hacia fuera.
+    ...pobla('fam-c', 34),
+  ]
+  // Y el aforo también manda: medido, el recinto de un sitio pasa de 602 a 701
+  // px de ancho entre 9 y 60 clientes en una unidad, porque los anillos de
+  // cliente crecen hacia fuera.
+  // Poblando la unidad que mira HACIA el vecino: un aforo grande en el extremo
+  // de dentro del abanico es el que se come el hueco. Con uno del extremo de
+  // fuera el recinto crece alejándose y no prueba nada.
+  for (const extra of [0, 25, 51, 111]) {
+    const mm = buildTopologyModel({ routers, devices: [...devices, ...pobla('fam-ap', extra)], wan, wireguard: wg })
+    const [p, q] = mm.siteGroups.map((g) => g.bbox)
+    const hueco = Math.max(p!.x, q!.x) - Math.min(p!.x + p!.w, q!.x + q!.w)
+    assert.ok(
+      hueco >= 35,
+      `+${extra} clientes: entre los dos recintos quedan ${Math.round(hueco)} px y eso se lee como que se tocan: ` +
+        mm.siteGroups.map((g) => `${g.site} ${Math.round(g.bbox.x)}..${Math.round(g.bbox.x + g.bbox.w)}`).join(' | '),
+    )
+  }
+
+  const m = buildTopologyModel({ routers, devices, wan, wireguard: wg })
+  for (const g of m.siteGroups) {
+    const suyos = new Set(g.nodes.map((n) => n.id))
+    for (const c of m.chips) {
+      const dentro = c.x > g.bbox.x && c.x < g.bbox.x + g.bbox.w && c.y > g.bbox.y && c.y < g.bbox.y + g.bbox.h
+      assert.equal(dentro, suyos.has(c.hubId), `${c.device.name} y el recinto de ${g.site}`)
+    }
+  }
+})
+
+
+
