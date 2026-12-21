@@ -559,6 +559,7 @@ func (e *Executor) applyChecked(ops []Op, start time.Time) ApplyResult {
 			snapshots[cfg] = out
 		}
 	}
+	services := affectedServices(ops)
 
 	// 3. Ejecutar Ops (staged, sin commit aún).
 	for _, op := range ops {
@@ -643,10 +644,7 @@ func (e *Executor) applyChecked(ops []Op, start time.Time) ApplyResult {
 			if op.Kind == "wg_check" || op.Kind == "dawn_check" || op.Kind == "usteer_check" {
 				// Healthcheck del módulo: rollback real restaurando snapshots UCI
 				// y relanzando los servicios afectados.
-				for cfg, snap := range snapshots {
-					e.run.RunInput(snap, "uci", "import", cfg)
-					e.run.Run("uci", "commit", cfg)
-				}
+				restoreSnapshots(e.run, snapshots)
 				if op.Kind == "wg_check" {
 					e.run.Run("/etc/init.d/network", "reload")
 				}
@@ -673,6 +671,15 @@ func (e *Executor) applyChecked(ops []Op, start time.Time) ApplyResult {
 		}
 	}
 
+	// Justo antes del commit: escribe snapshots y plazo en flash y arranca
+	// el watchdog separado. Si este proceso muere desde aqui hasta el clear
+	// diferido, el watchdog o el siguiente arranque los restaura (#2467).
+	// Armar despues del staging evita que una instalacion larga dispare el
+	// rollback mientras el plan sigue en marcha.
+	if e.armApplyPending(snapshots, services) {
+		defer clearPendingApply()
+	}
+
 	// 4. Commit de cada config afectado.
 	for _, cfg := range affected {
 		e.run.Run("uci", "commit", cfg)
@@ -680,11 +687,9 @@ func (e *Executor) applyChecked(ops []Op, start time.Time) ApplyResult {
 
 	// 5. Healthcheck.
 	if !e.healthcheck() {
-		// ROLLBACK: restaurar snapshots.
-		for cfg, snap := range snapshots {
-			e.run.RunInput(snap, "uci", "import", cfg)
-			e.run.Run("uci", "commit", cfg)
-		}
+		// ROLLBACK: restaurar snapshots y relanzar lo que los lee.
+		restoreSnapshots(e.run, snapshots)
+		reloadAfterRollback(e.run, affected, services)
 		return ApplyResult{Status: "rolled_back", Error: "healthcheck_failed", Snapshot: strings.Join(affected, ","), DurationMs: ms(e.now(), start)}
 	}
 

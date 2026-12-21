@@ -151,6 +151,10 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	opts.normalize()
 
+	// #2467: if the previous process died or the router rebooted in the
+	// middle of an apply, put the saved config back before running anything.
+	executor.ResolvePendingApply()
+
 	if opts.PairingToken != "" {
 		return pairWithServer(opts)
 	}

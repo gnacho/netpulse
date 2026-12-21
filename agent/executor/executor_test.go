@@ -3,11 +3,28 @@ package executor
 import (
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
+
+// TestMain points the apply-pending directory at a temp dir and disables the
+// detached watchdog, so the whole package never writes /etc/netpulse or
+// spawns background shells from unit tests.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "executor-pending-")
+	if err == nil {
+		applyPendingDir = filepath.Join(dir, "apply-pending")
+	}
+	startApplyWatchdogFn = func(string, string) error { return nil }
+	code := m.Run()
+	if dir != "" {
+		_ = os.RemoveAll(dir)
+	}
+	os.Exit(code)
+}
 
 // fakeRunner registra los comandos ejecutados y devuelve respuestas canned.
 type fakeRunner struct {
