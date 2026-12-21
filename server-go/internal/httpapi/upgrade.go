@@ -558,7 +558,7 @@ func (s *server) handleAgentsUpgradeAll(w http.ResponseWriter, r *http.Request) 
 		}
 		out = append(out, item)
 	}
-	queued, external, reinstalled, failed, insecure := 0, 0, 0, 0, 0
+	queued, external, reinstalled, failed, insecure, mute, uptodate := 0, 0, 0, 0, 0, 0, 0
 	for _, it := range out {
 		switch it.Status {
 		case "queued":
@@ -575,10 +575,27 @@ func (s *server) handleAgentsUpgradeAll(w http.ResponseWriter, r *http.Request) 
 			// "upgrade enviado a 0 de N agentes" sin decir por qué, con el
 			// log igual de mudo. Es el único desenlace que no tenía cláusula.
 			insecure++
+		case "not_connected":
+			// #2494: los dos que #2463 dejó sin cláusula, y justo los dos que
+			// producen el "0 de N" mudo. Medido con un agente en cada caso, la
+			// frase era idéntica para "la flota está al día" y para "la única
+			// unidad que tienes se ha quedado fuera".
+			mute++
+		case "up_to_date":
+			uptodate++
 		}
 	}
-	log.Printf("[netpulse] upgrade-all: %d/%d sent, %d reinstalled, %d failed, %d queued, %d external, %d insecure", sent, len(out), reinstalled, failed, queued, external, insecure)
+	log.Printf("[netpulse] upgrade-all: %d/%d sent, %d reinstalled, %d failed, %d queued, %d external, %d insecure, %d never reported, %d up to date", sent, len(out), reinstalled, failed, queued, external, insecure, mute, uptodate)
 	msg := fmt.Sprintf("upgrade enviado a %d de %d agentes", sent, len(out))
+	// Flota entera al día: decirlo en vez de contar un cero. "Enviado a 0 de 3"
+	// se lee como un fallo cuando no ha fallado nada (#2494).
+	if len(out) > 0 && uptodate == len(out) {
+		if len(out) == 1 {
+			msg = "el único agente ya está al día"
+		} else {
+			msg = fmt.Sprintf("los %d agentes ya están al día", len(out))
+		}
+	}
 	if reinstalled > 0 {
 		msg += fmt.Sprintf(", %d reinstalados por SSH", reinstalled)
 	}
@@ -593,6 +610,11 @@ func (s *server) handleAgentsUpgradeAll(w http.ResponseWriter, r *http.Request) 
 	}
 	if insecure > 0 {
 		msg += fmt.Sprintf(", %d rechazados por seguir en HTTP", insecure)
+	}
+	if mute > 0 {
+		// Redactado para valer en singular y en plural: el caso de una sola
+		// unidad es justo el del informe que destapó esto (#2311).
+		msg += fmt.Sprintf(", %d sin haber reportado nunca", mute)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"agents":           out,
