@@ -269,7 +269,7 @@ func (s *server) registerMQTTRoutes(mux *http.ServeMux, mgr *mqttpub.Manager, or
 					continue
 				}
 			}
-			plan, err := orchMgr.CreatePlan(rt.ID, "mqtt", desiredJSON, []executor.Op{opPersisted}, actor)
+			plan, err := orchMgr.CreatePlan(rt.ID, "mqtt", desiredJSON, []executor.Op{opPersisted}, actor, nil)
 			if err != nil {
 				log.Printf("[netpulse] mqtt propagate: could not create plan for %s: %v", rt.ID, err)
 				res["error"] = "plan_error"

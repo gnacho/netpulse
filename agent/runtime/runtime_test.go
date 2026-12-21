@@ -5,6 +5,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gnacho/netpulse/agent/executor"
 	"github.com/gnacho/netpulse/agent/probe"
 )
 
@@ -425,5 +427,61 @@ func TestRunInvalidOptions(t *testing.T) {
 	defer cancel()
 	if err := Run(ctx, Options{}); err == nil {
 		t.Fatal("Run sin options: quiero error de validación")
+	}
+}
+
+type verifyRunner struct{ export string }
+
+func (r verifyRunner) Run(name string, args ...string) (string, int) {
+	if name == "uci" && len(args) > 1 && args[0] == "export" {
+		return r.export, 0
+	}
+	return "", 0
+}
+
+func (r verifyRunner) RunInput(_ string, name string, args ...string) (string, int) {
+	return r.Run(name, args...)
+}
+
+func TestHandleApplyReportsPlanStaleBeforeApplying(t *testing.T) {
+	got := make(chan map[string]any, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/agents/patio/apply-result" {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			got <- body
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	opts := Options{Server: srv.URL, Token: "tok", Slug: "patio"}
+	a := &agent{opts: opts, log: opts.logger()}
+	ex := executor.New("", "")
+	ex.SetRunner(verifyRunner{export: "package wireless\nconfig wifi-iface 'x'\n option ssid 'Changed'\n"})
+
+	verify := map[string]string{
+		"wireless": executor.DigestConfig("package wireless\nconfig wifi-iface 'x'\n option ssid 'Casa'\n"),
+	}
+	data, _ := json.Marshal(map[string]any{
+		"plan_id": "p1",
+		"ops":     []executor.Op{{Kind: "uci_commit", Args: map[string]string{"config": "wireless"}}},
+		"verify":  verify,
+	})
+	a.handleApply(ex, http.DefaultTransport, string(data))
+
+	select {
+	case body := <-got:
+		if body["planId"] != "p1" {
+			t.Fatalf("planId = %v, want p1", body["planId"])
+		}
+		result, _ := body["result"].(map[string]any)
+		if result["status"] != "plan_stale" || !strings.Contains(result["error"].(string), "wireless") {
+			t.Fatalf("result = %+v, want plan_stale naming wireless", result)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the agent did not report the plan_stale result")
 	}
 }

@@ -527,8 +527,11 @@ func Validate(op Op) error {
 // Devuelve applied si todo OK, rolled_back si el healthcheck falla, o
 // failed si alguna Op falla antes del commit.
 func (e *Executor) Apply(ops []Op) ApplyResult {
-	start := e.now()
+	return e.ApplyWithVerify(ops, nil)
+}
 
+// applyChecked is the actual apply, with the plan-stale check already done.
+func (e *Executor) applyChecked(ops []Op, start time.Time) ApplyResult {
 	// 1. Validar todas las Ops antes de tocar nada.
 	for _, op := range ops {
 		if err := Validate(op); err != nil {

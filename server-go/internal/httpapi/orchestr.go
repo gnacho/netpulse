@@ -13,6 +13,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"regexp"
+	"strings"
+	"time"
 
 	"github.com/gnacho/netpulse/agent/executor"
 	"github.com/gnacho/netpulse/server-go/internal/auth"
@@ -69,7 +72,8 @@ func (s *server) registerOrchestrRoutes(mux *http.ServeMux, mgr *orchestr.Manage
 		if user != nil {
 			username = user.Username
 		}
-		plan, err := mgr.CreatePlan(body.RouterID, body.Resource, body.Desired, diff, username)
+		verify := s.planVerify(body.RouterID, diff)
+		plan, err := mgr.CreatePlan(body.RouterID, body.Resource, body.Desired, diff, username, verify)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "plan_error")
 			return
@@ -128,7 +132,8 @@ func (s *server) registerOrchestrRoutes(mux *http.ServeMux, mgr *orchestr.Manage
 		if user != nil {
 			username = user.Username
 		}
-		plan, err := mgr.CreatePlan(body.RouterID, body.Resource, body.Desired, diff, username)
+		verify := s.planVerify(body.RouterID, diff)
+		plan, err := mgr.CreatePlan(body.RouterID, body.Resource, body.Desired, diff, username, verify)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "plan_error")
 			return
@@ -297,7 +302,11 @@ func (s *server) applyPlanHandler(w http.ResponseWriter, r *http.Request, mgr *o
 		writeError(w, http.StatusInternalServerError, "plan_error")
 		return
 	}
-	applyData, _ := json.Marshal(map[string]any{"plan_id": id, "ops": plan.Diff})
+	payload := map[string]any{"plan_id": id, "ops": plan.Diff}
+	if len(plan.Verify) > 0 {
+		payload["verify"] = plan.Verify
+	}
+	applyData, _ := json.Marshal(payload)
 	if err := s.agentHub.SendPrivileged(plan.RouterID, "apply", json.RawMessage(applyData)); err != nil {
 		s.restorePlan(mgr, id, "applying", "pending", actor, "sse delivery failed")
 		if errors.Is(err, sse.ErrInsecureAgentTransport) {
@@ -536,6 +545,44 @@ func (s *server) hostOfRouter(routerID string) string {
 		}
 	}
 	return ""
+}
+
+var rePlanConfig = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
+
+const absentConfigMarker = "__NP_ABSENT__"
+
+// planVerify records the digest of every UCI config the plan touches, as it
+// is on the router when the plan is created (#2466). The agent re-reads them
+// before staging and refuses a mismatch as plan_stale. Units without SSH (or
+// a pool that cannot answer) get no baseline and keep the old behaviour.
+func (s *server) planVerify(routerID string, ops []executor.Op) map[string]string {
+	host := s.hostOfRouter(routerID)
+	if host == "" || s.pool == nil {
+		return nil
+	}
+	configs := executor.AffectedConfigs(ops)
+	if len(configs) == 0 {
+		return nil
+	}
+	verify := make(map[string]string, len(configs))
+	for _, cfg := range configs {
+		if !rePlanConfig.MatchString(cfg) {
+			continue
+		}
+		cmd := fmt.Sprintf("if [ -f /etc/config/%s ]; then uci -q export %s; else printf %s; fi", cfg, cfg, absentConfigMarker)
+		out, err := s.pool.Run(host, cmd, 5*time.Second)
+		if err != nil || out == "" {
+			continue
+		}
+		if strings.TrimSpace(out) == absentConfigMarker {
+			out = ""
+		}
+		verify[cfg] = executor.DigestConfig(out)
+	}
+	if len(verify) == 0 {
+		return nil
+	}
+	return verify
 }
 
 // writeModuleErr mapea errores de computeModuleDiff a respuestas HTTP.

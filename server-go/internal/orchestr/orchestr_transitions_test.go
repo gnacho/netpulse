@@ -8,6 +8,7 @@ package orchestr
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/gnacho/netpulse/agent/executor"
@@ -28,7 +29,7 @@ func newTestPlan(t *testing.T, m *Manager) *Plan {
 	t.Helper()
 	plan, err := m.CreatePlan("flint2", "guestwifi", json.RawMessage(`{"enabled":true}`),
 		[]executor.Op{{Kind: "uci_commit", Args: map[string]string{"config": "wireless"}, Desc: "commit wireless"}},
-		"admin")
+		"admin", nil)
 	if err != nil {
 		t.Fatalf("create plan: %v", err)
 	}
@@ -100,6 +101,28 @@ func TestSetApplyingRejectsAppliedPlan(t *testing.T) {
 		t.Fatalf("SetApplying sobre applied: esperaba ErrInvalidTransition, got %v", err)
 	}
 	requireStatus(t, m, plan.ID, "applied")
+}
+
+func TestSetResultKeepsPlanStaleAsItsOwnState(t *testing.T) {
+	m, d := newTestManager(t)
+	plan := newTestPlan(t, m)
+	if err := m.SetApplying(plan.ID, "admin"); err != nil {
+		t.Fatalf("SetApplying: %v", err)
+	}
+	if err := m.SetResult(plan.ID, ApplyResult{Status: "plan_stale", Error: "config wireless changed since the plan was created"}); err != nil {
+		t.Fatalf("SetResult: %v", err)
+	}
+	requireStatus(t, m, plan.ID, "plan_stale")
+	got, err := m.GetPlan(plan.ID)
+	if err != nil {
+		t.Fatalf("GetPlan: %v", err)
+	}
+	if got.Result == nil || got.Result.Status != "plan_stale" || !strings.Contains(got.Result.Error, "wireless") {
+		t.Fatalf("result = %+v, want the plan_stale error", got.Result)
+	}
+	if got := auditActions(t, d, plan.ID); len(got) == 0 || got[len(got)-1] != "plan_stale" {
+		t.Fatalf("audit = %v, want the plan_stale action", got)
+	}
 }
 
 func TestSetRollingBackOnlyFromApplied(t *testing.T) {
