@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BADGE_BASE, LABEL_BASE, MAX_W, MIN_BADGE_PX, MIN_LABEL_PX, VB_H, VB_W, buildTopologyModel, clampView, factorTexto, fitView } from './model'
+import { BADGE_BASE, LABEL_BASE, MAX_W, MIN_BADGE_PX, MIN_LABEL_PX, SEP_ROTULO, SUB_BASE, VB_H, VB_W, buildTopologyModel, clampView, distintivosVisibles, dyRotulo, factorTexto, fitView } from './model'
 import type { Device, DistributionNode, Router, WanInfo, WGPeer, WireGuardStats } from '@/data/mock'
 import canon from '@/data/demo-canon.json'
 
@@ -1260,4 +1260,77 @@ test('factorTexto se queda quieto si todavía no hay nada medido', () => {
   // que el suelo lo tape, y publicar un NaN en la variable CSS dejaría todo el
   // texto del mapa sin tamaño declarado.
   assert.equal(factorTexto(1350, Number.NaN, MIN_LABEL_PX, LABEL_BASE), 1)
+})
+
+// ---------------------------------------------------------------------------
+// #2495 / #2500: el rótulo no pisa el distintivo del nodo
+// ---------------------------------------------------------------------------
+
+/** `dyRotulo` redondea a cuatro decimales de `em`, que sobre una línea de 13
+ *  unidades es una milésima: cualquier cosa por debajo de una centésima de
+ *  unidad en un lienzo de 1412 no existe. */
+const CASI = 0.01
+
+/** Dónde cae cada línea, en unidades, con el factor de texto `k` aplicado. */
+function lineas(despeje: number, k: number) {
+  const dy = dyRotulo(despeje)
+  return {
+    titulo: parseFloat(dy.titulo) * LABEL_BASE * k,
+    sub: parseFloat(dy.sub) * SUB_BASE * k,
+  }
+}
+
+test('dyRotulo sin despeje deja el rótulo exactamente donde estaba', () => {
+  const { titulo, sub } = lineas(0, 1)
+  assert.ok(Math.abs(titulo) < CASI, `el nombre se va a ${titulo} en vez de a la y que le pasan`)
+  assert.ok(Math.abs(sub - SEP_ROTULO) < CASI, `la segunda línea cae a ${sub} y no a las ${SEP_ROTULO} de siempre`)
+})
+
+test('dyRotulo aparta las DOS líneas por igual, sin tocar la separación', () => {
+  const despeje = 14
+  const { titulo, sub } = lineas(despeje, 1)
+  assert.ok(Math.abs(titulo + despeje) < CASI, 'el nombre no se aparta lo pedido')
+  assert.ok(Math.abs(sub - (SEP_ROTULO - despeje)) < CASI, 'la segunda línea no se aparta lo pedido')
+  assert.ok(Math.abs((sub - titulo) - SEP_ROTULO) < CASI, 'apartar el rótulo ha cambiado el interlineado')
+})
+
+test('dyRotulo mantiene el despeje cuando el suelo de texto agranda la fuente', () => {
+  // El caso que dejaba un solape vivo a 1024 px con un hueco fijo: el rótulo
+  // crece hacia abajo, contra el nodo, así que el despeje tiene que crecer
+  // con él en vez de quedarse en las 14 unidades de la pantalla ancha.
+  const despeje = 14
+  for (const k of [1, 1.34, 1.61, 2.5]) {
+    const { titulo, sub } = lineas(despeje, k)
+    assert.ok(Math.abs(titulo + despeje * k) < CASI * k, `con k=${k} el nombre no sigue al factor`)
+    assert.ok(Math.abs(sub - (SEP_ROTULO - despeje) * k) < CASI * k, `con k=${k} la segunda línea no sigue al factor`)
+    assert.ok(sub < SEP_ROTULO * k, `con k=${k} el rótulo se acerca al nodo en vez de apartarse`)
+  }
+})
+
+test('dyRotulo habla en em, que es lo único que sigue al tamaño de su línea', () => {
+  const dy = dyRotulo(14)
+  assert.ok(dy.titulo.endsWith('em'), `el nombre lleva ${dy.titulo}, que no escala con la fuente`)
+  assert.ok(dy.sub.endsWith('em'), `la segunda línea lleva ${dy.sub}, que no escala con la fuente`)
+})
+
+test('distintivosVisibles los quita en cuanto dejarían de leerse', () => {
+  // 1412 unidades en 1350 px (ventana de 1920): el distintivo sale a 6,2 px.
+  assert.equal(distintivosVisibles(1350, 1412), true)
+  // 732 px (ventana de 1024): saldría a 3,4 px, que es donde se decidió que
+  // ya no es discreto sino ilegible.
+  assert.equal(distintivosVisibles(732, 1412), false)
+  // Justo en el suelo todavía se dibuja.
+  assert.equal(distintivosVisibles(1412 * (MIN_BADGE_PX / BADGE_BASE), 1412), true)
+  // El distintivo se va ANTES de que el nombre necesite ayuda, y por eso
+  // tiene suelo propio. Caso medido en una ventana de 1366: el mapa ocupa
+  // 1074 px, el nombre sale a 9,9 px y no hace falta tocarlo, pero el
+  // distintivo se quedaría en 4,9 px.
+  assert.equal(factorTexto(1074, 1412, MIN_LABEL_PX, LABEL_BASE), 1, 'el nombre no necesita suelo a 1366')
+  assert.equal(distintivosVisibles(1074, 1412), false, 'el distintivo aguanta hasta el umbral de los nombres')
+})
+
+test('distintivosVisibles no esconde lo que todavía no se ha podido medir', () => {
+  assert.equal(distintivosVisibles(0, 1412), true)
+  assert.equal(distintivosVisibles(1350, 0), true)
+  assert.equal(distintivosVisibles(Number.NaN, 1412), true)
 })

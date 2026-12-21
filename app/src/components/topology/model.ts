@@ -115,6 +115,52 @@ export function factorTexto(anchoPx: number, viewW: number, minPx: number, baseP
   return Math.max(1, minPx / (basePx * (anchoPx / viewW)))
 }
 
+/** Tamaño nominal de la segunda línea de un rótulo. */
+export const SUB_BASE = 10.5
+/** Separación entre las dos líneas de un rótulo, en unidades del viewBox. */
+export const SEP_ROTULO = 15
+
+/**
+ * Desplazamiento vertical de cada línea de un rótulo de nodo (#2495).
+ *
+ * Va en `em` y no en unidades fijas por dos razones distintas:
+ *
+ * - La separación entre las líneas tiene que crecer con la fuente. Con un
+ *   hueco fijo, el suelo de texto (#2490) subía la segunda línea encima de la
+ *   primera: medido a 1024 px, los pares de textos solapados pasaban de 2 a 13.
+ * - El despeje sobre el nodo también. Con 14 unidades fijas los solapes caían
+ *   a 0 en 1920, 1366 y 1280, pero a 1024, con el factor en 1,34, quedaba uno
+ *   vivo porque el rótulo crece hacia abajo, contra el nodo.
+ *
+ * Cada `em` se resuelve contra el tamaño de SU línea, por eso los divisores
+ * son distintos. Y en `dy`, que es un atributo, y no en un `transform` de
+ * CSS: la exportación a SVG/PNG copia una lista cerrada de propiedades
+ * calculadas que no lo incluye, y el fichero habría salido descuadrado.
+ */
+export function dyRotulo(despeje: number): { titulo: string; sub: string } {
+  return {
+    titulo: `${(-despeje / LABEL_BASE).toFixed(4)}em`,
+    sub: `${((SEP_ROTULO - despeje) / SUB_BASE).toFixed(4)}em`,
+  }
+}
+
+/**
+ * ¿Se dibujan los distintivos de esquina (`LLDP`, `+N`) a esta escala? (#2500)
+ *
+ * No se agrandan como los rótulos: su píldora es un `rect` de tamaño fijo y
+ * el texto se le salía por los cuatro lados en cuanto el suelo lo estiraba
+ * (a 1024 px el texto pedía 11,6 unidades en una píldora de 10). Si para que
+ * se lea hiciera falta agrandarlo, es que a esta escala ya no se lee, así que
+ * se quita. No se pierde nada: el `+N` repite lo que dice el subtítulo del
+ * host ("· 10 CT") y el `LLDP` está también en la etiqueta del enlace.
+ *
+ * Sin medida del contenedor se dibujan: no se esconde lo que no se ha podido
+ * medir.
+ */
+export function distintivosVisibles(anchoPx: number, viewW: number): boolean {
+  return factorTexto(anchoPx, viewW, MIN_BADGE_PX, BADGE_BASE) === 1
+}
+
 /**
  * Encaja una vista en los límites de zoom y paneo.
  *

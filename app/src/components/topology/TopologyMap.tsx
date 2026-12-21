@@ -7,7 +7,7 @@
  * tooltips y coordinación hover con la tabla de enlaces.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import { useNavigate } from 'react-router'
 import { animate, motion, useReducedMotion } from 'framer-motion'
 import { Cloud, Laptop, Network, Router as RouterIcon, Server, ShipWheel, Smartphone, Tablet, Tag } from 'lucide-react'
@@ -23,7 +23,7 @@ import { DEVICE_ICONS, deviceIcon, workloadIcon } from '@/components/DeviceRow'
 import { fmtTemp, useTempUnit } from '@/lib/temperature'
 import { cn } from '@/lib/utils'
 import type { ChipNode, DistNodeView, RouterNode, TopologyModel } from './model'
-import { BADGE_BASE, CANVAS, COLOR, LABEL_BASE, MAX_W, MIN_BADGE_PX, MIN_LABEL_PX, MIN_W, VB_H, VB_W, bandColor, clamp, clampView, factorTexto, fitView, linkColor, statusColor, workloadRunning } from './model'
+import { CANVAS, COLOR, LABEL_BASE, MAX_W, MIN_LABEL_PX, MIN_W, VB_H, VB_W, bandColor, clamp, clampView, distintivosVisibles, dyRotulo, factorTexto, fitView, linkColor, statusColor, workloadRunning } from './model'
 import { buildStandaloneSvg, downloadBlob, svgToPngBlob } from './export'
 
 /** Nombre preferente de un puerto: la etiqueta LuCI si existe, si no el id
@@ -89,6 +89,37 @@ const PEER_ICONS: Record<PeerType, LucideIcon> = {
 }
 
 const PEERS_OVERFLOW_COORD = { x: 560, y: 26 }
+
+/**
+ * Hueco extra sobre el nodo cuando lleva distintivo en la esquina (#2495).
+ *
+ * Los distintivos (`LLDP`, `+N`) se clavan en la esquina superior derecha del
+ * icono y el rótulo del nodo se dibuja justo encima, así que la segunda línea
+ * del rótulo aterrizaba exactamente donde vive el distintivo. Pasaba en la
+ * vista por defecto de la demo, sin zoom: `LLDP` sobre `192.168.8.13 · lan3`
+ * y `+10` sobre `hypervisor · lan5 · 10 CT`. El número de solapes no cambiaba
+ * con la anchura de la ventana (2 a 1920, 2 a 1366, 2 a 1024), que es lo que
+ * delata que el problema está en el layout y no en la escala.
+ *
+ * Se sube el rótulo en vez de bajar el distintivo porque el distintivo pegado
+ * a la esquina del icono es lo que se reconoce de un vistazo, y porque estas
+ * 14 unidades sobre un lienzo de 1412 no se notan.
+ *
+ * El valor está en unidades del viewBox, pero `LabelText` lo aplica en `em`:
+ * un despeje fijo se queda corto en cuanto el suelo de texto (#2490) agranda
+ * la fuente, porque el rótulo crece hacia abajo, contra el nodo. Con 14
+ * unidades fijas los solapes caían de 2 a 0 en 1920, 1366 y 1280, pero a 1024
+ * px, con el factor en 1,34, quedaba uno vivo.
+ */
+const DESPEJE_DISTINTIVO = 14
+
+/**
+ * Visibilidad de los distintivos, decidida en `applyView` (#2500).
+ *
+ * El casteo es porque una variable CSS no encaja en el tipo cerrado de
+ * `visibility`, que solo admite sus palabras clave.
+ */
+const VIS_DISTINTIVO: CSSProperties = { visibility: 'var(--map-distintivos, visible)' as CSSProperties['visibility'] }
 
 // Persistencia de la vista (issue #777): el zoom/pan se guardan en el
 // navegador y se restauran al volver a abrir la topología, de modo que el
@@ -850,7 +881,10 @@ export function TopologyMap({
     // frame no es negociable.
     const ancho = anchoRef.current
     svg?.style.setProperty('--map-k', String(factorTexto(ancho, cv.w, MIN_LABEL_PX, LABEL_BASE)))
-    svg?.style.setProperty('--map-kb', String(factorTexto(ancho, cv.w, MIN_BADGE_PX, BADGE_BASE)))
+    // #2500: los distintivos no se agrandan, se quitan. Se usa `visibility`
+    // y no un tamaño porque es de las propiedades que copia la exportación a
+    // SVG/PNG, así que el fichero sale igual que la pantalla.
+    svg?.style.setProperty('--map-distintivos', distintivosVisibles(ancho, cv.w) ? 'visible' : 'hidden')
     persistView(cv)
   }, [persistView, techoW])
 
@@ -2067,7 +2101,7 @@ export function TopologyMap({
           {/* Distnodes (inferidos / gestionados vía LLDP) */}
           {distNodes.map((dv, i) =>
             dv.node.kind === 'managed' ? (
-              <LabelText key={dv.id} x={dv.x} y={dv.y - 34} anchor="middle" delay={(2.15 + i * 0.03) * T}
+              <LabelText key={dv.id} x={dv.x} y={dv.y - 34} despeje={DESPEJE_DISTINTIVO} anchor="middle" delay={(2.15 + i * 0.03) * T}
                 reduce={reduce ?? false} title={dv.node.name ?? t(dv.node.role === 'ap' ? 'topology.dist.ap' : 'topology.dist.managed')}
                 sub={[dv.node.ip ?? distBadge(dv.node), portName(dv.node.port, dv.node.portLabel)].filter(Boolean).join(' · ')}
                 subColor={COLOR.accent} />
@@ -2091,7 +2125,7 @@ export function TopologyMap({
                 ? t('topology.host.proxmox')
                 : t('topology.host.hypervisor')
             return (
-              <LabelText key={hostId} x={host.x} y={host.y - 38} anchor="middle" delay={(2.18 + i * 0.03) * T}
+              <LabelText key={hostId} x={host.x} y={host.y - 38} despeje={(ctCountByHost.get(hostId) ?? 0) > 0 || host.device.lldp ? DESPEJE_DISTINTIVO : 0} anchor="middle" delay={(2.18 + i * 0.03) * T}
                 reduce={reduce ?? false} title={host.device.name}
                 sub={`${hostKind} · ${portName(host.device.port ?? undefined, host.device.portLabel)} · ${ctCountByHost.get(hostId) ?? 0} CT`} />
             )
@@ -2186,6 +2220,7 @@ function LabelText({
   delay,
   reduce,
   forNode,
+  despeje = 0,
 }: {
   x: number
   y: number
@@ -2195,12 +2230,17 @@ function LabelText({
   subColor?: string
   delay: number
   reduce: boolean
+  /** Unidades que el rótulo entero se aparta del nodo para no pisar su
+   *  distintivo de esquina (#2495). Se aplica a las DOS líneas por igual, así
+   *  que la separación entre ellas no cambia. */
+  despeje?: number
   /** Unidad que rotula. Lo usa el guardián de la captura para cazar un nodo
    *  dibujado sin nombre: los círculos salen de una lista y los rótulos de
    *  otras cuatro, y una clase de nodo nueva se queda muda sin que nada avise
    *  (#2438). */
   forNode?: string
 }) {
+  const dy = dyRotulo(despeje)
   return (
     <motion.g
       data-label-for={forNode}
@@ -2208,22 +2248,11 @@ function LabelText({
       animate={{ opacity: 1 }}
       transition={{ delay, duration: reduce ? 0 : 0.3 }}
     >
-      <text x={x} y={y} textAnchor={anchor} fontSize={13} fontWeight={600} className="fill-text-primary"
+      <text x={x} y={y} dy={dy.titulo} textAnchor={anchor} fontSize={13} fontWeight={600} className="fill-text-primary"
         style={{ paintOrder: 'stroke', fontSize: 'calc(13px * var(--map-k, 1))' }} stroke="rgb(var(--canvas))" strokeWidth={4}>
         {title}
       </text>
-      {/* La separación entre las dos líneas va en `dy` y en `em`, no en la `y`,
-          porque tiene que crecer con el texto (#2490): con un hueco fijo de 15
-          unidades, en cuanto el suelo agrandaba la fuente el subtítulo se
-          subía encima del nombre. Medido a 1024 px: 2 pares de textos
-          solapados pasaban a 13, y uno era "Internet · Digi" contra su propio
-          "600/600 Mbps". En `em` el hueco sale del tamaño de ESTA línea, así
-          que sigue al factor sin que nadie lo calcule. Y en `dy`, que es un
-          atributo, y no en un `transform` de CSS: la exportación a SVG/PNG
-          copia una lista cerrada de propiedades calculadas que no incluye
-          `transform`, así que el fichero habría salido con el subtítulo
-          encima del nombre. 1.4286em x 10.5 = las 15 unidades de siempre. */}
-      <text x={x} y={y} dy="1.4286em" textAnchor={anchor} fontSize={10.5} className={subColor ? undefined : 'fill-text-secondary'}
+      <text x={x} y={y} dy={dy.sub} textAnchor={anchor} fontSize={10.5} className={subColor ? undefined : 'fill-text-secondary'}
         style={{ paintOrder: 'stroke', fontSize: 'calc(10.5px * var(--map-k, 1))' }}
         stroke="rgb(var(--canvas))" strokeWidth={3} fill={subColor}>
         {sub}
@@ -2315,9 +2344,9 @@ const DistNodeGroup = memo(function DistNodeGroup({
         <SwitchIcon x={-10} y={-10} width={20} height={20} className={managed ? 'text-accent' : 'text-text-secondary'} strokeWidth={1.75} aria-hidden />
         {/* badge LLDP (misma geometría que el badge de los chips) */}
         {managed && (
-          <g aria-hidden>
+          <g aria-hidden style={VIS_DISTINTIVO}>
             <rect x={dv.r - 4} y={-dv.r - 4} width={22} height={10} rx={5} fill="rgb(var(--elevated))" stroke={COLOR.accent} strokeWidth={1} />
-            <text x={dv.r + 7} y={-dv.r + 3.4} textAnchor="middle" fontSize={6.5} fontWeight={800} fill={COLOR.accent} letterSpacing="0.04em" style={{ fontSize: 'calc(6.5px * var(--map-kb, 1))' }}>
+            <text x={dv.r + 7} y={-dv.r + 3.4} textAnchor="middle" fontSize={6.5} fontWeight={800} fill={COLOR.accent} letterSpacing="0.04em">
               LLDP
             </text>
           </g>
@@ -2480,18 +2509,18 @@ const ChipGroup = memo(function ChipGroup({
       )}
       {/* badge LLDP: esquina superior derecha */}
       {d.lldp && (
-        <g aria-hidden>
+        <g aria-hidden style={VIS_DISTINTIVO}>
           <rect x={half - 4} y={-half - 4} width={22} height={10} rx={5} fill="rgb(var(--elevated))" stroke={COLOR.accent} strokeWidth={1} />
-          <text x={half + 7} y={-half + 3.4} textAnchor="middle" fontSize={6.5} fontWeight={800} fill={COLOR.accent} letterSpacing="0.04em" style={{ fontSize: 'calc(6.5px * var(--map-kb, 1))' }}>
+          <text x={half + 7} y={-half + 3.4} textAnchor="middle" fontSize={6.5} fontWeight={800} fill={COLOR.accent} letterSpacing="0.04em">
             LLDP
           </text>
         </g>
       )}
       {/* badge +N de CTs (host hipervisor) */}
       {ctCount > 0 && (
-        <g aria-hidden>
+        <g aria-hidden style={VIS_DISTINTIVO}>
           <circle cx={half + 1} cy={-half - 1} r={8} fill="rgb(var(--elevated))" stroke={hostStroke} strokeWidth={1.2} />
-          <text x={half + 1} y={-half + 2} textAnchor="middle" fontSize={8} fontWeight={700} fill={hostStroke} style={{ fontSize: 'calc(8px * var(--map-kb, 1))' }}>
+          <text x={half + 1} y={-half + 2} textAnchor="middle" fontSize={8} fontWeight={700} fill={hostStroke}>
             +{ctCount}
           </text>
         </g>
