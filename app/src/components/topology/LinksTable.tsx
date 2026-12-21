@@ -94,9 +94,18 @@ interface LinksTableProps {
   model: TopologyModel
   hoverLink: string | null
   onHoverLink: (id: string | null) => void
+  /**
+   * #2438: sitios que el usuario ha quitado del MAPA. La tabla sigue
+   * enseñándolos: el filtro existe porque el dibujo se vuelve ilegible al
+   * crecer, y una lista no tiene ese problema. Esconder aquí el backhaul de
+   * una sede sería esconder que está caído, que es justo lo que esta tabla
+   * sirve para ver. El aviso está para que no parezca una contradicción con
+   * el mapa de arriba.
+   */
+  hiddenSiteNames?: string[]
 }
 
-export function LinksTable({ model, hoverLink, onHoverLink }: LinksTableProps) {
+export function LinksTable({ model, hoverLink, onHoverLink, hiddenSiteNames = [] }: LinksTableProps) {
   const { t } = useTranslation()
   const reduce = useReducedMotion()
   const { backhauls } = model
@@ -117,6 +126,11 @@ export function LinksTable({ model, hoverLink, onHoverLink }: LinksTableProps) {
         <h2 className="font-display text-h2 text-text-primary">{t('topology.links.title')}</h2>
         <StatusPill tone="ok" label={t('topbar.live')} pulse />
       </div>
+      {hiddenSiteNames.length > 0 && (
+        <p className="-mt-2 mb-4 text-caption text-text-muted">
+          {t('topology.links.includesHiddenSites', { sites: hiddenSiteNames.join(', ') })}
+        </p>
+      )}
 
       {/* Tabla (md+) */}
       <div className="hidden overflow-x-auto md:block">

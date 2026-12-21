@@ -255,6 +255,18 @@ export interface TopologyInput {
    * dispositivos nuevos) conservan su posición automática.
    */
   seedPositions?: Record<string, { x: number; y: number; ts?: number }>
+  /**
+   * #2438: sitios que el usuario ha quitado del mapa. Agrupar no era filtrar:
+   * medido sobre el modelo, con tres sitios y veinte clientes por unidad la
+   * vista encajada obliga a una escala de 0.20, a la que no se lee una
+   * etiqueta. Quitar un sitio de la fila es lo único que la recupera (colapsar
+   * solo sus clientes la deja en 0.41, porque el ancho lo marca el número de
+   * sitios y no su contenido).
+   *
+   * El sitio del gateway no se puede ocultar y se ignora si llega aquí: es la
+   * raíz del dibujo, y un mapa sin ella no tiene de qué colgar el resto.
+   */
+  hiddenSites?: string[]
 }
 
 /** Chip "+N" de un anillo desbordado (posición ya calculada, geometría local).
@@ -299,6 +311,15 @@ export interface TopologyModel {
    * cuelgan de la LAN de aquí.
    */
   siteGroups: SiteGroup[]
+  /**
+   * #2438: nombres de todos los sitios remotos de la flota, estén dibujados o
+   * no, ordenados. La interfaz construye con esto el control de filtrado; sin
+   * los ocultos no habría forma de volver a enseñar uno.
+   */
+  remoteSiteNames: string[]
+  /** Los que ahora mismo están fuera del dibujo, ya saneados: sin el sitio del
+   *  gateway y sin nombres de sedes que ya no existen. */
+  hiddenSiteNames: string[]
   routerNodes: RouterNode[]
   internetNode: { id: 'internet'; x: number; y: number }
   /** #2440: el módem de la flota (roleBadge "modem"), nodo real en el camino
@@ -976,7 +997,77 @@ function evidenceTag(evidence?: string): string {
 // Builder
 // ---------------------------------------------------------------------------
 
-export function buildTopologyModel({ routers, devices, wan, wireguard, distributionNodes = [], topology, vm, seedPositions, hideDisconnectedPeers = true }: TopologyInput): TopologyModel {
+/**
+ * Reparte la flota entre lo que se dibuja y lo que el usuario ha quitado del
+ * mapa (#2438).
+ *
+ * Devuelve también los nombres de TODOS los sitios remotos, ocultos incluidos:
+ * sin esa lista la interfaz no podría ofrecer volver a enseñar un sitio que
+ * acaba de esconder, que es la trampa obvia de un filtro que se guarda entre
+ * sesiones.
+ */
+function aplicarSitiosOcultos(routers: Router[], devices: Device[], hiddenSites: string[]) {
+  const siteOf = (r: Router) => (r.site ?? '').trim()
+  const gateway = routers.find((r) => r.roleBadge === 'Principal') ?? routers[0]
+  const homeSite = gateway ? siteOf(gateway) : ''
+  // Un sitio remoto es el de una unidad que no es la del gateway. Con el
+  // gateway sin etiquetar no hay sitios remotos en absoluto, que es como está
+  // toda instalación existente.
+  const remoteSiteNames =
+    homeSite === ''
+      ? []
+      : [
+          ...new Set(
+            routers.filter((r) => r.id !== gateway?.id && siteOf(r) !== '' && siteOf(r) !== homeSite).map(siteOf),
+          ),
+        ].sort()
+
+  // Solo se acepta lo que sea un sitio remoto CONOCIDO. Eso descarta de una vez
+  // tres cosas: el sitio del gateway (no está en la lista por construcción, y
+  // es la raíz del dibujo), las cadenas vacías y los nombres de sedes que ya
+  // no existen, que es lo que queda guardado en el navegador cuando una se
+  // retira de la flota. Se ordena porque de aquí sale el orden del menú.
+  const hiddenSiteNames = [...new Set(hiddenSites.map((s) => s.trim()))]
+    .filter((s) => remoteSiteNames.includes(s))
+    .sort()
+
+  const oculto = new Set(hiddenSiteNames)
+  // Sin comprobación aparte para el gateway: su sitio nunca puede estar en
+  // `oculto`, porque `remoteSiteNames` se construye descartando `homeSite`.
+  // Probado quitando esa guarda: ningún test cambiaba, que es como se ve que
+  // una condición no defiende de nada.
+  const visibles = routers.filter((r) => !oculto.has(siteOf(r)))
+  const idsVisibles = new Set(visibles.map((r) => r.id))
+  return {
+    routers: visibles,
+    // Los clientes del sitio oculto se van con él. Es la parte que no se ve
+    // venir: un cliente inalámbrico desaparece solo al quedarse sin router,
+    // pero uno CABLEADO lo recoge `hubOf` y lo cuelga del gateway de aquí,
+    // así que el NAS de la otra sede acababa dibujado en este edificio.
+    devices: devices.filter((d) => idsVisibles.has(d.routerId)),
+    remoteSiteNames,
+    hiddenSiteNames,
+  }
+}
+
+export function buildTopologyModel({
+  routers: routersIn,
+  devices: devicesIn,
+  wan,
+  wireguard,
+  distributionNodes = [],
+  topology,
+  vm,
+  seedPositions,
+  hideDisconnectedPeers = true,
+  hiddenSites = [],
+}: TopologyInput): TopologyModel {
+  // #2438: los sitios ocultos salen del modelo ENTERO, unidades y clientes.
+  // Dejar fuera la unidad y dentro sus clientes sería peor que no filtrar:
+  // `hubOf` ancla al gateway a todo cliente cuyo router no resuelva, así que
+  // los clientes de la otra sede aparecerían colgando del gateway de aquí,
+  // que es una afirmación falsa sobre dónde está la gente.
+  const { routers, devices, remoteSiteNames, hiddenSiteNames } = aplicarSitiosOcultos(routersIn, devicesIn, hiddenSites)
   // SPEC-65 D65-3/D65-9 B2: la semántica server-side aplica con vm >= 1 y
   // `topology` presente; sin ella, fallback EXACTO al cálculo local.
   const sem = topology && (vm ?? 1) >= 1 ? topology : undefined
@@ -2704,6 +2795,8 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
     apNodes,
     switchNodes,
     siteGroups: siteGroupsOut,
+    remoteSiteNames,
+    hiddenSiteNames,
     routerNodes,
     internetNode,
     modemNode,

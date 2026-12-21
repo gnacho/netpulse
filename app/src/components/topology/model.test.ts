@@ -918,6 +918,174 @@ test('#2438: dos sitios grandes tampoco se pisan el recinto', () => {
   }
 })
 
+
+
+// ---------------------------------------------------------------------------
+// #2438, segunda mitad: FILTRAR. Agrupar no era filtrar, y el dato lo deja
+// claro: medido sobre el modelo, con tres sitios y veinte clientes por unidad
+// la vista encajada obliga a una escala de 0.20, a la que no se lee ninguna
+// etiqueta. Colapsar solo los clientes de los sitios remotos la deja en 0.41,
+// porque el ancho de la fila lo marca CUÁNTOS sitios hay y no lo que contienen.
+// Quitar un sitio de la fila es lo único que la devuelve a algo legible.
+// ---------------------------------------------------------------------------
+
+test('#2438: un sitio oculto sale del mapa con sus unidades y sus clientes', () => {
+  // El cliente CABLEADO no es un adorno del escenario: es el caso que de
+  // verdad falla. Uno inalámbrico de un sitio oculto se cae solo del dibujo
+  // (sin su router no hay anillo donde ponerlo), así que con una muestra de
+  // puro wifi este test pasaba igual sin filtrar los dispositivos. El cableado
+  // sí sobrevive: `hubOf` ancla al gateway todo cliente cuyo router no
+  // resuelva, y el NAS de la oficina aparecía colgando del gateway de aquí.
+  const devices = [
+    ...dosSitiosDevices,
+    mkDevice({ id: 'd-ofi-cable', name: 'NAS de la oficina', routerId: 'ofi-a', band: 'cable' }),
+  ]
+  const visible = buildTopologyModel({ routers: dosSitios, devices, wan, wireguard: wg })
+  const m = buildTopologyModel({
+    routers: dosSitios,
+    devices,
+    wan,
+    wireguard: wg,
+    hiddenSites: ['Oficina'],
+  })
+
+  assert.deepEqual(m.siteGroups.map((g) => g.site), ['Casa familia'], 'solo queda el sitio que sigue visible')
+  for (const id of ['ofi-a', 'ofi-b']) {
+    assert.ok(!m.routerNodes.some((n) => n.id === id), `${id} no puede seguir dibujado`)
+  }
+  // Y lo que de verdad importa: sus clientes tampoco. hubOf ancla al gateway a
+  // todo cliente cuyo router no resuelva, así que dejar fuera la unidad y
+  // dentro sus clientes los dibujaría colgando del gateway de AQUÍ, que es una
+  // afirmación falsa sobre dónde está esa gente.
+  for (const c of m.chips) {
+    assert.ok(!c.device.id.startsWith('d-ofi'), `${c.device.name} sigue en el mapa, anclado a ${c.hubId}`)
+  }
+  assert.equal(
+    m.chips.length,
+    visible.chips.length - 12,
+    'se van los 11 inalámbricos de la oficina y también el cableado, que es el que se reanclaba',
+  )
+  // El sitio que queda no pierde nada por el camino.
+  assert.equal(
+    m.chips.filter((c) => c.device.id.startsWith('d-fam')).length,
+    visible.chips.filter((c) => c.device.id.startsWith('d-fam')).length,
+    'ocultar un sitio no puede llevarse por delante a los clientes del otro',
+  )
+})
+
+test('#2438: el mapa sigue sabiendo qué sitios hay aunque estén ocultos', () => {
+  const m = buildTopologyModel({
+    routers: dosSitios,
+    devices: dosSitiosDevices,
+    wan,
+    wireguard: wg,
+    hiddenSites: ['Oficina'],
+  })
+  // Sin esta lista no habría forma de volver a enseñar un sitio escondido, que
+  // es la trampa de un filtro que se guarda entre sesiones: el usuario cierra
+  // el mapa con una sede oculta y al volver no encuentra dónde reactivarla.
+  assert.deepEqual(m.remoteSiteNames, ['Casa familia', 'Oficina'], 'los dos sitios remotos siguen listados')
+  assert.deepEqual(m.hiddenSiteNames, ['Oficina'], 'y se sabe cuál está fuera')
+})
+
+test('#2438: el sitio del gateway no se puede ocultar', () => {
+  const m = buildTopologyModel({
+    routers: dosSitios,
+    devices: dosSitiosDevices,
+    wan,
+    wireguard: wg,
+    hiddenSites: ['Casa'],
+  })
+  // Es la raíz del dibujo: sin ella no hay de qué colgar el resto, y un mapa
+  // vacío no es una respuesta a "enséñame solo la otra sede".
+  assert.ok(m.gatewayNode, 'el gateway sigue ahí')
+  assert.ok(m.apNodes.some((n) => n.id === 'ap1'), 'y los APs de su sitio también')
+  assert.deepEqual(m.hiddenSiteNames, [], 'la petición se ignora en vez de dejar el mapa sin raíz')
+})
+
+test('#2438: un nombre de sitio que ya no existe se ignora', () => {
+  // Es lo que queda guardado cuando una sede se retira de la flota: el filtro
+  // sobrevive en el navegador y apunta a un sitio que ya no está.
+  const m = buildTopologyModel({
+    routers: dosSitios,
+    devices: dosSitiosDevices,
+    wan,
+    wireguard: wg,
+    hiddenSites: ['Sede que se cerró', '  ', ''],
+  })
+  const todo = buildTopologyModel({ routers: dosSitios, devices: dosSitiosDevices, wan, wireguard: wg })
+  assert.deepEqual(m.hiddenSiteNames, [])
+  assert.deepEqual(m.siteGroups.map((g) => g.site), todo.siteGroups.map((g) => g.site))
+  assert.equal(m.chips.length, todo.chips.length, 'el mapa se dibuja exactamente igual que sin filtro')
+})
+
+test('#2438: ocultar todos los sitios remotos deja el mapa de una flota de un solo sitio', () => {
+  const m = buildTopologyModel({
+    routers: dosSitios,
+    devices: dosSitiosDevices,
+    wan,
+    wireguard: wg,
+    hiddenSites: ['Casa familia', 'Oficina'],
+  })
+  assert.deepEqual(m.siteGroups, [], 'no queda ningún grupo')
+  assert.ok(m.gatewayNode, 'pero el mapa de aquí sigue entero')
+  assert.deepEqual(m.apNodes.map((n) => n.id).sort(), ['ap1', 'sinsitio'])
+  // Y esto es lo que se buscaba: el contenido vuelve a caber donde cabía antes
+  // de que existieran los sitios.
+  const soloAqui = buildTopologyModel({
+    routers: dosSitios.filter((r) => ['gw', 'ap1', 'sinsitio'].includes(r.id)),
+    devices: dosSitiosDevices.filter((d) => ['ap1'].includes(d.routerId)),
+    wan,
+    wireguard: wg,
+  })
+  assert.equal(m.chips.length, soloAqui.chips.length, 'los mismos chips que una flota sin sedes remotas')
+})
+
+test('#2438: ocultar un sitio no mueve de sitio a los que siguen visibles', () => {
+  // Un filtro que recoloca lo que queda obliga a reorientarse cada vez que se
+  // marca una casilla, que es justo lo contrario de lo que se pedía.
+  const tres = [
+    ...dosSitios,
+    mkRouter({ id: 'nav-a', name: 'Nave A', roleBadge: 'AP', site: 'Nave', lanSubnet: '192.168.7.0/24' }),
+  ]
+  const conNave = buildTopologyModel({ routers: tres, devices: dosSitiosDevices, wan, wireguard: wg })
+  const sinNave = buildTopologyModel({
+    routers: tres,
+    devices: dosSitiosDevices,
+    wan,
+    wireguard: wg,
+    hiddenSites: ['Nave'],
+  })
+  // El sitio del gateway es un punto fijo y no se mueve nunca.
+  assert.deepEqual(
+    sinNave.apNodes.map((n) => [n.id, n.x, n.y]),
+    conNave.apNodes.map((n) => [n.id, n.x, n.y]),
+    'el arco de aquí es un punto fijo del dibujo',
+  )
+  // La fila de sitios sí se recentra, y tiene que hacerlo: con un sitio menos,
+  // dejar el hueco vacío sería dibujar una ausencia.
+  assert.deepEqual(sinNave.siteGroups.map((g) => g.site), ['Casa familia', 'Oficina'])
+})
+
+test('#2438: el modelo filtrado SÍ pierde los enlaces del sitio oculto (por eso la tabla usa el sin filtrar)', () => {
+  const todo = buildTopologyModel({ routers: dosSitios, devices: dosSitiosDevices, wan, wireguard: wg })
+  const filtrado = buildTopologyModel({
+    routers: dosSitios,
+    devices: dosSitiosDevices,
+    wan,
+    wireguard: wg,
+    hiddenSites: ['Oficina'],
+  })
+  const deOficina = (m: typeof todo) => m.backhauls.filter((b) => /ofi-/.test(b.id) || /Oficina/i.test(`${b.a} ${b.b}`))
+  assert.ok(deOficina(todo).length > 0, 'con todo visible, la oficina tiene enlaces en la tabla')
+  assert.equal(
+    deOficina(filtrado).length,
+    0,
+    'ocultar el sitio se lleva sus enlaces del modelo, que es justo lo que la página NO puede hacer con la tabla: ' +
+      'ahí es donde se lee que un backhaul está caído, y esconder la avería junto con el dibujo sería peor que no filtrar',
+  )
+})
+
 test('#2438: las unidades de un sitio remoto siguen listadas en la tabla de enlaces', () => {
   // Regresión introducida por la PRIMERA mitad de la issue (e80636bf): al
   // sacar esas unidades de `apNodes` para agruparlas, se cayeron del bucle que
@@ -949,4 +1117,53 @@ test('#2438: en la tabla, un AP remoto cuelga de la raíz de SU sitio', () => {
   // de dibujarlo colgando de él.
   assert.equal(fila?.a, 'Oficina A', `la fila dice que entra por ${fila?.a}`)
   assert.equal(m.backhauls.find((b) => b.id === 'uplink-fam-ap')?.a, 'Familia GW')
+})
+
+test('#2438: la lista de sitios va ordenada, no en el orden en que aparecen las unidades', () => {
+  // La UI pinta una casilla por sitio con esta lista. En orden de aparición,
+  // añadir un AP en una sede reordena el menú entero y la casilla que el
+  // usuario iba a pulsar se mueve bajo el cursor.
+  const routers = [
+    ...dosSitios,
+    mkRouter({ id: 'alm', name: 'Almacén', roleBadge: 'AP', site: 'Almacén', lanSubnet: '192.168.7.0/24' }),
+  ]
+  const m = buildTopologyModel({ routers, devices: dosSitiosDevices, wan, wireguard: wg, hiddenSites: ['Oficina', 'Almacén'] })
+  assert.deepEqual(m.remoteSiteNames, ['Almacén', 'Casa familia', 'Oficina'], 'el que entra último no va al final')
+  assert.deepEqual(m.hiddenSiteNames, ['Almacén', 'Oficina'], 'y los ocultos tampoco van en el orden en que se pulsaron')
+})
+
+test('#2438: un sitio guardado con espacios de más se reconoce igual', () => {
+  // Lo que se guarda en el navegador puede venir de una versión anterior, de
+  // otro equipo o de alguien que editó el almacenamiento a mano. Un espacio
+  // sobrante dejaría el filtro sin efecto y sin explicación visible.
+  const m = buildTopologyModel({
+    routers: dosSitios,
+    devices: dosSitiosDevices,
+    wan,
+    wireguard: wg,
+    hiddenSites: ['  Oficina  '],
+  })
+  assert.deepEqual(m.hiddenSiteNames, ['Oficina'])
+  assert.deepEqual(m.siteGroups.map((g) => g.site), ['Casa familia'])
+})
+
+test('#2438: con el gateway sin etiquetar no hay sitios remotos que filtrar', () => {
+  // Sin saber dónde está el gateway no hay un "aquí", y entonces ninguna
+  // unidad está "en otro sitio": el mapa de siempre. Si el filtro se tomara
+  // en serio esas etiquetas, una flota a medio etiquetar podría esconder
+  // unidades que en realidad están en el pasillo.
+  const routers = dosSitios.map((r) => (r.id === 'gw' ? { ...r, site: undefined } : r))
+  const m = buildTopologyModel({
+    routers,
+    devices: dosSitiosDevices,
+    wan,
+    wireguard: wg,
+    hiddenSites: ['Oficina', 'Casa familia'],
+  })
+  assert.deepEqual(m.remoteSiteNames, [], 'no hay sitios remotos que ofrecer en el menú')
+  assert.deepEqual(m.hiddenSiteNames, [], 'y por tanto nada que ocultar')
+  assert.deepEqual(m.siteGroups, [])
+  const sinFiltro = buildTopologyModel({ routers, devices: dosSitiosDevices, wan, wireguard: wg })
+  assert.equal(m.chips.length, sinFiltro.chips.length, 'el mapa es exactamente el de siempre')
+  assert.equal(m.apNodes.length, sinFiltro.apNodes.length)
 })

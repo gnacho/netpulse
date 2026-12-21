@@ -1887,7 +1887,8 @@
       "throughput": "Link throughput",
       "title": "Links between units",
       "wifiUplink": "WiFi uplink",
-      "siteTunnel": "WireGuard tunnel"
+      "siteTunnel": "WireGuard tunnel",
+      "includesHiddenSites": "Includes the sites the map is not drawing ({{sites}}): a link that is down shows here even if its site is hidden."
     },
     "mapAria": "Network map: Internet connected to the Flint 2 Gateway, three access points (Living Room, Study and Patio) with their clients, and two active WireGuard tunnels.",
     "peerAria": "{{name}}, active WireGuard tunnel, {{ip}}",
@@ -1989,7 +1990,11 @@
       "noteIn": "Virtual machine on {{host}} · virtual bridge ({{port}}) · traffic rides the host's cable"
     },
     "defaultRoute": "Default route",
-    "vlan": "VLAN"
+    "vlan": "VLAN",
+    "sites": "Sites",
+    "filterSites": "Choose which sites the map draws",
+    "sitesVisible": "{{visible}} of {{total}} sites",
+    "showAllSites": "Show all sites"
   },
   "settings": {
     "share": {

@@ -6,8 +6,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Check, ChevronRight, Download, Maximize, Pencil, RefreshCw, RotateCcw, Search, Tag, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, ChevronRight, Download, MapPin, Maximize, Pencil, RefreshCw, RotateCcw, Search, Tag, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { LegendCard, LegendSheet } from '@/components/topology/LegendCard'
@@ -148,6 +155,52 @@ export default function Topology() {
     }
   })
 
+  // -- #2438: filtrar sitios ---------------------------------------------------
+  // Agrupar los sitios no bastaba. Medido sobre el modelo, con tres sitios y
+  // veinte clientes por unidad la vista encajada obliga a una escala de 0.20:
+  // a eso no se le lee una etiqueta. Y colapsar el contenido de los sitios
+  // remotos solo la sube a 0.41, porque el ancho de la fila lo marca cuántos
+  // sitios hay. Lo único que recupera el mapa es sacar sitios de la fila.
+  const HIDDEN_SITES_KEY = 'netpulse.topology.hidden-sites'
+  const [hiddenSites, setHiddenSites] = useState<string[]>(() => {
+    try {
+      const guardado = JSON.parse(localStorage.getItem(HIDDEN_SITES_KEY) || '[]')
+      return Array.isArray(guardado) ? guardado.filter((s): s is string => typeof s === 'string') : []
+    } catch {
+      return []
+    }
+  })
+  const guardarSitiosOcultos = (siguiente: string[]) => {
+    setHiddenSites(siguiente)
+    try {
+      localStorage.setItem(HIDDEN_SITES_KEY, JSON.stringify(siguiente))
+    } catch {
+      /* sin localStorage: vive solo en el estado */
+    }
+  }
+  const alternarSitio = (site: string, visible: boolean) =>
+    guardarSitiosOcultos(visible ? hiddenSites.filter((s) => s !== site) : [...new Set([...hiddenSites, site])])
+
+  // Quitar un sitio sin reencuadrar no sirve de nada: el mapa se queda con el
+  // mismo zoom y un hueco enorme donde estaba la sede, que es exactamente la
+  // escala ilegible que se quería arreglar. Verificado en la demo antes de
+  // añadir esto: 68 nodos pasaban a 64 y la vista no se movía.
+  //
+  // No se hace al montar (ahí ya encuadra el propio mapa, y si el usuario
+  // tenía una vista guardada es suya y no se le toca): solo cuando el filtro
+  // cambia, que es una acción explícita cuyo objetivo ES el encuadre.
+  const primerFiltro = useRef(true)
+  useEffect(() => {
+    if (primerFiltro.current) {
+      primerFiltro.current = false
+      return
+    }
+    // Un frame de margen: el reencuadre se mide sobre el SVG vivo, y en el
+    // mismo tick los nodos que se van siguen en el DOM.
+    const t = window.setTimeout(() => mapApi.current.reset?.(), 120)
+    return () => window.clearTimeout(t)
+  }, [hiddenSites])
+
   const model = useMemo(
     () =>
       buildTopologyModel({
@@ -160,8 +213,49 @@ export default function Topology() {
         vm,
         seedPositions: Object.keys(layout).length > 0 ? layout : undefined,
         hideDisconnectedPeers: !showDisconnectedPeers,
+        hiddenSites,
       }),
-    [routers, devices, wan, wireguard, distributionNodes, topology, vm, layout, showDisconnectedPeers],
+    [
+      routers,
+      devices,
+      wan,
+      wireguard,
+      distributionNodes,
+      topology,
+      vm,
+      layout,
+      showDisconnectedPeers,
+      hiddenSites,
+    ],
+  )
+
+  // Ni la tabla de enlaces ni la leyenda se filtran: su problema no es la escala
+  // (es una lista, y crece hacia abajo) y es donde se lee si un backhaul está
+  // caído. Quitar de ahí la sede oculta sería esconder la avería junto con el
+  // dibujo. Y el resumen de la leyenda ("N enlaces activos") cuenta la red,
+  // no el dibujo: medido en la demo, con la sede oculta pasaba de 9 a 8
+  // enlaces activos mientras seguía diciendo 62 clientes, que es un recuento
+  // real junto a otro del dibujo. Mismo criterio que #2347 con los peers
+  // ocultos: ocultar cambia lo que se ve, nunca lo que se afirma.
+  //
+  // El segundo cálculo solo se paga cuando hay un filtro puesto; sin él, que
+  // es toda instalación de un solo sitio, es el mismo objeto.
+  const modelSinFiltrar = useMemo(
+    () =>
+      model.hiddenSiteNames.length === 0
+        ? model
+        : buildTopologyModel({
+            routers,
+            devices,
+            wan,
+            wireguard,
+            distributionNodes,
+            topology,
+            vm,
+            seedPositions: Object.keys(layout).length > 0 ? layout : undefined,
+            hideDisconnectedPeers: !showDisconnectedPeers,
+          }),
+    [model, routers, devices, wan, wireguard, distributionNodes, topology, vm, layout, showDisconnectedPeers],
   )
 
   // -- #2344: buscador en el mapa (nombre, IP o MAC) ---------------------------
@@ -375,6 +469,58 @@ export default function Topology() {
             />
             <span className="hidden sm:inline">{t('topology.disconnectedPeers')}</span>
           </motion.label>
+          {/* #2438: elegir qué sitios se dibujan. Solo aparece si la flota está
+              repartida: una instalación de un solo sitio (toda instalación
+              existente) no gana nada con un filtro de un elemento. */}
+          {model.remoteSiteNames.length > 0 && (
+            <motion.div {...controlMotion(2)}>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    title={t('topology.filterSites')}
+                    aria-label={t('topology.filterSites')}
+                    className="flex h-9 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-[13px] font-medium text-text-secondary transition-colors hover:bg-hover hover:text-text-primary"
+                  >
+                    <MapPin className="h-4 w-4" strokeWidth={1.75} />
+                    <span className="hidden sm:inline">
+                      {model.hiddenSiteNames.length > 0
+                        ? t('topology.sitesVisible', {
+                            visible: model.remoteSiteNames.length - model.hiddenSiteNames.length + 1,
+                            total: model.remoteSiteNames.length + 1,
+                          })
+                        : t('topology.sites')}
+                    </span>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="border-border bg-elevated">
+                  {/* El sitio del gateway no se lista: es la raíz del dibujo y no
+                      se puede quitar, así que una casilla fija y deshabilitada
+                      solo serviría para invitar a pulsarla. */}
+                  {model.remoteSiteNames.map((site) => (
+                    <DropdownMenuCheckboxItem
+                      key={site}
+                      checked={!model.hiddenSiteNames.includes(site)}
+                      onCheckedChange={(v) => alternarSitio(site, v === true)}
+                      onSelect={(e) => e.preventDefault()}
+                      className="text-text-primary focus:bg-hover"
+                    >
+                      {site}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                  {model.hiddenSiteNames.length > 0 && (
+                    <DropdownMenuItem
+                      onSelect={() => guardarSitiosOcultos([])}
+                      className="gap-2 text-text-secondary focus:bg-hover"
+                    >
+                      <RotateCcw className="h-4 w-4" strokeWidth={1.75} />
+                      {t('topology.showAllSites')}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </motion.div>
+          )}
           <motion.div
             {...controlMotion(2)}
             className="flex items-center gap-0.5 rounded-xl border border-border bg-surface p-1"
@@ -540,7 +686,7 @@ export default function Topology() {
             recorte, el sheet cerrado (trasladado y:236) cuelga por debajo del
             mapa y tapa la tabla de enlaces (#183). */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
-          <LegendSheet model={model} />
+          <LegendSheet model={modelSinFiltrar} />
         </div>
       </section>
 
@@ -551,9 +697,14 @@ export default function Topology() {
           la lista de enlaces, la leyenda vive en el sheet del mapa). */}
       <div className="grid grid-cols-1 gap-4 md:gap-5">
         <div className="hidden lg:block">
-          <LegendCard model={model} />
+          <LegendCard model={modelSinFiltrar} />
         </div>
-        <LinksTable model={model} hoverLink={hoverLink} onHoverLink={setHoverLink} />
+        <LinksTable
+          model={modelSinFiltrar}
+          hoverLink={hoverLink}
+          onHoverLink={setHoverLink}
+          hiddenSiteNames={model.hiddenSiteNames}
+        />
       </div>
 
       {/* #2345: aviso previo a la descarga (sin MAC ni IP en el fichero). */}
