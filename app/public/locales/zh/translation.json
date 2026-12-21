@@ -3196,6 +3196,14 @@
       "wireguard": "WireGuard",
       "usteer": "usteer"
     },
+    "errors": {
+      "agent_not_connected": "代理未连接，计划未发送。代理需保持命令通道打开才能接收计划。",
+      "insecure_agent_transport": "代理已连接，但面板通过 HTTP 提供服务，而特权命令需要 HTTPS。",
+      "no_agent_hub": "此服务器未配置代理通道，无法下发计划。",
+      "not_found": "该计划在服务器上已不存在。",
+      "plan_not_pending": "该计划已不是待处理状态：要么已应用，要么正在应用。",
+      "plan_error": "服务器无法读取该计划，原因见其日志。"
+    },
     "warn": {
       "managed_by_firmware": "此路由器出厂自带厂商 AdGuard Home（GL.iNet）。为避免破坏其管理界面，NetPulse 不管理它：请从路由器自身界面配置。",
       "gateway_only": "此模块仅在网关路由器上可用。请启用非网关权限以便在其他设备上尝试。"
