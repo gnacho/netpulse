@@ -107,6 +107,20 @@ jobs:
       - name: Build agent binaries para embed
         run: scripts/build-agents.sh 0.0.0-pr
 
+      # #2477: nada comprobaba el formato, y tres ficheros de test llevaban
+      # tiempo sin formatear en main. Importa menos por el estilo que por el
+      # ruido: quien pasa gofmt mientras edita uno de ellos mete un diff de
+      # espacios ajeno a su PR, y los revisores aprenden a saltarse espacios,
+      # que es donde se esconden los cambios de verdad.
+      - name: Formato (gofmt)
+        run: |
+          sin_formato=$(gofmt -l server-go agent)
+          if [ -n "$sin_formato" ]; then
+            echo "::error::ficheros sin gofmt:"
+            echo "$sin_formato"
+            exit 1
+          fi
+
       - name: Tests server (server-go)
         working-directory: server-go
         run: go test ./...
