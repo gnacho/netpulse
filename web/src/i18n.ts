@@ -126,10 +126,7 @@ const I18N = {
     health: { caption: 'Network health score', label: 'Excellent', note: 'Penalized by the Patio temperature.' },
     wan: { live: 'LIVE', title: 'WAN traffic', plan: 'plan', peak: 'Peak today', avg: 'Average', total: 'Total 24 h', loss: 'Loss' },
     topo: {
-      wired: 'Wired', wifi: 'WiFi', tunnel: 'WG tunnel', gw: 'gateway', inet: 'Internet',
-      clients: 'clients', viaInternet: 'via Internet', inferredSwitch: 'Inferred switch',
-      hypervisor: 'hypervisor', cable1g: 'Cable 1G', wifiUplink: 'WiFi uplink',
-      fiber: 'Fiber {plan} · {latency} ms', managed: 'Switch',
+      alt: 'NetPulse topology map: gateway, access points, inferred switches, clients and WireGuard peers',
       names: {
         'Gateway': 'Gateway', 'Salón': 'Living room', 'Estudio': 'Study', 'Patio': 'Patio',
         'iMac Salón': 'Living room iMac', 'Robot aspirador': 'Robot vacuum', 'Cámara porche': 'Porch camera',
@@ -310,10 +307,7 @@ const I18N = {
     health: { caption: 'Puntuación de salud de la red', label: 'Excelente', note: 'Penalizado por la temperatura del Patio.' },
     wan: { live: 'EN VIVO', title: 'Tráfico WAN', plan: 'plan', peak: 'Pico hoy', avg: 'Media', total: 'Total 24 h', loss: 'Pérdida' },
     topo: {
-      wired: 'Cable', wifi: 'WiFi', tunnel: 'Túnel WG', gw: 'gateway', inet: 'Internet',
-      clients: 'clientes', viaInternet: 'vía Internet', inferredSwitch: 'Switch inferido',
-      hypervisor: 'hipervisor', cable1g: 'Cable 1G', wifiUplink: 'Uplink WiFi',
-      fiber: 'Fibra {plan} · {latency} ms', managed: 'Switch',
+      alt: 'Mapa de topología de NetPulse: gateway, puntos de acceso, switches inferidos, clientes y peers de WireGuard',
       names: {},
     },
     routers: { cpu: 'CPU', mem: 'MEM', temp: 'TEMP', up: 'UPTIME' , clients: 'Clientes', roleGW: 'Gateway', roleAP: 'AP', online: 'En línea', warn: 'Aviso',},
@@ -414,10 +408,7 @@ const I18N = {
     health: { caption: '网络健康评分', label: '优秀', note: '因庭院温度被扣分。' },
     wan: { live: '实时', title: 'WAN 流量', plan: '套餐', peak: '今日峰值', avg: '平均', total: '24 小时总计', loss: '丢包率' },
     topo: {
-      wired: '有线', wifi: 'WiFi', tunnel: 'WG 隧道', gw: '网关', inet: '互联网',
-      clients: '个客户端', viaInternet: '通过互联网', inferredSwitch: '推断的交换机',
-      hypervisor: '虚拟机管理器', cable1g: '1G 网线', wifiUplink: 'WiFi 上行链路',
-      fiber: '光纤 {plan} · {latency} ms', managed: '交换机',
+      alt: 'NetPulse 拓扑图：网关、接入点、推断的交换机、客户端和 WireGuard 对端',
       names: {
         'Gateway': '网关', 'Salón': '客厅', 'Estudio': '书房', 'Patio': '庭院',
         'iMac Salón': '客厅 iMac', 'Robot aspirador': '扫地机器人', 'Cámara porche': '门廊摄像头',
@@ -505,10 +496,7 @@ const I18N = {
     health: { caption: 'درجة صحة الشبكة', label: 'ممتازة', note: 'خصم بسبب حرارة الفناء.' },
     wan: { live: 'مباشر', title: 'حركة WAN', plan: 'الخطة', peak: 'ذروة اليوم', avg: 'المتوسط', total: 'إجمالي 24 ساعة', loss: 'الفقد' },
     topo: {
-      wired: 'سلكي', wifi: 'WiFi', tunnel: 'نفق WG', gw: 'البوابة', inet: 'الإنترنت',
-      clients: 'عميل', viaInternet: 'عبر الإنترنت', inferredSwitch: 'مبدّل مستنتج',
-      hypervisor: 'المشغّل الافتراضي', cable1g: 'كابل 1G', wifiUplink: 'وصلة WiFi',
-      fiber: 'ألياف {plan} · {latency} مللي ثانية', managed: 'مبدّل',
+      alt: 'خريطة طوبولوجيا NetPulse: البوابة ونقاط الوصول والمبدّلات المستنتجة والعملاء وأقران WireGuard',
       names: {
         'Gateway': 'البوابة', 'Salón': 'غرفة المعيشة', 'Estudio': 'المكتب', 'Patio': 'الفناء',
         'iMac Salón': 'iMac غرفة المعيشة', 'Robot aspirador': 'روبوت تنظيف', 'Cámara porche': 'كاميرا الشرفة',
@@ -596,10 +584,7 @@ const I18N = {
     health: { caption: 'नेटवर्क स्वास्थ्य स्कोर', label: 'उत्कृष्ट', note: 'आँगन के तापमान के कारण कटौती।' },
     wan: { live: 'लाइव', title: 'WAN ट्रैफ़िक', plan: 'प्लान', peak: 'आज का शिखर', avg: 'औसत', total: '24 घंटे का कुल', loss: 'हानि' },
     topo: {
-      wired: 'वायर्ड', wifi: 'WiFi', tunnel: 'WG टनल', gw: 'गेटवे', inet: 'इंटरनेट',
-      clients: 'क्लाइंट', viaInternet: 'इंटरनेट से', inferredSwitch: 'अनुमानित स्विच',
-      hypervisor: 'हाइपरवाइज़र', cable1g: '1G केबल', wifiUplink: 'WiFi अपलिंक',
-      fiber: 'फ़ाइबर {plan} · {latency} मि.से.', managed: 'स्विच',
+      alt: 'NetPulse टोपोलॉजी मानचित्र: गेटवे, एक्सेस पॉइंट, अनुमानित स्विच, क्लाइंट और WireGuard पीयर',
       names: {
         'Gateway': 'गेटवे', 'Salón': 'लिविंग रूम', 'Estudio': 'अध्ययन कक्ष', 'Patio': 'आँगन',
         'iMac Salón': 'लिविंग रूम iMac', 'Robot aspirador': 'रोबोट वैक्यूम', 'Cámara porche': 'पोर्च कैमरा',
@@ -687,10 +672,7 @@ const I18N = {
     health: { caption: 'Pontuação de saúde da rede', label: 'Excelente', note: 'Penalizado pela temperatura do pátio.' },
     wan: { live: 'AO VIVO', title: 'Tráfego WAN', plan: 'plano', peak: 'Pico hoje', avg: 'Média', total: 'Total 24 h', loss: 'Perda' },
     topo: {
-      wired: 'Cabo', wifi: 'WiFi', tunnel: 'Túnel WG', gw: 'gateway', inet: 'Internet',
-      clients: 'clientes', viaInternet: 'via Internet', inferredSwitch: 'Switch inferido',
-      hypervisor: 'hipervisor', cable1g: 'Cabo 1G', wifiUplink: 'Uplink WiFi',
-      fiber: 'Fibra {plan} · {latency} ms', managed: 'Switch',
+      alt: 'Mapa de topologia do NetPulse: gateway, pontos de acesso, switches inferidos, clientes e peers WireGuard',
       names: {
         'Gateway': 'Gateway', 'Salón': 'Sala de estar', 'Estudio': 'Escritório', 'Patio': 'Pátio',
         'iMac Salón': 'iMac da sala', 'Robot aspirador': 'Aspirador robô', 'Cámara porche': 'Câmera do alpendre',
@@ -778,10 +760,7 @@ const I18N = {
     health: { caption: 'Score de santé du réseau', label: 'Excellent', note: 'Pénalisé par la température du patio.' },
     wan: { live: 'DIRECT', title: 'Trafic WAN', plan: 'forfait', peak: 'Pic aujourd’hui', avg: 'Moyenne', total: 'Total 24 h', loss: 'Perte' },
     topo: {
-      wired: 'Filaire', wifi: 'WiFi', tunnel: 'Tunnel WG', gw: 'gateway', inet: 'Internet',
-      clients: 'clients', viaInternet: 'via Internet', inferredSwitch: 'Switch inféré',
-      hypervisor: 'hyperviseur', cable1g: 'Câble 1G', wifiUplink: 'Liaison WiFi',
-      fiber: 'Fibre {plan} · {latency} ms', managed: 'Switch',
+      alt: "Carte de topologie NetPulse : passerelle, points d'accès, switchs inférés, clients et pairs WireGuard",
       names: {
         'Gateway': 'Passerelle', 'Salón': 'Salon', 'Estudio': 'Bureau', 'Patio': 'Patio',
         'iMac Salón': 'iMac du salon', 'Robot aspirador': 'Robot aspirateur', 'Cámara porche': 'Caméra du porche',
@@ -869,10 +848,7 @@ const I18N = {
     health: { caption: 'ネットワーク健全性スコア', label: '優秀', note: 'パティオの温度により減点。' },
     wan: { live: 'ライブ', title: 'WAN トラフィック', plan: 'プラン', peak: '今日のピーク', avg: '平均', total: '24時間合計', loss: '損失' },
     topo: {
-      wired: '有線', wifi: 'WiFi', tunnel: 'WG トンネル', gw: 'ゲートウェイ', inet: 'インターネット',
-      clients: '台のクライアント', viaInternet: 'インターネット経由', inferredSwitch: '推定スイッチ',
-      hypervisor: 'ハイパーバイザー', cable1g: '1G ケーブル', wifiUplink: 'WiFi アップリンク',
-      fiber: '光 {plan} · {latency} ms', managed: 'スイッチ',
+      alt: 'NetPulse のトポロジーマップ：ゲートウェイ、アクセスポイント、推定スイッチ、クライアント、WireGuard ピア',
       names: {
         'Gateway': 'ゲートウェイ', 'Salón': 'リビング', 'Estudio': '書斎', 'Patio': 'パティオ',
         'iMac Salón': 'リビングのiMac', 'Robot aspirador': 'ロボット掃除機', 'Cámara porche': 'ポーチのカメラ',
@@ -960,10 +936,7 @@ const I18N = {
     health: { caption: 'Оценка здоровья сети', label: 'Отлично', note: 'Штраф за температуру во дворе.' },
     wan: { live: 'LIVE', title: 'Трафик WAN', plan: 'тариф', peak: 'Пик сегодня', avg: 'Среднее', total: 'Итого за 24 ч', loss: 'Потери' },
     topo: {
-      wired: 'Провод', wifi: 'WiFi', tunnel: 'WG-туннель', gw: 'шлюз', inet: 'Интернет',
-      clients: 'клиент(ов)', viaInternet: 'через Интернет', inferredSwitch: 'Предполагаемый коммутатор',
-      hypervisor: 'гипервизор', cable1g: 'Кабель 1G', wifiUplink: 'WiFi-аплинк',
-      fiber: 'Оптика {plan} · {latency} мс', managed: 'Коммутатор',
+      alt: 'Карта топологии NetPulse: шлюз, точки доступа, предполагаемые коммутаторы, клиенты и пиры WireGuard',
       names: {
         'Gateway': 'Шлюз', 'Salón': 'Гостиная', 'Estudio': 'Кабинет', 'Patio': 'Двор',
         'iMac Salón': 'iMac в гостиной', 'Robot aspirador': 'Робот-пылесос', 'Cámara porche': 'Камера крыльца',
@@ -1051,10 +1024,7 @@ const I18N = {
     health: { caption: 'Netzwerk-Gesundheitswert', label: 'Exzellent', note: 'Abzug wegen Terrasse-Temperatur.' },
     wan: { live: 'LIVE', title: 'WAN-Traffic', plan: 'Tarif', peak: 'Peak heute', avg: 'Durchschnitt', total: 'Gesamt 24 h', loss: 'Verlust' },
     topo: {
-      wired: 'Kabel', wifi: 'WiFi', tunnel: 'WG-Tunnel', gw: 'Gateway', inet: 'Internet',
-      clients: 'Clients', viaInternet: 'über Internet', inferredSwitch: 'Vermuteter Switch',
-      hypervisor: 'Hypervisor', cable1g: 'Kabel 1G', wifiUplink: 'WiFi-Uplink',
-      fiber: 'Glasfaser {plan} · {latency} ms', managed: 'Switch',
+      alt: 'NetPulse-Topologiekarte: Gateway, Access Points, vermutete Switches, Clients und WireGuard-Peers',
       names: {
         'Gateway': 'Gateway', 'Salón': 'Wohnzimmer', 'Estudio': 'Arbeitszimmer', 'Patio': 'Terrasse',
         'iMac Salón': 'iMac Wohnzimmer', 'Robot aspirador': 'Saugroboter', 'Cámara porche': 'Veranda-Kamera',

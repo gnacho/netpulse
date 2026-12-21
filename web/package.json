@@ -1,10 +1,11 @@
 {
   "name": "netpulse-landing",
   "private": true,
-  "description": "Static landing for NetPulse. tsc builds src/*.ts to app.js/i18n.js; build:langs prerenders one crawlable route per language (issue #842).",
+  "description": "Static landing for NetPulse. tsc builds src/*.ts to app.js/i18n.js; build:langs prerenders one crawlable route per language (issue #842); capture:topology regenerates the map image from the app itself (issue #2460).",
   "type": "module",
   "scripts": {
     "build:langs": "node build-langs.mjs",
+    "capture:topology": "node tools/capture-topology.mjs",
     "build": "tsc -p tsconfig.json",
     "test:langs": "npm run build && npm run build:langs && node tests/prerender-csp.mjs"
   },
