@@ -28,16 +28,21 @@ var (
 
 // Plan es un plan de orquestación: desired state → diff (Ops) → apply.
 type Plan struct {
-	ID        string          `json:"id"`
-	RouterID  string          `json:"routerId"`
-	Resource  string          `json:"resource"`
-	Desired   json.RawMessage `json:"desired"`
-	Diff      []executor.Op   `json:"diff"`
-	Status    string          `json:"status"` // pending|applying|applied|failed|rolled_back
-	CreatedBy string          `json:"createdBy"`
-	CreatedAt int64           `json:"createdAt"`
-	AppliedAt *int64          `json:"appliedAt,omitempty"`
-	Result    *ApplyResult    `json:"result,omitempty"`
+	ID       string          `json:"id"`
+	RouterID string          `json:"routerId"`
+	Resource string          `json:"resource"`
+	Desired  json.RawMessage `json:"desired"`
+	Diff     []executor.Op   `json:"diff"`
+	// Verify maps each affected UCI config to the digest it had when the plan
+	// was created. The agent re-reads them before applying and refuses with
+	// plan_stale if any changed (#2466). Empty on plans without a baseline
+	// (agent-only units, explicit diffs with no SSH, mqtt propagation).
+	Verify    map[string]string `json:"verify,omitempty"`
+	Status    string            `json:"status"` // pending|applying|applied|failed|rolled_back|plan_stale
+	CreatedBy string            `json:"createdBy"`
+	CreatedAt int64             `json:"createdAt"`
+	AppliedAt *int64            `json:"appliedAt,omitempty"`
+	Result    *ApplyResult      `json:"result,omitempty"`
 	// Method NO se persiste: es metadato de la respuesta del POST /api/plans
 	// que indica el escenario detectado (apk|opkg|none|binary) para que el
 	// frontend lo muestre. Vacío en GET /api/plans/{id}.
@@ -60,14 +65,19 @@ func New(d *db.DB) *Manager {
 // CreatePlan genera y persiste un plan a partir del estado deseado.
 // diffFn es la función específica del módulo (AdGuard, WireGuard, ...)
 // que compara desired vs current y devuelve la lista de Ops.
-func (m *Manager) CreatePlan(routerID, resource string, desired json.RawMessage, diff []executor.Op, createdBy string) (*Plan, error) {
+func (m *Manager) CreatePlan(routerID, resource string, desired json.RawMessage, diff []executor.Op, createdBy string, verify map[string]string) (*Plan, error) {
 	id := newID()
 	diffJSON, _ := json.Marshal(diff)
+	verifyJSON := ""
+	if len(verify) > 0 {
+		b, _ := json.Marshal(verify)
+		verifyJSON = string(b)
+	}
 	now := time.Now().Unix()
 	if _, err := m.db.Exec(
-		`INSERT INTO orchestr_plans (id, router_id, resource, desired, diff, status, created_by, created_at)
-		 VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
-		id, routerID, resource, string(desired), string(diffJSON), createdBy, now); err != nil {
+		`INSERT INTO orchestr_plans (id, router_id, resource, desired, diff, verify, status, created_by, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+		id, routerID, resource, string(desired), string(diffJSON), verifyJSON, createdBy, now); err != nil {
 		return nil, fmt.Errorf("insert plan: %w", err)
 	}
 	m.audit(id, "plan", createdBy, fmt.Sprintf("resource=%s ops=%d", resource, len(diff)))
@@ -78,15 +88,16 @@ func (m *Manager) CreatePlan(routerID, resource string, desired json.RawMessage,
 func (m *Manager) GetPlan(id string) (*Plan, error) {
 	var p Plan
 	var desired, diffJSON, status string
+	var verifyJSON *string
 	var createdBy string
 	var createdAt int64
 	var appliedAt *int64
 	var resultJSON *string
 
 	err := m.db.QueryRow(
-		`SELECT id, router_id, resource, desired, diff, status, created_by, created_at, applied_at, result
+		`SELECT id, router_id, resource, desired, diff, verify, status, created_by, created_at, applied_at, result
 		 FROM orchestr_plans WHERE id = ?`, id).Scan(
-		&p.ID, &p.RouterID, &p.Resource, &desired, &diffJSON, &status,
+		&p.ID, &p.RouterID, &p.Resource, &desired, &diffJSON, &verifyJSON, &status,
 		&createdBy, &createdAt, &appliedAt, &resultJSON)
 	if err != nil {
 		return nil, err
@@ -98,6 +109,9 @@ func (m *Manager) GetPlan(id string) (*Plan, error) {
 		p.Desired = json.RawMessage(desired)
 	}
 	json.Unmarshal([]byte(diffJSON), &p.Diff)
+	if verifyJSON != nil && *verifyJSON != "" && *verifyJSON != "null" {
+		_ = json.Unmarshal([]byte(*verifyJSON), &p.Verify)
+	}
 	p.Status = status
 	p.CreatedBy = createdBy
 	p.CreatedAt = createdAt
@@ -196,7 +210,7 @@ func (m *Manager) SetResult(id string, res ApplyResult) error {
 		switch res.Status {
 		case "applied", "rolled_back":
 			final = "rolled_back"
-		case "failed":
+		case "failed", "plan_stale":
 			final = "failed" // el propio rollback no pudo revertir
 		}
 	case "applying":

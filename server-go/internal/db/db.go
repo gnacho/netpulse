@@ -195,6 +195,7 @@ CREATE TABLE IF NOT EXISTS orchestr_plans (
   resource   TEXT NOT NULL,
   desired    TEXT NOT NULL,
   diff       TEXT NOT NULL,
+  verify     TEXT NOT NULL DEFAULT '',
   status     TEXT NOT NULL DEFAULT 'pending',
   created_by TEXT NOT NULL,
   created_at INTEGER NOT NULL,
@@ -703,6 +704,9 @@ func Open(dir string, opts ...OpenOption) (*DB, error) {
 	}
 
 	// Migraciones tolerantes (ALTER solo si falta la columna; errores tragados)
+	// #2466: baseline de configs del plan para rechazar applies sobre estado
+	// que ya cambió (plan_stale). '' = sin baseline (compatibilidad).
+	migrate(sqldb, "orchestr_plans", "verify", "ALTER TABLE orchestr_plans ADD COLUMN verify TEXT NOT NULL DEFAULT ''")
 	migrate(sqldb, "sessions", "ua", "ALTER TABLE sessions ADD COLUMN ua TEXT")
 	migrate(sqldb, "sessions", "user_id", "ALTER TABLE sessions ADD COLUMN user_id INTEGER")
 	// #1334: dueño autenticado e idioma efectivo de la UI por suscripción push.

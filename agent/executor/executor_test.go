@@ -650,6 +650,57 @@ func TestApplyWgCheckFailRollsBack(t *testing.T) {
 	}
 }
 
+func TestDigestConfigIgnoresSecretsAndFormatting(t *testing.T) {
+	a := "package wireless\n\nconfig wifi-iface 'x'\n\toption ssid 'Casa'\n\toption key 'one'\n"
+	b := "package wireless\nconfig wifi-iface 'x'\n option ssid 'Casa'\n option key 'two'\n"
+	if DigestConfig(a) != DigestConfig(b) {
+		t.Fatal("the key option must not change the digest")
+	}
+	c := "package wireless\nconfig wifi-iface 'x'\n option ssid 'Otra'\n option key 'one'\n"
+	if DigestConfig(a) == DigestConfig(c) {
+		t.Fatal("a changed non-secret option must change the digest")
+	}
+	if DigestConfig("") != DigestConfig(" \n\t\n") {
+		t.Fatal("an absent config and a blank export must digest the same")
+	}
+}
+
+func TestApplyWithVerifyRefusesStaleConfigBeforeStaging(t *testing.T) {
+	fr := newFakeRunner()
+	fr.outputs["uci export wireless"] = "package wireless\nconfig wifi-iface 'x'\n option ssid 'Changed'\n"
+	e := &Executor{run: fr, now: time.Now, gwTarget: "192.168.1.1"}
+	ops := []Op{
+		{Kind: "uci_set", Args: map[string]string{"config": "wireless", "section": "x", "option": "ssid", "value": "Casa"}, Desc: "set ssid"},
+		{Kind: "uci_commit", Args: map[string]string{"config": "wireless"}, Desc: "commit"},
+	}
+	want := map[string]string{"wireless": DigestConfig("package wireless\nconfig wifi-iface 'x'\n option ssid 'Casa'\n")}
+
+	res := e.ApplyWithVerify(ops, want)
+	if res.Status != "plan_stale" {
+		t.Fatalf("status = %q, want plan_stale (error=%s)", res.Status, res.Error)
+	}
+	if !strings.Contains(res.Error, "wireless") {
+		t.Fatalf("error should name the stale config, got %q", res.Error)
+	}
+	for _, call := range fr.calls {
+		if strings.HasPrefix(call, "uci set") || strings.Contains(call, "uci import") {
+			t.Fatalf("a stale plan must not write anything, saw %q", call)
+		}
+	}
+}
+
+func TestApplyWithVerifyAppliesWhenTheConfigMatches(t *testing.T) {
+	fr := newFakeRunner()
+	cfg := "package wireless\nconfig wifi-iface 'x'\n option ssid 'Casa'\n"
+	fr.outputs["uci export wireless"] = cfg
+	e := &Executor{run: fr, now: time.Now, gwTarget: "192.168.1.1"}
+	ops := []Op{{Kind: "uci_commit", Args: map[string]string{"config": "wireless"}, Desc: "commit"}}
+	res := e.ApplyWithVerify(ops, map[string]string{"wireless": DigestConfig(cfg)})
+	if res.Status != "applied" {
+		t.Fatalf("status = %q, want applied (error=%s)", res.Status, res.Error)
+	}
+}
+
 func TestAffectedConfigsDedup(t *testing.T) {
 	ops := []Op{
 		{Kind: "uci_set", Args: map[string]string{"config": "dhcp", "section": "s1", "option": "o1", "value": "v1"}},

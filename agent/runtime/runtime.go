@@ -405,8 +405,9 @@ func (a *agent) emit() {
 // ApplyDelegate está puesto) y POSTea el resultado.
 func (a *agent) handleApply(ex *executor.Executor, transport http.RoundTripper, data string) {
 	var payload struct {
-		PlanID string        `json:"plan_id"`
-		Ops    []executor.Op `json:"ops"`
+		PlanID string            `json:"plan_id"`
+		Ops    []executor.Op     `json:"ops"`
+		Verify map[string]string `json:"verify,omitempty"`
 	}
 	if err := jsonUnmarshal(data, &payload); err != nil {
 		a.log.Warn("[netpulse-agent] apply: parse error", "err", err)
@@ -422,14 +423,21 @@ func (a *agent) handleApply(ex *executor.Executor, transport http.RoundTripper, 
 	var result executor.ApplyResult
 	delegated := false
 	if a.opts.ApplyDelegate != nil {
-		if r, ok := a.opts.ApplyDelegate(payload.Ops); ok {
+		if cfg, stale := ex.CheckVerify(payload.Verify); stale {
+			result = executor.ApplyResult{
+				Status: "plan_stale",
+				Error:  fmt.Sprintf("config %s changed since the plan was created", cfg),
+			}
+			delegated = true
+			a.log.Info("[netpulse-agent] apply refused: plan stale", "plan_id", payload.PlanID, "config", cfg)
+		} else if r, ok := a.opts.ApplyDelegate(payload.Ops); ok {
 			result = r
 			delegated = true
 			a.log.Info("[netpulse-agent] apply delegado a NetGrip", "plan_id", payload.PlanID, "status", result.Status, "ms", result.DurationMs)
 		}
 	}
 	if !delegated {
-		result = ex.Apply(payload.Ops)
+		result = ex.ApplyWithVerify(payload.Ops, payload.Verify)
 		a.log.Info("[netpulse-agent] apply executed by agent", "plan_id", payload.PlanID, "status", result.Status, "ms", result.DurationMs)
 	}
 

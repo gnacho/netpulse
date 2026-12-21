@@ -35,6 +35,12 @@ type serverOption func(*serverOptions)
 
 type serverOptions struct {
 	wrap func(http.Handler) http.Handler
+	pool httpapi.SSHRunner
+}
+
+// withPool injects the SSH runner the plan-verify baseline uses (#2466).
+func withPool(pool httpapi.SSHRunner) serverOption {
+	return func(o *serverOptions) { o.pool = pool }
 }
 
 // withHandlerWrap envuelve el handler completo: lo usan los tests que
@@ -84,9 +90,17 @@ func newSSEPlanServer(t *testing.T, ov *adapters.Overview, opts ...serverOption)
 		User: "netpulse", Pass: "broker-pass", Instance: "netpulse",
 		Interval: 60 * time.Second,
 	}, "test", nil, false)
+	var so serverOptions
+	for _, opt := range opts {
+		opt(&so)
+	}
+	pool := httpapi.SSHRunner(fakeProbeSSH{})
+	if so.pool != nil {
+		pool = so.pool
+	}
 	handler := httpapi.NewHandler(httpapi.Deps{
 		Config: cfg, DB: d, Adapter: adapters.NewDemo(), Hub: hub, Secret: secret,
-		Agents: reg, Pool: fakeProbeSSH{}, Started: time.Now(),
+		Agents: reg, Pool: pool, Started: time.Now(),
 		TokenStore:   apitoken.NewStore(d, secret),
 		ConfigBackup: configBackup,
 		Orchestr:     orchestr.New(d),
@@ -94,10 +108,6 @@ func newSSEPlanServer(t *testing.T, ov *adapters.Overview, opts ...serverOption)
 		MQTT:         mqttMgr,
 		LastOverview: func() *adapters.Overview { return ov },
 	})
-	var so serverOptions
-	for _, opt := range opts {
-		opt(&so)
-	}
 	var served http.Handler = handler
 	if so.wrap != nil {
 		served = so.wrap(handler)

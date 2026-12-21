@@ -916,6 +916,7 @@ function PlanStatusBadge({ status }: { status: string }) {
     applied: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
     failed: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
     rolled_back: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+    plan_stale: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
   }
   return (
     <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${colors[status] || colors.pending}`}>
