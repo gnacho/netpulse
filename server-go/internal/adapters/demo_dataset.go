@@ -41,7 +41,14 @@ func canonRouters() []Router {
 	return []Router{
 		{ID: "flint2", Name: "Gateway", Model: "GL.iNet Flint 2 (GL-MT6000)", ModelShort: "GL.iNet Flint 2",
 			Role: "Gateway principal", RoleBadge: "Principal", IP: "192.168.8.1", Status: "online",
-			Health: 98, CPU: iptr(23), RAM: iptr(41), Temp: iptr(54), Uptime: "32d 14h", Clients: 26,
+			// #2269/#2472: la flota del canon está repartida en dos sitios. Los
+			// cuatro de casa comparten "Casa"; el quinto vive en otro sitio y se
+			// llega a él por el túnel, que es lo que #2439 dibuja como arista.
+			Site: "Casa",
+			// LanSubnet solo en quien ENRUTA su LAN: los APs son bridge y
+			// declararla en ellos marcaría la subred como compartida (#2270).
+			LanSubnet: "192.168.8.0/24",
+			Health:    98, CPU: iptr(23), RAM: iptr(41), Temp: iptr(54), Uptime: "32d 14h", Clients: 26,
 			Backhaul: "cable",
 			// #2343: dos conexiones a Internet (la fibra activa y un 5G de
 			// respaldo en espera) para que el mapa enseñe el WAN de respaldo.
@@ -55,6 +62,7 @@ func canonRouters() []Router {
 			Sparkline: []float64{8, 6, 5, 5, 6, 9, 18, 32, 41, 38, 35, 44, 52, 48, 45, 55, 68, 84, 96, 120, 150, 110, 84, 40}},
 		{ID: "living", Name: "Salón", Model: "OpenWrt AP (Xiaomi AX3000T)", ModelShort: "Xiaomi AX3000T",
 			Role: "Punto de acceso", RoleBadge: "AP", IP: "192.168.8.2", Status: "online",
+			Site:   "Casa",
 			Health: 95, CPU: iptr(12), RAM: iptr(38), Temp: iptr(47), Uptime: "32d 14h", Clients: 20,
 			Backhaul: "cable",
 			// Uplink cableado al gateway identificado por LLDP (sufijo "· LLDP")
@@ -62,6 +70,7 @@ func canonRouters() []Router {
 			Sparkline: []float64{4, 3, 3, 2, 3, 5, 10, 22, 28, 26, 24, 30, 38, 35, 33, 42, 55, 72, 88, 105, 132, 92, 61, 28}},
 		{ID: "estudio", Name: "Estudio", Model: "OpenWrt (NanoPi R4S)", ModelShort: "NanoPi R4S",
 			Role: "AP + switch", RoleBadge: "AP", IP: "192.168.8.3", Status: "online",
+			Site:   "Casa",
 			Health: 92, CPU: iptr(18), RAM: iptr(44), Temp: iptr(51), Uptime: "11d 3h", Clients: 8,
 			Backhaul: "cable",
 			// Uplink cableado al gateway identificado por LLDP (sufijo "· LLDP")
@@ -70,9 +79,22 @@ func canonRouters() []Router {
 		// Patio: único AP con uplink inalámbrico del dataset (backhaul "wifi").
 		{ID: "patio", Name: "Patio", Model: "OpenWrt (TP-Link EAP225)", ModelShort: "TP-Link EAP225",
 			Role: "AP exterior", RoleBadge: "AP", IP: "192.168.8.4", Status: "warn",
+			Site:   "Casa",
 			Health: 68, CPU: iptr(31), RAM: iptr(57), Temp: iptr(71), Uptime: "4d 2h", Clients: 5, HotMetric: "temp",
 			Backhaul:  "wifi",
 			Sparkline: []float64{1, 1, 1, 1, 1, 2, 3, 5, 7, 8, 8, 9, 10, 9, 8, 9, 11, 12, 13, 12, 9, 6, 4, 2}},
+		// #2472: la unidad del segundo sitio. Es el gateway DE SU sitio
+		// (RoleBadge "Principal", su propia LAN), y hasta aquí no llega por un
+		// cable sino por el túnel WireGuard "Casa familia": su LanSubnet es la
+		// red que ese peer enruta, que es como matchSitePeers empareja los dos
+		// extremos. Sin ella, toda la cadena #2461 -> #2468 -> #2439 era
+		// indemostrable en la demo.
+		{ID: "familia", Name: "Casa familia", Model: "GL.iNet Beryl AX (GL-MT3000)", ModelShort: "GL.iNet Beryl AX",
+			Role: "Gateway del sitio", RoleBadge: "Principal", IP: "192.168.20.1", Status: "online",
+			Health: 91, CPU: iptr(16), RAM: iptr(39), Temp: iptr(49), Uptime: "19d 7h", Clients: 3,
+			Backhaul: "cable",
+			Site:     "Casa familia", LanSubnet: "192.168.20.0/24",
+			Sparkline: []float64{3, 2, 2, 2, 3, 4, 6, 9, 12, 14, 13, 12, 15, 17, 16, 14, 18, 22, 26, 24, 19, 13, 8, 5}},
 	}
 }
 
@@ -159,8 +181,11 @@ func canonAdguard() AdGuardStats {
 }
 
 func canonWireguard() WireGuardStats {
-	return WireGuardStats{
+	stats := WireGuardStats{
 		Interface: "wg0", Subnet: "10.0.0.1/24", Status: "active",
+		// RouterID: WireGuard se sondea en el gateway, y matchSitePeers lo
+		// necesita para no pintar un túnel de una unidad a sí misma.
+		RouterID: "flint2",
 		// Key: identificador estable del peer (#1441). En el demo son ids sintéticos
 		// legibles para no parecer secretos ante el escáner (gitleaks).
 		// Urgent: el túnel site-to-site es el único que avisa si se cae; los
@@ -170,9 +195,20 @@ func canonWireguard() WireGuardStats {
 			{ID: "macbook-air", Key: "demo-macbook-air", Name: "MacBook Air", Type: "portatil", TunnelIP: "10.0.0.3", Active: true, LastHandshake: "hace 1 min", Rx: "640 MB", Tx: "88 MB"},
 			{ID: "ipad-air", Key: "demo-ipad-air", Name: "iPad Air", Type: "tablet", TunnelIP: "10.0.0.4", Active: false, LastHandshake: "hace 2 días", Rx: "3,1 GB", Tx: "402 MB"},
 			{ID: "portatil-trabajo", Key: "demo-portatil-trabajo", Name: "Portátil trabajo", Type: "portatil", TunnelIP: "10.0.0.5", Active: false, LastHandshake: "hace 6 h", Rx: "812 MB", Tx: "121 MB"},
-			{ID: "casa-familia", Key: "demo-casa-familia", Name: "Casa familia", Type: "sitio", TunnelIP: "10.0.0.6", Active: false, LastHandshake: "hace 9 días", Rx: "12 GB", Tx: "4,2 GB", Urgent: true},
+			// #2472: el túnel de sitio está EN PIE y enruta la LAN de la unidad
+			// remota. Estaba caído hace nueve días, lo que dejaba la mitad
+			// interesante sin enseñar: con el túnel roto no hay datos del otro
+			// lado que dibujar. Las caídas las siguen demostrando los dos peers
+			// de cliente que sí están caídos.
+			{ID: "casa-familia", Key: "demo-casa-familia", Name: "Casa familia", Type: "sitio", TunnelIP: "10.0.0.6", Active: true, LastHandshake: "hace 24 s", Rx: "12 GB", Tx: "4,2 GB", Urgent: true,
+				Networks: []string{"192.168.20.0/24"}},
 		},
 	}
+	// El id de la unidad al otro extremo NO se escribe a mano: lo resuelve la
+	// MISMA función que en producción, así que si el casado se rompe, la demo
+	// se rompe con él en vez de seguir enseñando un enlace que ya no se infiere.
+	matchSitePeers(&stats, canonRouters())
+	return stats
 }
 
 // alertText: pareja de textos de una alerta demo en es/en (issue #239). El
@@ -571,7 +607,29 @@ func canonAllDevices() []Device {
 	out := canonDevices()
 	out = append(out, additionalDevices()...)
 	out = append(out, topologyDevices()...)
+	out = append(out, remoteSiteDevices()...)
 	return out
+}
+
+// remoteSiteDevices (#2472): los clientes del segundo sitio, detrás del túnel.
+// Sin ellos el sitio remoto sería una caja sola, y lo que hace que un sitio sea
+// un sitio es que hay gente usándolo: son los que convierten "se ha caído un
+// enlace" en "se ha quedado sin red la casa de la familia".
+func remoteSiteDevices() []Device {
+	return []Device{
+		withDetails(devExtra(Device{ID: "fire-tv-familia", Name: "Fire TV", Type: "tv", Manufacturer: "Amazon",
+			IP: "192.168.20.42", MAC: macaddr.MustParse("FC:65:DE:3A:71:08"), RouterID: "familia", Band: "5 GHz",
+			SignalDbm: iptr(-57), TrafficMbps: 11.3, Online: true}, 37, 0),
+			"fire-tv", "renueva en 9 h 12 min", 120, "16 GB", "740 MB", true, "tv", ""),
+		withDetails(devExtra(Device{ID: "ipad-mini-familia", Name: "iPad mini", Type: "tablet", Manufacturer: "Apple",
+			IP: "192.168.20.47", MAC: macaddr.MustParse("DC:2B:2A:64:9F:15"), RouterID: "familia", Band: "5 GHz",
+			SignalDbm: iptr(-61), TrafficMbps: 1.8, Online: true}, 41, 0),
+			"ipad-mini", "renueva en 4 h 05 min", 95, "3,4 GB", "280 MB", true, "tablets", ""),
+		withDetails(devExtra(Device{ID: "echo-dot-familia", Name: "Echo Dot", Type: "iot", Manufacturer: "Amazon",
+			IP: "192.168.20.53", MAC: macaddr.MustParse("44:65:0D:12:C7:B3"), RouterID: "familia", Band: "2,4 GHz",
+			SignalDbm: iptr(-66), TrafficMbps: 0.3, Online: true}, 43, 0),
+			"echo-dot", "renueva en 11 h 30 min", 80, "420 MB", "61 MB", true, "iot", ""),
+	}
 }
 
 // topologyDevices: fixtures NUEVAS de topología v5 (mockup aprobado

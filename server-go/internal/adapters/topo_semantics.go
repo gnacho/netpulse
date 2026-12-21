@@ -844,11 +844,18 @@ func BuildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, d
 	// urgentes primero, igual que el orden de slots del mapa (urgentes
 	// activos → activos → urgentes caídos → caídos): los 4 enlaces del
 	// servidor tienen que ser exactamente los 4 nodos que el front dibuja.
+	//
+	// #2439/#2472: un túnel contra una unidad de la flota NO es uno de esos
+	// nodos desde que el mapa lo dibuja como la arista entre las dos unidades.
+	// Mandarlo igual rompía la promesa de la frase anterior y hacía que el
+	// contrato contase el mismo túnel dos veces: una como enlace de la unidad
+	// y otra como hoja colgando de Internet. Se destapó al dar un sitio remoto
+	// a la demo, porque hasta entonces su único túnel de sitio estaba caído.
 	n := 0
 	for pass := 0; pass < 2 && n < maxTopoPeerChips; pass++ {
 		wantUrgent := pass == 0
 		for _, p := range wg.Peers {
-			if !p.Active || p.Urgent != wantUrgent {
+			if !p.Active || p.Urgent != wantUrgent || p.SiteRouterID != "" {
 				continue
 			}
 			if n >= maxTopoPeerChips {

@@ -32,6 +32,10 @@ func TestTopoSemanticsGoldenCanon(t *testing.T) {
 		{From: "flint2", To: "living", Kind: "uplink", Port: "lan1"},
 		{From: "flint2", To: "estudio", Kind: "uplink", Port: "lan2"},
 		{From: "flint2", To: "patio", Kind: "uplink"},
+		// #2472: la unidad del segundo sitio. Hoy cuelga del gateway como una
+		// más porque el layout sigue siendo de una sola raíz (#2438); lo que
+		// la distingue es que su enlace es el túnel, no un cable.
+		{From: "flint2", To: "familia", Kind: "uplink"},
 		{From: "flint2", To: "dist-flint2-lan3", Kind: "dist", Port: "lan3"},
 		{From: "living", To: "dist-living-lan3", Kind: "dist", Port: "lan3"},
 		{From: "flint2", To: "nas-synology", Kind: "wired", Port: "lan4"},
@@ -80,6 +84,10 @@ func TestTopoSemanticsGoldenCanon(t *testing.T) {
 			"nest-mini", "enchufe-ventilador", "sonos-one"},
 		"patio": {"robot-aspirador", "camara-porche", "camara-jardin",
 			"sensor-riego", "enchufe-calefactor"},
+		// #2472: los clientes del segundo sitio cuelgan de SU unidad, no del
+		// gateway de casa. Es lo que hace que una caída del túnel se lea como
+		// "se queda sin red la casa de la familia" y no como cuatro cajas sueltas.
+		"familia": {"fire-tv-familia", "ipad-mini-familia", "echo-dot-familia"},
 	}
 	if !reflect.DeepEqual(sem.Rings, wantRings) {
 		t.Fatalf("rings:\n got: %+v\nwant: %+v", sem.Rings, wantRings)
@@ -1021,5 +1029,51 @@ func TestTopoSemanticsWanPeerByIPWins(t *testing.T) {
 	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "123.113.96.1", nil, nil, nil)
 	if sem.WanPeer != "brasa" {
 		t.Fatalf("WanPeer %q, want brasa (el match por IP manda)", sem.WanPeer)
+	}
+}
+
+// #2439/#2472: el contrato no puede mandar un enlace WG hacia un peer que el
+// mapa ya dibuja como la arista entre dos unidades. El comentario del bucle
+// promete que esos enlaces son exactamente los nodos que el front pinta, y
+// desde que el túnel de sitio dejó de ser una hoja esa promesa se rompía: el
+// mismo túnel salía contado dos veces, como enlace de la unidad y como hoja
+// colgando de Internet.
+func TestTopoSemanticsSitePeerNoEsHoja(t *testing.T) {
+	routers := []Router{
+		{ID: "gw", RoleBadge: "Principal", LanSubnet: "192.168.1.0/24"},
+		{ID: "remoto", RoleBadge: "Principal", LanSubnet: "192.168.20.0/24"},
+	}
+	wg := WireGuardStats{
+		RouterID: "gw",
+		Peers: []WGPeer{
+			{ID: "movil", Active: true},
+			{ID: "sitio", Active: true, Urgent: true, Networks: []string{"192.168.20.0/24"}},
+		},
+	}
+	matchSitePeers(&wg, routers)
+	if wg.Peers[1].SiteRouterID != "remoto" {
+		t.Fatalf("el emparejamiento es premisa de este test: %q", wg.Peers[1].SiteRouterID)
+	}
+
+	sem := BuildTopoSemantics(routers, nil, wg, nil, "", nil, nil, nil)
+	var hojas []string
+	for _, l := range sem.Links {
+		if l.Kind == "wg" {
+			hojas = append(hojas, l.From)
+		}
+	}
+	if !reflect.DeepEqual(hojas, []string{"peer-movil"}) {
+		t.Fatalf("hojas wg: %v (el túnel de sitio no es una de ellas)", hojas)
+	}
+	// Y la unidad remota sigue estando, con su enlace: quitar la hoja no puede
+	// borrar el otro extremo del mapa.
+	var visto bool
+	for _, l := range sem.Links {
+		if l.From == "gw" && l.To == "remoto" {
+			visto = true
+		}
+	}
+	if !visto {
+		t.Fatal("la unidad remota se quedó sin enlace")
 	}
 }

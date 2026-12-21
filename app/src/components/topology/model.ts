@@ -184,6 +184,15 @@ export interface TopoLink {
   /** posición de la etiqueta del enlace (sin etiqueta si label='') */
   lx: number
   ly: number
+  /**
+   * #2472: hacia dónde CRECE el texto desde (lx, ly). Las etiquetas de los
+   * uplinks salían todas ancladas por la izquierda, así que las de los
+   * enlaces que bajan hacia la izquierda se metían encima de su vecina: con
+   * cuatro unidades eran 7 px y pasaba desapercibido, con la quinta son 66 y
+   * el texto queda ilegible en la portada. Anclando cada una al lado por el
+   * que se aleja del padre, el texto crece hacia fuera del abanico.
+   */
+  lanchor?: 'start' | 'end'
   label: string
   /** #2343: clave i18n de la etiqueta cuando se traduce (p. ej. WAN de respaldo) */
   labelKey?: string
@@ -1938,20 +1947,28 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       node.router.site?.trim() !== from.router.site?.trim()
     let d = ''
     let lx = 0, ly = 0
+    let lanchor: 'start' | 'end' = 'start'
     if (from) {
       const edge = pos(from.x, from.y, angleTo(from.x, from.y, node.x, node.y), from.r + 2)
       const dx = node.x - edge.x
       const dy = node.y - edge.y
       d = `M ${edge.x} ${edge.y} C ${edge.x + dx * 0.35} ${edge.y + dy * 0.15}, ${node.x - dx * 0.15} ${node.y - dy * 0.35}, ${node.x} ${node.y}`
-      lx = Math.round((edge.x + node.x) / 2)
-      ly = Math.round((edge.y + node.y) / 2)
+      // #2472: al 65% del camino y anclada por el lado hacia el que se aleja
+      // del padre, no en el punto medio anclada siempre por la izquierda. Los
+      // uplinks salen en abanico desde el mismo centro: en el punto medio las
+      // etiquetas caen todas en la misma banda estrecha y el texto de una se
+      // mete encima de la vecina. Con cuatro unidades el solape medido eran 7
+      // px; con la quinta del segundo sitio, 66, y la portada queda ilegible.
+      lx = Math.round(edge.x + dx * 0.65)
+      ly = Math.round(edge.y + dy * 0.65)
+      lanchor = dx < 0 ? 'end' : 'start'
     }
     links.push({
       // #2439: con túnel, `wifi` se apaga aunque la unidad remota tenga
       // backhaul inalámbrico: ese wifi es el suyo, dentro de su sitio, no la
       // forma en que llega hasta aquí.
       id: `uplink-${node.id}`, kind: 'uplink', wifi: isWifi && !tunnelPeer, interSite, tunnel: !!tunnelPeer,
-      d, lx, ly,
+      d, lx, ly, lanchor,
       label,
       width: isSwitch ? 2 : isWifi ? 2 : 3, ...flowFor(Math.max(traffic, isWifi ? 40 : isSwitch ? 60 : 120)),
       from: from?.id ?? 'internet', to: node.id,
@@ -2128,11 +2145,18 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
           // etiqueta en (0,0) y se amontonaba arriba a la izquierda del
           // mapa; va en el punto medio del enlace, como makeUplink.
           const edge = from ? curveEdge(from, node) : null
+          // #2472: la etiqueta va al 65% del camino hacia su unidad, no en el
+          // punto medio. Los uplinks salen en abanico desde el mismo centro,
+          // así que cuanto más lejos del vértice se pongan las etiquetas, más
+          // separadas quedan entre sí; en el punto medio caían todas en la
+          // misma banda estrecha.
+          const lt = 0.65
           return {
             id: `uplink-${node.id}`, kind: 'uplink', wifi: isWifi && !tunnelPeer, interSite, tunnel: !!tunnelPeer,
             d,
-            lx: edge ? Math.round((edge.x + node.x) / 2) : 0,
-            ly: edge ? Math.round((edge.y + node.y) / 2) : 0,
+            lx: edge ? Math.round(edge.x + (node.x - edge.x) * lt) : 0,
+            ly: edge ? Math.round(edge.y + (node.y - edge.y) * lt) : 0,
+            lanchor: edge && node.x < edge.x ? 'end' : 'start',
             label,
             width: isWifi ? 2 : 3, ...flowFor(Math.max(subtreeTraffic(node.id), isWifi ? 40 : 120)),
             from: sl.from, to: sl.to,
