@@ -28,7 +28,7 @@ const probeTimeout = 4 * time.Second
 // ListRouters devuelve la tabla routers ordenada is_gateway DESC,
 // created_at ASC, con is_gateway como booleano.
 func ListRouters(db *sql.DB) []adapters.RouterConfig {
-	rows, err := db.Query("SELECT id, name, host, type, site, is_gateway, agent_only, firmware_target, created_at, snmp_enabled, snmp_community, snmp_port, snmp_poll_interval, agent_interval, ssh_port, temp_threshold, console_polling, disabled, inventory_mode, discovery_overrides, snmp_version, snmp_v3_user, snmp_v3_security_level, snmp_v3_auth_proto, snmp_v3_auth_pass, snmp_v3_priv_proto, snmp_v3_priv_pass FROM routers ORDER BY is_gateway DESC, created_at ASC")
+	rows, err := db.Query("SELECT id, name, host, type, site, is_gateway, agent_only, firmware_target, created_at, snmp_enabled, snmp_community, snmp_port, snmp_poll_interval, agent_interval, poll_interval, ssh_port, temp_threshold, console_polling, disabled, inventory_mode, discovery_overrides, snmp_version, snmp_v3_user, snmp_v3_security_level, snmp_v3_auth_proto, snmp_v3_auth_pass, snmp_v3_priv_proto, snmp_v3_priv_pass FROM routers ORDER BY is_gateway DESC, created_at ASC")
 	if err != nil {
 		return []adapters.RouterConfig{}
 	}
@@ -36,10 +36,10 @@ func ListRouters(db *sql.DB) []adapters.RouterConfig {
 	out := []adapters.RouterConfig{}
 	for rows.Next() {
 		var r adapters.RouterConfig
-		var gw, ao, snmpEn, snmpPort, snmpInterval, agentInterval, sshPort, consolePoll, disabled int
+		var gw, ao, snmpEn, snmpPort, snmpInterval, agentInterval, pollInterval, sshPort, consolePoll, disabled int
 		var name, ft, snmpComm, mode, rawOverrides sql.NullString
 		var tt sql.NullInt64
-		if err := rows.Scan(&r.ID, &name, &r.Host, &r.Type, &r.Site, &gw, &ao, &ft, &r.CreatedAt, &snmpEn, &snmpComm, &snmpPort, &snmpInterval, &agentInterval, &sshPort, &tt, &consolePoll, &disabled, &mode, &rawOverrides,
+		if err := rows.Scan(&r.ID, &name, &r.Host, &r.Type, &r.Site, &gw, &ao, &ft, &r.CreatedAt, &snmpEn, &snmpComm, &snmpPort, &snmpInterval, &agentInterval, &pollInterval, &sshPort, &tt, &consolePoll, &disabled, &mode, &rawOverrides,
 			&r.SnmpVersion, &r.SnmpV3User, &r.SnmpV3SecurityLevel, &r.SnmpV3AuthProto, &r.SnmpV3AuthPass, &r.SnmpV3PrivProto, &r.SnmpV3PrivPass); err != nil {
 			continue
 		}
@@ -75,6 +75,7 @@ func ListRouters(db *sql.DB) []adapters.RouterConfig {
 		r.SnmpPort = snmpPort
 		r.SnmpPollInterval = snmpInterval
 		r.AgentInterval = agentInterval
+		r.PollInterval = pollInterval
 		r.SSHPort = sshPort
 		if tt.Valid {
 			v := int(tt.Int64)
@@ -210,6 +211,9 @@ type AddInput struct {
 	// AgentInterval (#1476): cadencia de push del agente en segundos.
 	// 0 = el default del agente (30 s).
 	AgentInterval int
+	// PollInterval (#2444): cadencia del sondeo SSH de la unidad en segundos.
+	// 0 = sigue el global NETPULSE_POLL_INTERVAL.
+	PollInterval int
 	// SSHPort (issue #605): puerto SSH del router (dropbear en puerto no
 	// estándar). 0/ausente → 22.
 	SSHPort int
@@ -303,9 +307,15 @@ func AddRouter(db *sql.DB, in AddInput) (adapters.RouterConfig, error) {
 	if in.ConsolePolling != nil && !*in.ConsolePolling {
 		consolePoll = 0
 	}
+	// #2444: 0 = sigue el global, que es el default de la columna. Un alta no
+	// ofrece el campo todavía, pero la fila no depende de eso.
+	pollInterval := in.PollInterval
+	if pollInterval < 0 {
+		pollInterval = 0
+	}
 	if _, err := tx.Exec(
-		"INSERT INTO routers (id, name, host, type, site, is_gateway, agent_only, firmware_target, created_at, snmp_enabled, snmp_community, snmp_port, snmp_poll_interval, agent_interval, ssh_port, console_polling, inventory_mode, snmp_version, snmp_v3_user, snmp_v3_security_level, snmp_v3_auth_proto, snmp_v3_auth_pass, snmp_v3_priv_proto, snmp_v3_priv_pass) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		id, name, in.Host, in.Type, in.Site, gw, ao, in.FirmwareTarget, now, snmpEn, in.SnmpCommunity, snmpPort, snmpInterval, in.AgentInterval, sshPort, consolePoll, mode,
+		"INSERT INTO routers (id, name, host, type, site, is_gateway, agent_only, firmware_target, created_at, snmp_enabled, snmp_community, snmp_port, snmp_poll_interval, agent_interval, poll_interval, ssh_port, console_polling, inventory_mode, snmp_version, snmp_v3_user, snmp_v3_security_level, snmp_v3_auth_proto, snmp_v3_auth_pass, snmp_v3_priv_proto, snmp_v3_priv_pass) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		id, name, in.Host, in.Type, in.Site, gw, ao, in.FirmwareTarget, now, snmpEn, in.SnmpCommunity, snmpPort, snmpInterval, in.AgentInterval, pollInterval, sshPort, consolePoll, mode,
 		snmpVersion, in.SnmpV3User, snmpSecLevel, snmpAuthProto, in.SnmpV3AuthPass, snmpPrivProto, in.SnmpV3PrivPass,
 	); err != nil {
 		return adapters.RouterConfig{}, err
@@ -357,6 +367,9 @@ type UpdateInput struct {
 	SnmpCommunity    *string
 	SnmpPort         *int
 	SnmpPollInterval *int // issue #414
+	// PollInterval (#2444): cadencia de sondeo de la unidad en segundos.
+	// nil = no tocar; <= 0 = volver al global NETPULSE_POLL_INTERVAL.
+	PollInterval *int
 	// SNMPv3 (#2042): nil = no tocar. "" en los passphrases los borra.
 	SnmpVersion         *string
 	SnmpV3User          *string
@@ -491,6 +504,16 @@ func UpdateRouter(db *sql.DB, id string, in UpdateInput) (adapters.RouterConfig,
 			v = 60
 		}
 		sets = append(sets, "snmp_poll_interval = ?")
+		args = append(args, v)
+	}
+	if in.PollInterval != nil {
+		// #2444: <= 0 = seguir el global, que es lo que significa 0 en la
+		// columna. No hay default propio que imponer aquí.
+		v := *in.PollInterval
+		if v < 0 {
+			v = 0
+		}
+		sets = append(sets, "poll_interval = ?")
 		args = append(args, v)
 	}
 	// #2042: versión y credenciales USM. Los valores llegan ya validados por

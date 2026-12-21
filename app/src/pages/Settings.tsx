@@ -352,6 +352,9 @@ interface ConfigRouter {
   snmp_v3_priv_pass_set: boolean
   snmp_port: number
   snmp_poll_interval: number
+  // #2444: cadencia de sondeo de ESTA unidad en segundos. Ausente o 0 = sigue
+  // la global (el servidor omite el campo cuando vale 0).
+  poll_interval?: number
   ssh_port?: number
   temp_threshold?: number | null
   console_polling?: boolean
@@ -588,6 +591,7 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
   const [editSnmpCommunityTouched, setEditSnmpCommunityTouched] = useState(false)
   const [editSnmpPort, setEditSnmpPort] = useState(161)
   const [editSnmpPollInterval, setEditSnmpPollInterval] = useState(60)
+  const [editPollInterval, setEditPollInterval] = useState('')
   const [editSshPort, setEditSshPort] = useState(22)
   const [editTempThreshold, setEditTempThreshold] = useState('')
   const [editSubmitting, setEditSubmitting] = useState(false)
@@ -851,6 +855,8 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
     setEditSnmpCommunityTouched(false)
     setEditSnmpPort(r.snmp_port ?? 161)
     setEditSnmpPollInterval(r.snmp_poll_interval ?? 60)
+    // #2444: vacío = sigue la cadencia global, que es lo que significa 0.
+    setEditPollInterval(r.poll_interval ? String(r.poll_interval) : '')
     setEditSshPort(r.ssh_port ?? 22)
     setEditTempThreshold(r.temp_threshold != null ? String(r.temp_threshold) : '')
     setError(null)
@@ -887,6 +893,7 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
           snmp_v3_priv_pass: editSnmpVersion === '3' && editSnmpV3PrivPassTouched ? editSnmpV3PrivPass : undefined,
           snmp_port: editSnmpPort,
           snmp_poll_interval: editSnmpPollInterval,
+          poll_interval: editPollInterval.trim() === '' ? 0 : Number(editPollInterval),
           ssh_port: editSshPort,
           temp_threshold: editTempThreshold.trim() === '' ? 0 : Number(editTempThreshold),
           console_polling: editConsolePolling,
@@ -1359,6 +1366,23 @@ function RoutersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => v
                   aria-label={t('settings.routers.sshPort')}
                   title={t('settings.routers.sshPortHint')}
                   className="rounded-lg border border-border bg-elevated px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="poll-interval" className="mb-1 flex items-center gap-1 text-caption font-medium uppercase tracking-[0.06em] text-text-muted">
+                  {t('settings.routers.pollInterval')}
+                  <InfoTip text={t('settings.routers.pollIntervalHint')} />
+                </label>
+                <input
+                  id="poll-interval"
+                  type="number"
+                  min={10}
+                  max={86400}
+                  value={editPollInterval}
+                  onChange={(e) => setEditPollInterval(e.target.value)}
+                  placeholder={t('settings.routers.pollIntervalPlaceholder')}
+                  aria-label={t('settings.routers.pollInterval')}
+                  className="w-full rounded-lg border border-border bg-elevated px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
                 />
               </div>
               <div>

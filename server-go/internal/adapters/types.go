@@ -1282,6 +1282,12 @@ type RouterConfig struct {
 	SnmpCommunity    string `json:"snmp_community,omitempty"`
 	SnmpPort         int    `json:"snmp_port,omitempty"`
 	SnmpPollInterval int    `json:"snmp_poll_interval,omitempty"` // segundos; 0 → default 60
+	// PollInterval (#2444): cadencia del sondeo SSH de ESTA unidad, en
+	// segundos. 0 = sigue el global NETPULSE_POLL_INTERVAL. Existe para los
+	// equipos detrás de una conexión medida: bajar la frecuencia de uno solo
+	// sin ralentizar la flota. No toca al agente, que empuja con su propia
+	// cadencia, ni a SNMP, que ya tiene SnmpPollInterval desde #414.
+	PollInterval int `json:"poll_interval,omitempty"`
 	// SnmpVersion (#2042): "1", "2c" (default) o "3". Con "3" la comunidad
 	// no se usa y mandan los campos USM de abajo.
 	SnmpVersion string `json:"snmp_version,omitempty"`

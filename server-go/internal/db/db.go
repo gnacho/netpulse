@@ -773,6 +773,13 @@ func Open(dir string, opts ...OpenOption) (*DB, error) {
 	migrate(sqldb, "routers", "snmp_v3_priv_proto", "ALTER TABLE routers ADD COLUMN snmp_v3_priv_proto TEXT NOT NULL DEFAULT 'AES'")
 	migrate(sqldb, "routers", "snmp_v3_priv_pass", "ALTER TABLE routers ADD COLUMN snmp_v3_priv_pass TEXT NOT NULL DEFAULT ''")
 	migrate(sqldb, "routers", "agent_interval", "ALTER TABLE routers ADD COLUMN agent_interval INTEGER NOT NULL DEFAULT 0")
+	// #2444: cadencia de sondeo por unidad, en segundos. DEFAULT 0 = sigue el
+	// global NETPULSE_POLL_INTERVAL, así que las filas existentes no cambian de
+	// comportamiento. Misma convención que snmp_poll_interval, que ya hace esto
+	// desde #414 pero solo para SNMP: un equipo detrás de una conexión medida
+	// (5G con tope de 2 GB/mes) necesita bajar la frecuencia de SU sondeo sin
+	// ralentizar la flota entera.
+	migrate(sqldb, "routers", "poll_interval", "ALTER TABLE routers ADD COLUMN poll_interval INTEGER NOT NULL DEFAULT 0")
 	// issue #605: puerto SSH por router (dropbear en puerto no estándar).
 	migrate(sqldb, "routers", "ssh_port", "ALTER TABLE routers ADD COLUMN ssh_port INTEGER NOT NULL DEFAULT 22")
 	// issue #1085: pausa de una unidad de flota (sin sondeo ni alertas, con
