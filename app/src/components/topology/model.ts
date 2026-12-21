@@ -2531,7 +2531,15 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       })
     })
   }
-  for (const node of [...apNodes, ...switchNodes]) {
+  /**
+   * Fila de uplink de una unidad de flota.
+   *
+   * `padre` solo se pasa para las unidades de un sitio remoto: ahí el padre no
+   * es el gateway de aquí sino la raíz de SU sitio, y `uplinkParentName` cae
+   * al gateway cuando la semántica no dice otra cosa, que es lo que pasa con
+   * una flota repartida.
+   */
+  const filaUplink = (node: RouterNode, padre?: RouterNode) => {
     // #1384: el uplink lo lista TODA unidad de flota no-gateway, no solo los
     // APs: el switch gestionado (roleBadge SW) también cuelga del gateway y
     // su enlace (p. ej. Flint2 <-> KP-9000 a 2,5 Gbps) estaba en el mapa y
@@ -2544,7 +2552,10 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
     // medida en una boca que no existe.
     const tunnelPeer = tunnelPeerByRouter.get(node.router.id)
     backhauls.push({
-      id: `uplink-${node.id}`, a: `${uplinkParentName(node.id)}${uplinkPortSuffix(node.id)}`, b: node.router.name, kind: 'uplink',
+      id: `uplink-${node.id}`,
+      a: padre ? padre.router.name : `${uplinkParentName(node.id)}${uplinkPortSuffix(node.id)}`,
+      b: node.router.name,
+      kind: 'uplink',
       type: tunnelPeer ? 'topology.links.siteTunnel' : isWifi ? 'topology.links.wifiUplink' : 'common.cable',
       // El contrato no trae señal del backhaul de un AP, así que no se
       // afirma ninguna. La velocidad sí cuando el padre la midió en esa
@@ -2564,6 +2575,17 @@ export function buildTopologyModel({ routers, devices, wan, wireguard, distribut
       spark: node.router.sparkline,
       sparkColor: tunnelPeer && !tunnelPeer.active ? COLOR.danger : isWifi ? COLOR.warn : COLOR.accent,
     })
+  }
+  for (const node of [...apNodes, ...switchNodes]) filaUplink(node)
+  // #2438: las unidades de un sitio remoto también. Al agruparlas fuera de
+  // `apNodes` (primera mitad de la issue) se cayeron de esta tabla sin que
+  // nadie lo notara, y con ellas el ÚNICO sitio donde se lee que el túnel de
+  // una sede está caído: en el mapa es una arista de color, aquí es una fila
+  // con su estado. Medido en el escenario de dos sitios: 7 filas antes de
+  // etiquetar los sitios, 3 después.
+  for (const g of siteGroups) {
+    filaUplink(g.root) // su uplink es el túnel hasta aquí
+    for (const u of g.units) filaUplink(u, g.root)
   }
   // D7: enlaces de distribución — el mapa ya los dibuja (dist-*) y
   // activeLinkCount los cuenta; la tabla también los lista.

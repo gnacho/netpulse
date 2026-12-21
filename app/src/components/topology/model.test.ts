@@ -918,5 +918,35 @@ test('#2438: dos sitios grandes tampoco se pisan el recinto', () => {
   }
 })
 
+test('#2438: las unidades de un sitio remoto siguen listadas en la tabla de enlaces', () => {
+  // Regresión introducida por la PRIMERA mitad de la issue (e80636bf): al
+  // sacar esas unidades de `apNodes` para agruparlas, se cayeron del bucle que
+  // llena la tabla. Medido: 7 filas con la flota sin etiquetar, 3 en cuanto se
+  // etiquetaban los sitios. Y lo que desaparecía era precisamente la fila del
+  // túnel de cada sede, que es donde se lee si está caído.
+  const m = buildTopologyModel({ routers: dosSitios, devices: dosSitiosDevices, wan, wireguard: wg })
+  const ids = m.backhauls.map((b) => b.id)
+  for (const esperado of ['uplink-fam-gw', 'uplink-fam-ap', 'uplink-ofi-a', 'uplink-ofi-b']) {
+    assert.ok(ids.includes(esperado), `falta ${esperado} en la tabla: ${ids.join(' ')}`)
+  }
+  // Y el mismo recuento que tendría la flota sin etiquetas de sitio: agrupar
+  // es una decisión de DIBUJO y no puede quitar filas de una lista.
+  const sinEtiquetas = buildTopologyModel({
+    routers: dosSitios.map((r) => ({ ...r, site: undefined })),
+    devices: dosSitiosDevices,
+    wan,
+    wireguard: wg,
+  })
+  assert.equal(m.backhauls.length, sinEtiquetas.backhauls.length, 'etiquetar los sitios no puede perder enlaces')
+})
 
-
+test('#2438: en la tabla, un AP remoto cuelga de la raíz de SU sitio', () => {
+  const m = buildTopologyModel({ routers: dosSitios, devices: dosSitiosDevices, wan, wireguard: wg })
+  const fila = m.backhauls.find((b) => b.id === 'uplink-ofi-b')
+  assert.equal(fila?.b, 'Oficina B')
+  // Sin esto la tabla decía "Gateway ↔ Oficina B": el gateway de aquí no es
+  // por donde entra un AP que está en otro edificio, igual que el mapa dejó
+  // de dibujarlo colgando de él.
+  assert.equal(fila?.a, 'Oficina A', `la fila dice que entra por ${fila?.a}`)
+  assert.equal(m.backhauls.find((b) => b.id === 'uplink-fam-ap')?.a, 'Familia GW')
+})
