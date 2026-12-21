@@ -1,0 +1,347 @@
+{
+ "ok": true,
+ "registration": {
+  "registration": 1,
+  "radio_ifs": [
+   8
+  ],
+  "roaming": false,
+  "plmn": {
+   "mcc": 222,
+   "mnc": 88,
+   "description": "WINDTRE",
+   "mnc_digits": 2
+  }
+ },
+ "registration_detail": null,
+ "signal": {
+  "_result": {
+   "result": 0,
+   "error": 0
+  },
+  "lte": {
+   "rssi": -63.1,
+   "rsrq": -10.5,
+   "rsrp": -95.4,
+   "snr": 100
+  }
+ },
+ "cells": {
+  "_result": {
+   "result": 0,
+   "error": 0
+  },
+  "lte_intra": {
+   "ue_idle": 0,
+   "plmn": "222/88",
+   "tac": 10997,
+   "global_cell_id": 31244560,
+   "earfcn": 3350,
+   "serving_cell_id": 211,
+   "resel_priority": 0,
+   "s_non_intra_search": 0,
+   "thresh_serving_low": 0,
+   "s_intra_search": 0,
+   "cells": [
+    {
+     "pci": 211,
+     "rsrq": -105,
+     "rsrp": -954,
+     "rssi": -631,
+     "srxlev": 0
+    }
+   ]
+  },
+  "lte_inter": {
+   "ue_idle": 0,
+   "freqs": [
+    {
+     "earfcn": 1650,
+     "thresh_low": 0,
+     "thresh_high": 0,
+     "resel_priority": 0,
+     "cells": [
+      {
+       "pci": 499,
+       "rsrq": -121,
+       "rsrp": -830,
+       "rssi": -604,
+       "srxlev": 0
+      },
+      {
+       "pci": 468,
+       "rsrq": -200,
+       "rsrp": -912,
+       "rssi": -604,
+       "srxlev": 0
+      },
+      {
+       "pci": 23,
+       "rsrq": -200,
+       "rsrp": -907,
+       "rssi": -612,
+       "srxlev": 0
+      },
+      {
+       "pci": 144,
+       "rsrq": -164,
+       "rsrp": -870,
+       "rssi": -604,
+       "srxlev": 0
+      }
+     ]
+    },
+    {
+     "earfcn": 100,
+     "thresh_low": 0,
+     "thresh_high": 0,
+     "resel_priority": 0,
+     "cells": [
+      {
+       "pci": 499,
+       "rsrq": -127,
+       "rsrp": -793,
+       "rssi": -575,
+       "srxlev": 0
+      }
+     ]
+    },
+    {
+     "earfcn": 6200,
+     "thresh_low": 0,
+     "thresh_high": 0,
+     "resel_priority": 0,
+     "cells": [
+      {
+       "pci": 484,
+       "rsrq": -130,
+       "rsrp": -700,
+       "rssi": -480,
+       "srxlev": 0
+      },
+      {
+       "pci": 113,
+       "rsrq": -196,
+       "rsrp": -767,
+       "rssi": -480,
+       "srxlev": 0
+      }
+     ]
+    }
+   ]
+  },
+  "lte_timing_advance": 2,
+  "at_layers": {
+   "serving": {
+    "earfcn": 3350,
+    "resel_priority": null,
+    "s_non_intra_search": null,
+    "thresh_serving_low": null,
+    "s_intra_search": null
+   },
+   "freqs": [
+    {
+     "earfcn": 1650,
+     "resel_priority": null,
+     "thresh_x_low": null,
+     "thresh_x_high": null,
+     "cells": [
+      {
+       "pci": 499,
+       "rsrq": -100,
+       "rsrp": -830,
+       "rssi": -640,
+       "srxlev": null
+      },
+      {
+       "pci": 468,
+       "rsrq": -200,
+       "rsrp": -940,
+       "rssi": -640,
+       "srxlev": null
+      }
+     ]
+    },
+    {
+     "earfcn": 100,
+     "resel_priority": null,
+     "thresh_x_low": null,
+     "thresh_x_high": null,
+     "cells": [
+      {
+       "pci": 499,
+       "rsrq": -100,
+       "rsrp": -790,
+       "rssi": -560,
+       "srxlev": null
+      }
+     ]
+    },
+    {
+     "earfcn": 6200,
+     "resel_priority": null,
+     "thresh_x_low": null,
+     "thresh_x_high": null,
+     "cells": [
+      {
+       "pci": 484,
+       "rsrq": -130,
+       "rsrp": -690,
+       "rssi": -470,
+       "srxlev": null
+      },
+      {
+       "pci": 113,
+       "rsrq": -200,
+       "rsrp": -760,
+       "rssi": -470,
+       "srxlev": null
+      }
+     ]
+    }
+   ],
+   "freqs_at": 86394
+  },
+  "serving": {
+   "state": "NOCONN",
+   "lte": {
+    "mcc": 222,
+    "mnc": "88",
+    "cid": 31244560,
+    "pci": 211,
+    "earfcn": 3350,
+    "band": 7,
+    "bandwidth_mhz": 20,
+    "tac": 10997,
+    "rsrp": -95,
+    "rsrq": -10,
+    "rssi": -64,
+    "sinr": 13,
+    "dl_freq_mhz": 2680
+   },
+   "nr": null
+  },
+  "ca": [
+   {
+    "rat": "lte",
+    "role": "PCC",
+    "earfcn": 3350,
+    "pci": 211,
+    "bandwidth_mhz": 20
+   },
+   {
+    "rat": "lte",
+    "role": "SCC",
+    "earfcn": 1650,
+    "pci": 499,
+    "bandwidth_mhz": 20,
+    "state": 1
+   },
+   {
+    "rat": "lte",
+    "role": "SCC",
+    "earfcn": 100,
+    "pci": 499,
+    "bandwidth_mhz": 20,
+    "state": 1
+   },
+   {
+    "rat": "lte",
+    "role": "SCC",
+    "earfcn": 6200,
+    "pci": 484,
+    "bandwidth_mhz": 10,
+    "state": 1
+   }
+  ],
+  "nr5g_neigh": null
+ },
+ "cell_layers": {
+  "source": "at",
+  "serving": {
+   "earfcn": 3350,
+   "band": 7,
+   "dl_mhz": 2680,
+   "pci": 211,
+   "cell_plmn": "222/88",
+   "rsrp": -95.4,
+   "srxlev": 0,
+   "anchor": true,
+   "shared": false,
+   "resel_priority": null,
+   "s_non_intra_search": null,
+   "thresh_serving_low": null,
+   "s_intra_search": null,
+   "params_age_s": null
+  },
+  "freqs": [
+   {
+    "earfcn": 1650,
+    "band": 3,
+    "dl_mhz": 1850,
+    "resel_priority": null,
+    "thresh_x_low": null,
+    "thresh_x_high": null,
+    "cells": [
+     {
+      "pci": 499,
+      "rsrp": -83,
+      "rsrq": -10
+     },
+     {
+      "pci": 468,
+      "rsrp": -94,
+      "rsrq": -20
+     }
+    ]
+   },
+   {
+    "earfcn": 100,
+    "band": 1,
+    "dl_mhz": 2120,
+    "resel_priority": null,
+    "thresh_x_low": null,
+    "thresh_x_high": null,
+    "cells": [
+     {
+      "pci": 499,
+      "rsrp": -79,
+      "rsrq": -10
+     }
+    ]
+   },
+   {
+    "earfcn": 6200,
+    "band": 20,
+    "dl_mhz": 796,
+    "resel_priority": null,
+    "thresh_x_low": null,
+    "thresh_x_high": null,
+    "cells": [
+     {
+      "pci": 484,
+      "rsrp": -69,
+      "rsrq": -13
+     },
+     {
+      "pci": 113,
+      "rsrp": -76,
+      "rsrq": -20
+     }
+    ]
+   }
+  ],
+  "freqs_age_s": 7
+ },
+ "steering": null,
+ "dsd": {
+  "mode": "LTE",
+  "lte": true,
+  "nr": false,
+  "source": "dsd"
+ },
+ "temperature": {
+  "celsius": 37,
+  "source": "at"
+ }
+}

@@ -48,7 +48,11 @@ type Options struct {
 	// ScanInterval: mínimo entre scans de vecinos del prober (#699). 0 =
 	// probe.DefaultScanInterval; probe.ScanDisabled = sin scans periódicos
 	// (env NETPULSE_SCAN_INTERVAL, "0" lo desactiva).
-	ScanInterval  time.Duration
+	ScanInterval time.Duration
+	// ModemInterval: mínimo entre lecturas del módem WWAN (#2408). 0 =
+	// probe.DefaultModemInterval; probe.ModemDisabled = no leerlo
+	// (env NETPULSE_MODEM_INTERVAL, "0" lo desactiva).
+	ModemInterval time.Duration
 	WanTarget     string
 	GwTarget      string
 	HeartbeatFile string
@@ -127,6 +131,20 @@ func withMeta(payload *probe.Payload, opts Options) {
 
 // Run ejecuta el bucle del agente hasta que ctx se cancele. Si
 // Options.PairingToken está puesto, hace el pairing bootstrap y devuelve.
+// proberOptions traduce la configuracion del agente a la del prober. Es una
+// funcion aparte y no un literal dentro de Run porque un campo que se parsea
+// bien y no se cablea es un fallo mudo: el intervalo del modem (#2408) quedaria
+// en cero y la sonda leeria en cada push, que es justo lo que se queria evitar.
+func proberOptions(opts Options, activeUplink func() string) probe.Options {
+	return probe.Options{
+		WanPingTarget: opts.WanTarget,
+		GwPingTarget:  opts.GwTarget,
+		ScanInterval:  opts.ScanInterval,
+		ModemInterval: opts.ModemInterval,
+		ActiveUplink:  activeUplink,
+	}
+}
+
 func Run(ctx context.Context, opts Options) error {
 	if err := opts.Validate(); err != nil {
 		return err
@@ -160,12 +178,7 @@ func Run(ctx context.Context, opts Options) error {
 		return probe.ActiveUplinkName(lastMultiWan)
 	}
 
-	prober := probe.NewProber(probe.ShellRunner{}, probe.Options{
-		WanPingTarget: opts.WanTarget,
-		GwPingTarget:  opts.GwTarget,
-		ScanInterval:  opts.ScanInterval,
-		ActiveUplink:  activeUplink,
-	})
+	prober := probe.NewProber(probe.ShellRunner{}, proberOptions(opts, activeUplink))
 
 	a := &agent{opts: opts, log: log, client: client}
 	hbFile := opts.HeartbeatFile

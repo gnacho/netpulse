@@ -36,6 +36,9 @@ type doctorResult struct {
 	Report   string        `json:"report"`
 	OK       bool          `json:"ok"`
 	Checks   []doctorCheck `json:"checks"`
+	// Modems (#2408): the parsed WWAN section, printed in full under --json so
+	// a CPE owner can paste it next to the raw ubus output.
+	Modems []probe.Modem `json:"modems,omitempty"`
 }
 
 // runDoctor es el subcomando `netpulse-agent doctor`: imprime en una pasada
@@ -102,6 +105,11 @@ func diagnose(ctx context.Context, version string) doctorResult {
 
 	// Objetos ubus que responden.
 	res.Checks = append(res.Checks, ubusCheck(ctx))
+
+	// Modems WWAN (#2408): ausentes en todo equipo que no sea un CPE movil.
+	wwan, modems := wwanCheck(ctx)
+	res.Checks = append(res.Checks, wwan)
+	res.Modems = modems
 
 	// Reloj y una sonda local completa (resumen de lo que reportaria).
 	res.Checks = append(res.Checks, doctorCheck{
@@ -259,6 +267,83 @@ func joinOrDash(v []string) string {
 		return "-"
 	}
 	return strings.Join(v, ",")
+}
+
+// wwanCheck (#2408) reads the WWAN modems and summarises what the agent would
+// report for them. An equipment without `wwand` is not a failure: the whole
+// point of the check is telling "no modem here" apart from "a modem whose
+// readings came out empty", which is the question a capture from a CPE owner
+// has to answer before any of this reaches a chart.
+//
+// It polls separately instead of reusing the probe summary so that the modems
+// can be printed in full under --json, which is what makes a capture pasted
+// into an issue comparable against the raw `ubus call` output.
+func wwanCheck(ctx context.Context) (doctorCheck, []probe.Modem) {
+	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	mods := probe.ProbeWwand(cctx, probe.ShellRunner{})
+	if len(mods) == 0 {
+		return doctorCheck{Key: "wwan", OK: true, Detail: "no wwand modems"}, nil
+	}
+	detail, ok := wwanDetail(mods)
+	return doctorCheck{Key: "wwan", OK: ok, Detail: detail}, mods
+}
+
+// wwanDetail is the one line a CPE owner reads. Split out from the check so it
+// can be tested without a modem on the bench.
+func wwanDetail(mods []probe.Modem) (string, bool) {
+	var parts []string
+	for _, m := range mods {
+		desc := m.Name
+		if m.Rat != "" {
+			desc += " " + m.Rat
+		}
+		if m.Operator != "" {
+			desc += " on " + m.Operator
+		}
+		if !m.Attached {
+			desc += " detached"
+		}
+		if m.Serving != nil {
+			if c := m.Serving.Nr; c != nil {
+				desc += fmt.Sprintf(" nr=b%d/%s", c.Band, dbOrDash(c.RsrpDbm))
+			}
+			if c := m.Serving.Lte; c != nil {
+				desc += fmt.Sprintf(" lte=b%d/%s", c.Band, dbOrDash(c.RsrpDbm))
+			}
+		}
+		active := 0
+		width := 0.0
+		for _, c := range m.Carriers {
+			if c.Active {
+				active++
+				width += c.WidthMHz
+			}
+		}
+		if active > 0 {
+			desc += fmt.Sprintf(" ca=%dx%gMHz", active, width)
+		}
+		if m.ThermalMitigated {
+			desc += " THROTTLED"
+		}
+		parts = append(parts, desc)
+	}
+	// Not OK when a modem answered but reported no serving cell at all: that is
+	// the shape of an antenna problem, and of a parser reading the wrong keys.
+	ok := false
+	for _, m := range mods {
+		if m.Serving != nil {
+			ok = true
+		}
+	}
+	return strings.Join(parts, "; "), ok
+}
+
+func dbOrDash(v *float64) string {
+	if v == nil {
+		return "-"
+	}
+	return fmt.Sprintf("%gdBm", *v)
 }
 
 func ubusCheck(ctx context.Context) doctorCheck {

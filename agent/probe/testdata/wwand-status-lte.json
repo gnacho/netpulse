@@ -1,0 +1,317 @@
+{
+ "modems": {
+  "wwmodem_auto": {
+   "device": "/dev/cdc-wdm0",
+   "netdev": "wwand0",
+   "protocol": "qmi",
+   "state": "READY",
+   "control_note": null,
+   "radio": null,
+   "slot_state": null,
+   "apdu_backend": "at",
+   "pin1": {
+    "state": 3,
+    "retries": 3,
+    "enabled": false
+   },
+   "sim_block": null,
+   "sim_busy": false,
+   "sim_note": null,
+   "temperature": {
+    "celsius": 36,
+    "source": "at"
+   },
+   "nr5g": {
+    "nsa_available": true,
+    "dcnr_restricted": false,
+    "endc_enabled": true,
+    "disabled": "none",
+    "blocker": null
+   },
+   "steering": null,
+   "thermal": {
+    "mitigated": false,
+    "level": 0,
+    "active": [
+     {
+      "id": "cpr_cold",
+      "label": "cpr_cold",
+      "max": 3,
+      "level": 1,
+      "rf": false
+     }
+    ],
+    "devices": 19
+   },
+   "packet_service": null,
+   "attach_info": {
+    "source": "qmi",
+    "state_text": "attached",
+    "apn": "internet.it",
+    "pdp_type": "ipv4v6",
+    "ipv4": "198.51.100.1",
+    "ipv6": "2001:db8::1"
+   },
+   "modem_config": null,
+   "wake_reason": null,
+   "manufacturer": "Quectel",
+   "model": "RG502Q-EA",
+   "revision": "RG502QEAACR13A02M4G_ZYXEL",
+   "firmware": "RG502QEAACR13A02M4G_ZYXEL",
+   "imei": "",
+   "max_sessions": null,
+   "mbimex": null,
+   "imsi": "",
+   "iccid": "",
+   "sim_name": "Wind - Iot",
+   "euicc": null,
+   "msisdn": null,
+   "usb": "2c7c:0800 RG502Q-EA",
+   "bus": {
+    "bus": "usb",
+    "path": "2-1"
+   },
+   "identity_mismatch": null,
+   "at_tty": "/dev/ttyUSB2",
+   "at2_released": null,
+   "tx_stall": {
+    "netdev": "wwan0",
+    "timeouts": 0,
+    "stalled_s": null
+   },
+   "gps_port": "/dev/ttyUSB1",
+   "diag_port": "/dev/ttyUSB0",
+   "proto_switch": true,
+   "locks": null,
+   "registration": {
+    "registration": 1,
+    "radio_ifs": [
+     8
+    ],
+    "roaming": false,
+    "plmn": {
+     "mcc": 222,
+     "mnc": 88,
+     "description": "WINDTRE",
+     "mnc_digits": 2
+    }
+   },
+   "registration_detail": null,
+   "rat": "LTE",
+   "caps": {
+    "rats": [
+     "lte",
+     "nr5g",
+     "umts"
+    ],
+    "iot_modes": [],
+    "ntn": false
+   },
+   "config_warnings": [
+    {
+     "check": "quirk",
+     "severity": "info",
+     "message": "firmware self-activates PDP profile 2 on boot; wwand reclaims it via AT+CGACT",
+     "expected": null,
+     "actual": null
+    }
+   ],
+   "fcc_lock": null,
+   "esim": null,
+   "esim_managed_by": null,
+   "datapath": "rmnet",
+   "proto_errors": 0,
+   "qmi_errors": 0,
+   "qmi_clients": {
+    "2": [
+     1
+    ],
+    "3": [
+     4
+    ],
+    "11": [
+     1
+    ],
+    "1": [
+     14,
+     15,
+     16
+    ],
+    "42": [
+     1
+    ],
+    "36": [
+     1
+    ],
+    "24": [
+     1
+    ],
+    "26": [
+     1
+    ],
+    "9": [
+     4
+    ],
+    "5": [
+     2
+    ]
+   },
+   "attempts": 0,
+   "proven": true,
+   "recovery": {
+    "attempts": 0,
+    "fired": 0,
+    "card_hold": null,
+    "armed": true,
+    "unarmed_reset": null,
+    "unarmed_reset_off": null,
+    "board_reset_gpio": null,
+    "unarmed_reset_in": null,
+    "rungs": [
+     {
+      "at": 8,
+      "action": "opmode_cycle",
+      "fired": false
+     },
+     {
+      "at": 16,
+      "action": "modem_reset",
+      "fired": false
+     },
+     {
+      "at": 24,
+      "action": "usb_repower",
+      "fired": false
+     },
+     {
+      "at": 101,
+      "action": "reboot",
+      "fired": false
+     }
+    ],
+    "next": {
+     "at": 8,
+     "action": "opmode_cycle",
+     "in": 8
+    },
+    "hardware": {
+     "action": "reset_gpio",
+     "gpio": "gpio515",
+     "source": "modem",
+     "off_ms": null
+    }
+   },
+   "plugins": [],
+   "radio_held": null,
+   "detached": false,
+   "remote_sim": {
+    "supported": false,
+    "switch": "off",
+    "reason": "UIM Remote is switched off in the modem firmware (/nv/item_files/modem/uim/remote/uim_remote_service_enable = 00); it is read at boot \u2014 switch it on (the remote-SIM tooling does) and reset the modem"
+   },
+   "radio_hold_error": null
+  }
+ },
+ "contexts": {
+  "FWA_DATA": {
+   "interface": "FWA_DATA",
+   "modem": "wwmodem_auto",
+   "sim": null,
+   "mux_id": 1,
+   "l3_device": "wwand0",
+   "state": "CONNECTED",
+   "last_error": null,
+   "throttle": null,
+   "ipv4": {
+    "addr": "198.51.100.1",
+    "prefix": 32,
+    "gateway": "198.51.100.1",
+    "dns": [
+     "198.51.100.53",
+     "198.51.100.53"
+    ],
+    "mtu": 1500,
+    "pcscf": null
+   },
+   "ipv6": {
+    "addr": "2001:db8::1",
+    "plen": 64,
+    "gateway": "2001:db8::1",
+    "dns": [],
+    "pcscf": null
+   }
+  }
+ },
+ "board": {
+  "id": "zyxel,nr7101",
+  "profile": true,
+  "profile_source": "builtin",
+  "has_power": false,
+  "reset_gpio": "gpio515"
+ },
+ "globals": {
+  "hold_max_ms": 90000,
+  "log_level": "info",
+  "datapaths": [
+   {
+    "name": "auto",
+    "kind": "mode",
+    "description": "pick the best datapath for this hardware",
+    "proto": null
+   },
+   {
+    "name": "raw_ip",
+    "kind": "mode",
+    "description": "no multiplexing \u2014 one plain raw-IP interface",
+    "proto": null
+   },
+   {
+    "name": "ethernet",
+    "kind": "mode",
+    "description": "no multiplexing \u2014 the parent stays in 802.3 ethernet framing (raw_ip off), ARP on (the modem bridges into the network segment)",
+    "proto": null
+   },
+   {
+    "name": "untagged",
+    "kind": "mode",
+    "proto": [
+     "mbim"
+    ],
+    "description": "no multiplexing \u2014 MBIM session 0 rides the parent untagged (no 802.1q tag per frame)"
+   },
+   {
+    "name": "rmnet",
+    "kind": "builtin",
+    "proto": [
+     "qmi"
+    ],
+    "description": "QMAP over the kernel rmnet driver (qmi_wwan pass-through)"
+   },
+   {
+    "name": "qmimux",
+    "kind": "builtin",
+    "proto": [
+     "qmi"
+    ],
+    "description": "QMAP over qmi_wwan's own add_mux"
+   },
+   {
+    "name": "wwan",
+    "kind": "builtin",
+    "proto": [
+     "mbim"
+    ],
+    "description": "MBIM sessions as wwan-framework links (mtk_t7xx, mhi_wwan_mbim)"
+   },
+   {
+    "name": "vlan",
+    "kind": "builtin",
+    "proto": [
+     "mbim"
+    ],
+    "description": "cdc_mbim sessions as 802.1q sub-devices"
+   }
+  ],
+  "install_mismatch": null
+ }
+}
