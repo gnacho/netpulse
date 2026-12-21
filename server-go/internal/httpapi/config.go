@@ -111,6 +111,9 @@ type routerListItem struct {
 	SnmpCommunitySet   bool                        `json:"snmp_community_set"`
 	SnmpPort           int                         `json:"snmp_port,omitempty"`
 	SnmpPollInterval   int                         `json:"snmp_poll_interval,omitempty"`
+	// PollInterval (#2444): cadencia de sondeo de ESTA unidad en segundos.
+	// Se omite cuando es 0, que significa "sigue el global".
+	PollInterval int `json:"poll_interval,omitempty"`
 	// SNMPv3 (#2042). Las passphrases nunca salen: solo si están guardadas.
 	SnmpVersion         string `json:"snmp_version"`
 	SnmpV3User          string `json:"snmp_v3_user,omitempty"`
@@ -142,6 +145,7 @@ func newRouterListItem(rt adapters.RouterConfig) routerListItem {
 		SnmpCommunitySet:   rt.SnmpCommunity != "",
 		SnmpPort:           rt.SnmpPort,
 		SnmpPollInterval:   rt.SnmpPollInterval,
+		PollInterval:       rt.PollInterval,
 		SnmpVersion:        normalizeSnmpVersion(rt.SnmpVersion),
 		SnmpV3User:         rt.SnmpV3User,
 		// Los protocolos y el nivel se devuelven porque no son secretos: la UI
@@ -223,6 +227,9 @@ type routerInput struct {
 	SnmpCommunity    *string `json:"snmp_community"`
 	SnmpPort         *int    `json:"snmp_port"`
 	SnmpPollInterval *int    `json:"snmp_poll_interval"` // issue #414; segundos
+	// PollInterval (#2444): segundos entre sondeos de la unidad. 0 = volver al
+	// global NETPULSE_POLL_INTERVAL.
+	PollInterval *int `json:"poll_interval"`
 	// SNMPv3 (#2042). "1" | "2c" | "3". Con v3 manda el bloque USM y la
 	// comunidad se ignora. Las passphrases son secretos: nil = no tocar y ""
 	// = borrar (mismo contrato que snmp_community).
@@ -524,6 +531,18 @@ func (s *server) handleAddConfigRouter(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// #2444: el alta también acepta la cadencia propia. Un CPE detrás de un
+	// enlace medido se da de alta YA con su intervalo; obligar a crearlo y
+	// editarlo después solo garantiza que el primer día sondea a la cadencia
+	// global. 0 (o ausente) = seguir la global, que es el caso de toda la flota.
+	addPollInterval := 0
+	if in.PollInterval != nil {
+		addPollInterval = *in.PollInterval
+		if addPollInterval != 0 && (addPollInterval < 10 || addPollInterval > 86400) {
+			writeError(w, http.StatusBadRequest, "invalid_input", "poll_interval must be 0 (follow the global cadence) or between 10 and 86400")
+			return
+		}
+	}
 	for _, rt := range routerstore.ListRouters(s.db.DB) {
 		if rt.Host == host {
 			writeError(w, http.StatusConflict, "duplicate_host", "Ya hay un router con "+host)
@@ -579,7 +598,7 @@ func (s *server) handleAddConfigRouter(w http.ResponseWriter, r *http.Request) {
 		SnmpVersion: snmpVersion, SnmpV3User: snmpV3User, SnmpV3SecurityLevel: snmpSecLevel,
 		SnmpV3AuthProto: snmpAuthProto, SnmpV3AuthPass: snmpAuthPass,
 		SnmpV3PrivProto: snmpPrivProto, SnmpV3PrivPass: snmpPrivPass,
-		SSHPort: sshPort,
+		SSHPort: sshPort, PollInterval: addPollInterval,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error")
@@ -707,6 +726,18 @@ func (s *server) handleUpdateConfigRouter(w http.ResponseWriter, r *http.Request
 		}
 		snmpPollInterval = &v
 	}
+	// #2444: 0 es un valor VÁLIDO y significa "sigue el global", así que el
+	// rango no puede ser el mismo que el de snmp_poll_interval. El suelo de 10 s
+	// es el mismo: por debajo, el sondeo no termina antes del siguiente.
+	var pollInterval *int
+	if in.PollInterval != nil {
+		v := *in.PollInterval
+		if v != 0 && (v < 10 || v > 86400) {
+			writeError(w, http.StatusBadRequest, "invalid_input", "poll_interval must be 0 (follow the global cadence) or between 10 and 86400")
+			return
+		}
+		pollInterval = &v
+	}
 	var snmpPort *int
 	if in.SnmpPort != nil {
 		p := *in.SnmpPort
@@ -757,7 +788,8 @@ func (s *server) handleUpdateConfigRouter(w http.ResponseWriter, r *http.Request
 		Disabled:           in.Disabled,
 		FirmwareTarget:     firmwareTarget,
 		SnmpEnabled:        in.SnmpEnabled, SnmpCommunity: snmpCommunity, SnmpPort: snmpPort, SnmpPollInterval: snmpPollInterval,
-		SnmpVersion: v3.Version, SnmpV3User: v3.User, SnmpV3SecurityLevel: v3.SecurityLevel,
+		PollInterval: pollInterval,
+		SnmpVersion:  v3.Version, SnmpV3User: v3.User, SnmpV3SecurityLevel: v3.SecurityLevel,
 		SnmpV3AuthProto: v3.AuthProto, SnmpV3AuthPass: v3.AuthPass,
 		SnmpV3PrivProto: v3.PrivProto, SnmpV3PrivPass: v3.PrivPass,
 		SSHPort:        sshPort,

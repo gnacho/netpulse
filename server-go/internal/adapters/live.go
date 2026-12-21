@@ -458,13 +458,14 @@ type Live struct {
 	// implementación real la rama no se recorrería nunca en producción, que es
 	// exactamente el defecto que arrastraban #2427 y #2430.
 	lastPortSample func(routerID string) (time.Time, bool)
-	// snmpLastMetricsTick (issue #414): polledAt del último tick que se persistió
-	// en la tabla metrics, para evitar filas duplicadas cuando se reutiliza el
-	// snapshot cacheado de un router SNMP.
-	snmpLastMetricsTick map[string]int64
-	lastPolled          map[string]*routerPolled
-	failCount           map[string]int
-	lastErr             map[string]error // último error del sondeo (issue #257: distinguir sin-acceso de caído)
+	// lastMetricsTick (#414, generalizado en #2444): polledAt del último tick que se persistió
+	// en la tabla metrics, para evitar filas duplicadas cuando se reutiliza un
+	// snapshot cacheado (SNMP con su intervalo, o cualquier unidad con cadencia
+	// propia desde #2444).
+	lastMetricsTick map[string]int64
+	lastPolled      map[string]*routerPolled
+	failCount       map[string]int
+	lastErr         map[string]error // último error del sondeo (issue #257: distinguir sin-acceso de caído)
 	// offlineOpen (issue #846): routers con un incidente de offline ABIERTO
 	// (alerta emitida y aún no recuperados). Mientras esté abierto no se
 	// re-emite la alerta aunque el estado flapee: un incidente = una alerta.
@@ -696,7 +697,7 @@ func NewLive(cfg *config.Config, d *db.DB, initial []RouterConfig, pool *SSHPool
 		// prueba siempre se había podido hacer y no llegaba nunca ni al
 		// respaldo TCP ni al tercer estado. El default vive ahora dentro de
 		// `reachable`, y estos campos quedan SOLO como punto de inyección.
-		snmpLastMetricsTick:  map[string]int64{},
+		lastMetricsTick:      map[string]int64{},
 		lastPortSample:       lastPortSampleFromDB(d),
 		lastPolled:           map[string]*routerPolled{},
 		failCount:            map[string]int{},
@@ -983,9 +984,9 @@ func (l *Live) SetRouters(list []RouterConfig) {
 			delete(l.snmpBrMac, id)
 		}
 	}
-	for id := range l.snmpLastMetricsTick {
+	for id := range l.lastMetricsTick {
 		if !ids[id] {
-			delete(l.snmpLastMetricsTick, id)
+			delete(l.lastMetricsTick, id)
 		}
 	}
 	for id := range l.snmpPollStats {
@@ -1577,6 +1578,34 @@ func (l *Live) wanRangeStat(gwID string, from time.Time, span time.Duration, cap
 // pollRouter sondea un router; error si está inalcanzable. Si el router tiene
 // agente nativo con payload fresco (Tier 2), el sondeo viene del último push
 // y NO se toca SSH; si el agente expiró, se degrada a Tier 0 (SSH) con aviso.
+// pollDue dice si a la unidad le toca sondeo según SU cadencia (#2444), y
+// devuelve el último sondeo real cuando no le toca.
+//
+// La referencia es el polledAt de ese último sondeo, no un reloj aparte: así un
+// sondeo que falla no deja a la unidad esperando su intervalo (lastPolled
+// conserva el anterior, cuyo polledAt ya es viejo, así que al tick siguiente le
+// vuelve a tocar y reintenta).
+func (l *Live) pollDue(cfg RouterConfig) (*routerPolled, bool) {
+	if cfg.PollInterval <= 0 {
+		return nil, true // sigue el ticker global
+	}
+	l.mu.Lock()
+	last, hasLast := l.lastPolled[cfg.ID]
+	l.mu.Unlock()
+	if !hasLast || last == nil {
+		return nil, true // nunca se ha sondeado: no hay nada que reutilizar
+	}
+	// Una entrada con polledAt a 0 (snapshot que no viene de un sondeo real)
+	// no necesita guarda aparte: fechada en 1970, el cálculo de abajo da un
+	// elapsed de décadas y la unidad sale "due" igual. Se probó con la guarda
+	// explícita y resultó ser una rama inalcanzable.
+	elapsed := l.now().Sub(time.UnixMilli(last.polledAt))
+	if elapsed < time.Duration(cfg.PollInterval)*time.Second {
+		return last, false
+	}
+	return nil, true
+}
+
 func (l *Live) pollRouter(ctx context.Context, cfg RouterConfig) (*routerPolled, error) {
 	if fresh, p := l.pollRouterAgent(cfg); fresh {
 		// Estado WAN del gateway (issue #276). Los agentes nuevos lo traen en
@@ -1598,6 +1627,14 @@ func (l *Live) pollRouter(ctx context.Context, cfg RouterConfig) (*routerPolled,
 	}
 	if cfg.SnmpEnabled {
 		return l.pollRouterSNMP(cfg)
+	}
+	// #2444: la unidad puede llevar su propia cadencia. Si no le toca, se
+	// reutiliza el último sondeo REAL sin abrir SSH, igual que #414 hace con
+	// SNMP. Va aquí y no arriba a propósito: el agente empuja por su cuenta
+	// (saltárselo no ahorra tráfico, solo tira datos ya recibidos) y SNMP tiene
+	// su propia puerta. Esta es la ruta que cuesta bytes en el enlace medido.
+	if last, due := l.pollDue(cfg); !due {
+		return last, nil
 	}
 	l.mu.Lock()
 	client := l.clients[cfg.ID]
@@ -6636,9 +6673,19 @@ func (l *Live) GetMetricsRows(context.Context) []MetricsRow {
 	polled := l.lastPolled
 	rows := []MetricsRow{}
 	for id, p := range polled {
-		// issue #414: los routers SNMP cacheados repiten el mismo snapshot
-		// entre polls reales; no se vuelve a persistir la misma fila.
-		if p.cfg.SnmpEnabled && p.polledAt != 0 && p.polledAt <= l.snmpLastMetricsTick[id] {
+		// issue #414 (generalizado en #2444): una unidad cacheada repite el
+		// MISMO snapshot entre sondeos reales; no se vuelve a persistir la
+		// misma fila. Era solo para SNMP y la condición no puede serlo: con
+		// cadencia propia, un equipo sondeado cada 30 min sobre un tick de
+		// 30 s escribiría 60 filas idénticas y le enseñaría al baseline que su
+		// valor repetido es la norma. El criterio es el de observeBaselines,
+		// una función más abajo: no inventar un dato que nadie midió.
+		//
+		// Para una unidad que SÍ se sondea cada tick esto no cambia nada: su
+		// polledAt es nuevo cada vez y la condición nunca se cumple. Lo mismo
+		// vale para los agentes, cuyo polledAt se refija al convertir el
+		// payload (polledFromAgent), no al recibirlo.
+		if p.polledAt != 0 && p.polledAt <= l.lastMetricsTick[id] {
 			continue
 		}
 		row := MetricsRow{
@@ -6669,9 +6716,10 @@ func (l *Live) GetMetricsRows(context.Context) []MetricsRow {
 			row.TxBps = p.net.TxBps
 		}
 		rows = append(rows, row)
-		if p.cfg.SnmpEnabled {
-			l.snmpLastMetricsTick[id] = p.polledAt
-		}
+		// #2444: se anota para TODA unidad, no solo las SNMP. La entrada se
+		// limpia con el resto de mapas cuando la unidad desaparece del
+		// registro (mismo bloque que lastPolled).
+		l.lastMetricsTick[id] = p.polledAt
 	}
 	l.mu.Unlock()
 	return rows
