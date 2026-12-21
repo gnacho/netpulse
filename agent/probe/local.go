@@ -85,6 +85,10 @@ type Options struct {
 	// through, when the embedder knows. nil or "" = decide from the routes,
 	// as before.
 	ActiveUplink func() string
+	// ModemInterval: mínimo entre lecturas del módem WWAN (#2408). 0 = usar
+	// DefaultModemInterval; ModemDisabled = no leerlo nunca
+	// (env NETPULSE_MODEM_INTERVAL).
+	ModemInterval time.Duration
 }
 
 // Prober sondea el equipo local y construye payloads. Mantiene el estado de
@@ -134,6 +138,12 @@ type Prober struct {
 	lastScanAt   time.Time
 	scanForced   bool
 	scanInterval time.Duration
+
+	// modemMu protege la cadencia del módem WWAN (#2408), que es más lenta que
+	// la general porque la sección cuesta bytes en una línea con datos medidos.
+	modemMu       sync.Mutex
+	lastModemAt   time.Time
+	modemInterval time.Duration
 
 	// Survey en vivo (#1214): throttle propio de 5 min. No saca la radio
 	// del canal, pero el texto crudo engorda el push: no va en cada ciclo.
@@ -190,7 +200,11 @@ func NewProber(run Runner, opts Options) *Prober {
 	if si == 0 {
 		si = DefaultScanInterval
 	}
-	return &Prober{run: run, opts: opts, scanInterval: si}
+	mi := opts.ModemInterval
+	if mi == 0 {
+		mi = DefaultModemInterval
+	}
+	return &Prober{run: run, opts: opts, scanInterval: si, modemInterval: mi}
 }
 
 // activeUplink asks the embedder which uplink is carrying traffic. Never
@@ -428,6 +442,11 @@ func (p *Prober) Build(ctx context.Context, router, version string) *Payload {
 	pl.Data.Dawn = p.probeDawn(ctx)
 	pl.Data.Usteer = p.probeUsteer(ctx)
 	pl.Data.LuCI = p.probeLuCI(ctx)
+	// Modems (#2408): módems WWAN de `wwand`, solo en CPE móviles y con
+	// cadencia propia (la sección cuesta bytes en una línea medida).
+	if p.modemDue() {
+		pl.Data.Modems = ProbeWwand(ctx, p.run)
+	}
 	// ClientBw (#551): tráfico por cliente desde nlbwmon (solo si instalado).
 	pl.Data.ClientBw = p.probeClientBw(ctx)
 	// Discovery (#338): mDNS services + randomized MAC detection.

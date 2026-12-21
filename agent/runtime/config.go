@@ -46,6 +46,7 @@ func ConfigSnapshot(envFile string) (map[string]string, string) {
 		"NETPULSE_SERVER", "NETPULSE_TOKEN", "NETPULSE_SLUG", "NETPULSE_SERVER_FP",
 		"NETPULSE_PAIRING_TOKEN", "NETPULSE_INTERVAL", "NETPULSE_LOG_LEVEL",
 		"NETPULSE_WAN_TARGET", "NETPULSE_GW_TARGET", "NETPULSE_SCAN_INTERVAL",
+		"NETPULSE_MODEM_INTERVAL",
 	}
 	out := make(map[string]string, len(keys))
 	for _, k := range keys {
@@ -113,6 +114,22 @@ func LoadConfigFromEnv(envFile string) (Options, error) {
 			opts.ScanInterval = d
 		} else {
 			slog.Warn("[netpulse-agent] NETPULSE_SCAN_INTERVAL invalid, using 30m", "value", v)
+		}
+	}
+	// NETPULSE_MODEM_INTERVAL (#2408): mínimo entre lecturas del módem WWAN.
+	// "0" = no leerlo; número en segundos o duración Go ("5m"). Sin valor:
+	// DefaultModemInterval, que es más lento que la cadencia general porque la
+	// sección cuesta bytes justo en el equipo que lleva la SIM.
+	opts.ModemInterval = probe.DefaultModemInterval
+	if v := get("NETPULSE_MODEM_INTERVAL"); v != "" {
+		if v == "0" {
+			opts.ModemInterval = probe.ModemDisabled
+		} else if sec, err := strconv.Atoi(v); err == nil && sec > 0 {
+			opts.ModemInterval = time.Duration(sec) * time.Second
+		} else if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			opts.ModemInterval = d
+		} else {
+			slog.Warn("[netpulse-agent] NETPULSE_MODEM_INTERVAL invalid, using 2m", "value", v)
 		}
 	}
 	if err := opts.Validate(); err != nil {

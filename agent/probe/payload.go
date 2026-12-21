@@ -105,6 +105,11 @@ type PayloadData struct {
 	// probe failed this push (the server keeps the last good section); an
 	// older pusher sends nothing and changes nothing.
 	Workloads *Workloads `json:"workloads,omitempty"`
+	// Modems (#2408): módems WWAN que gestiona `wwand`, con su celda servidora
+	// y sus portadoras agregadas. Ausente en todo equipo sin ese daemon, que
+	// son todos menos los CPE móviles; un agente anterior no la manda y no
+	// cambia nada.
+	Modems []Modem `json:"modems,omitempty"`
 }
 
 // MQTTData: exposición propia del equipo a Home Assistant por MQTT (#832).
