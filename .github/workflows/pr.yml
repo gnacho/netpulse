@@ -42,6 +42,13 @@ jobs:
       - name: Install landing dependencies and Chromium
         working-directory: web
         run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
+      # #2476: los números de la demo que enseña la landing estaban pegados a
+      # mano y derivaron de la demo que la propia página enlaza. Ahora salen
+      # del canon y esto comprueba que no se han vuelto a quedar atrás.
+      - name: Landing numbers match the demo canon
+        working-directory: web
+        run: node build-demo-data.mjs --check
+
       - name: Test prerendered languages under the production CSP
         working-directory: web
         run: npm run test:langs

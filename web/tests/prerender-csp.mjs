@@ -211,6 +211,46 @@ try {
   assert.deepEqual(mapaErrors, [], 'mapa de la portada: browser errors')
   await mapa.close()
 
+  // #2476: la maqueta de la portada enseña números de la demo. Estaban pegados
+  // a mano y derivaron; ahora salen del canon, y esto comprueba lo que el
+  // visitante lee de verdad, no lo que dice el fichero generado. De paso cubre
+  // el fallo que destapó la quinta unidad: el canon dice "online" y la tarjeta
+  // comparaba con "ok", así que los routers en pie salían rotulados AVISO.
+  const canon = JSON.parse(await readFile(path.join(web, '..', 'app', 'src', 'data', 'demo-canon.json'), 'utf8'))
+  const flota = await context.newPage()
+  const flotaErrors = watchErrors(flota)
+  await flota.goto(`${base}/es/`, { waitUntil: 'networkidle' })
+  await flota.locator('.tstep[data-stage="3"]').scrollIntoViewIfNeeded()
+  await flota.waitForFunction((n) => document.querySelectorAll('#routerGrid .rcard').length === n, canon.routers.length, { timeout: 15000 })
+  const tarjetas = await flota.evaluate(() =>
+    [...document.querySelectorAll('#routerGrid .rcard')].map((c) => ({
+      nombre: c.querySelector('.name').textContent.trim(),
+      pill: c.querySelector('.statuspill').textContent.trim(),
+      clase: c.querySelector('.statuspill').className,
+    })),
+  )
+  for (const [i, r] of canon.routers.entries()) {
+    const esAviso = r.status === 'warn'
+    assert.equal(
+      tarjetas[i].clase.includes('warn'),
+      esAviso,
+      `${r.name} está "${r.status}" en el canon y la tarjeta dice "${tarjetas[i].pill}"`,
+    )
+    assert.equal(tarjetas[i].pill, esAviso ? 'Aviso' : 'En línea', `${r.name}: rótulo de estado`)
+  }
+  const flotaTexto = await flota.evaluate(() => ({
+    devs: document.querySelector('#heroStrip [data-canon="devices"]').textContent.trim(),
+    pie: document.getElementById('footDemo').textContent,
+    demo: document.querySelector('[data-i18n="features.f7p"]').textContent,
+  }))
+  const total = String(canon.deviceTotals.total)
+  assert.equal(flotaTexto.devs, total, 'el contador de la cabecera cuenta la flota del canon')
+  assert.ok(flotaTexto.pie.includes(`${total} devs`), `el pie cita la flota: "${flotaTexto.pie}"`)
+  assert.ok(flotaTexto.demo.includes(total), `la frase del modo demo cita la flota: "${flotaTexto.demo}"`)
+  assert.deepEqual(flotaErrors, [], 'maqueta de la flota: browser errors')
+  await flota.close()
+  console.log(`OK: la maqueta de la portada enseña los ${canon.routers.length} routers y los ${total} clientes del canon`)
+
   const source = await context.newPage()
   const sourceErrors = watchErrors(source)
   await source.goto(`${base}/integrations`, { waitUntil: 'networkidle' })

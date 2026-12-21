@@ -234,13 +234,37 @@ function initBackgroundCanvas() {
 }
 
 /* ---------- count-up hero ---------- */
+// #2476: el marcado dice QUÉ número enseña cada hueco (data-canon), no cuál es.
+// Los valores salen del bloque generado desde el canon de la app, que es la
+// misma demo a la que lleva el botón de arriba.
+function canonHero() {
+  return {
+    health: DEMO_HEALTH,
+    downMbps: DEMO_WAN.downMbps,
+    upMbps: DEMO_WAN.upMbps,
+    latencyMs: DEMO_WAN.latencyMs,
+    devices: DEMO_DEVICES,
+  }
+}
+
 function heroCountUps() {
-  document.querySelectorAll<HTMLElement>('#heroStrip [data-count]').forEach(el => {
-    const target = parseFloat(el.dataset.count)
+  const valores = canonHero()
+  document.querySelectorAll<HTMLElement>('#heroStrip [data-canon]').forEach(el => {
+    const target = valores[el.dataset.canon]
+    if (target === undefined) return
     const decimals = parseInt(el.dataset.decimals || '0', 10)
     const suffix = el.dataset.suffix || ''
     animateNumber(el, target, { decimals, suffix, duration: 1400 })
   })
+}
+
+// La línea del pie repite los mismos cuatro números. No lleva palabras, así que
+// no pasa por i18n; sí pasa por el canon.
+function renderFootDemo() {
+  const el = document.getElementById('footDemo')
+  if (!el) return
+  const v = canonHero()
+  el.textContent = `demo: ${v.health}/100 · ${v.downMbps}↓ Mbps · ${v.latencyMs} ms · ${v.devices} devs`
 }
 
 /* ---------- ticker ---------- */
@@ -268,7 +292,7 @@ function playRing() {
   const arc = document.getElementById('ringArc')
   const num = document.getElementById('ringNum')
   const C = 590.6
-  const score = DEMO.score
+  const score = DEMO_HEALTH
   animateNumber(document.getElementById('hDown'), DEMO_WAN.downMbps, { decimals: 1, duration: 1400 })
   animateNumber(document.getElementById('hUp'), DEMO_WAN.upMbps, { decimals: 1, duration: 1400 })
   animateNumber(document.getElementById('hLat'), DEMO_WAN.latencyMs, { duration: 1400 })
@@ -364,7 +388,9 @@ function renderWanFooter() {
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v }
   set('wanPeak', `${w.peakTodayMbps} Mbps ↓`)
   set('wanAvg', `${w.avgDownMbps} Mbps ↓`)
-  set('wanTotal', w.total24h)
+  // El canon da bytes. Antes aquí había "1,32 TB" pegado a mano, con la coma
+  // española servida igual en los diez idiomas (#2476).
+  set('wanTotal', `${fmtLocale(w.total24h / 1e12, 2)} TB`)
   set('wanLoss', `${w.lossPct} %`)
 }
 
@@ -398,17 +424,24 @@ function setTrafficRange(r) {
 let routersBuilt = false
 let routersPlayed = false
 
-/* ===== datos demo canonicos (demo-canon.json, D65-1) ===== */
-const DEMO_WAN = {"plan":"600/600 Mbps","downMbps":84.2,"upMbps":12.6,"latencyMs":8,"lossPct":0,"publicIp":"84.122.x.x","isp":"Digi","peakTodayMbps":412,"peakTodayTime":"21:14","avgDownMbps":61,"total24h":"1,32 TB"}
-/* tráfico WAN por rango (mock.ts, canon) y AdGuard Home (demo-canon.json) */
+/* ===== tráfico WAN por rango: mock del front, no está en el canon (#2476) ===== */
 const DEMO_TRAFFIC = {"1h":[{"t":"21:30","down":68,"up":9},{"t":"21:33","down":74,"up":10},{"t":"21:36","down":81,"up":11},{"t":"21:39","down":92,"up":12},{"t":"21:42","down":88,"up":10},{"t":"21:45","down":96,"up":13},{"t":"21:48","down":104,"up":14},{"t":"21:51","down":98,"up":12},{"t":"21:54","down":90,"up":11},{"t":"21:57","down":86,"up":10},{"t":"22:00","down":82,"up":11},{"t":"22:03","down":78,"up":12},{"t":"22:06","down":84,"up":13},{"t":"22:09","down":91,"up":14},{"t":"22:12","down":88,"up":12},{"t":"22:15","down":84,"up":11},{"t":"22:18","down":80,"up":10},{"t":"22:21","down":83,"up":12},{"t":"22:24","down":86,"up":13},{"t":"22:27","down":84,"up":12.6}],"24h":[{"t":"00","down":42,"up":8},{"t":"01","down":28,"up":6},{"t":"02","down":15,"up":5},{"t":"03","down":9,"up":4},{"t":"04","down":7,"up":4},{"t":"05","down":8,"up":5},{"t":"06","down":14,"up":6},{"t":"07","down":32,"up":9},{"t":"08","down":58,"up":14},{"t":"09","down":74,"up":18},{"t":"10","down":88,"up":21},{"t":"11","down":96,"up":24},{"t":"12","down":112,"up":26},{"t":"13","down":124,"up":28},{"t":"14","down":118,"up":25},{"t":"15","down":132,"up":27},{"t":"16","down":148,"up":30},{"t":"17","down":176,"up":34},{"t":"18","down":224,"up":42},{"t":"19","down":298,"up":55},{"t":"20","down":356,"up":71},{"t":"21","down":412,"up":96},{"t":"22","down":284,"up":48},{"t":"23","down":122,"up":21}],"7d":[{"t":"Mon","down":61,"up":12},{"t":"Tue","down":58,"up":11},{"t":"Wed","down":64,"up":13},{"t":"Thu","down":71,"up":15},{"t":"Fri","down":88,"up":19},{"t":"Sat","down":96,"up":22},{"t":"Sun","down":84,"up":18}],"30d":[{"t":"1","down":54,"up":10},{"t":"4","down":58,"up":11},{"t":"7","down":62,"up":12},{"t":"10","down":57,"up":11},{"t":"13","down":66,"up":13},{"t":"16","down":72,"up":15},{"t":"19","down":68,"up":14},{"t":"22","down":75,"up":16},{"t":"25","down":81,"up":18},{"t":"28","down":78,"up":17},{"t":"30","down":84,"up":19}]}
-const DEMO_ADGUARD = {"blockedPct":18.6,"blocked24h":15687,"queries24h":84312,"trackersBlocked":9204,"dnsLatencyMs":14,"clientsUsing":60,"clientsTotal":65,"topBlocked":[{"domain":"graph.facebook.com","count":1204},{"domain":"adservice.google.com","count":986},{"domain":"metrics.icloud.com","count":731}]}
+
+/* === generado por build-demo-data.mjs desde app/src/data/demo-canon.json === */
+// No editar a mano: `node build-demo-data.mjs` lo reescribe y el CI comprueba
+// que sigue coincidiendo con el canon.
+const DEMO_HEALTH = 92
+const DEMO_DEVICES = 68
+const DEMO_WAN = {"downMbps":84.2,"upMbps":12.6,"latencyMs":8,"lossPct":0,"peakTodayMbps":412,"avgDownMbps":61,"total24h":1320000000000}
+const DEMO_ADGUARD = {"blockedPct":18.6,"blocked24h":15687,"queries24h":84312,"trackersBlocked":9204,"dnsLatencyMs":14,"clientsUsing":60,"topBlocked":[{"domain":"graph.facebook.com","count":1204},{"domain":"adservice.google.com","count":986},{"domain":"metrics.icloud.com","count":731},{"domain":"telemetry.nvidia.com","count":512},{"domain":"ads.tiktok.com","count":448}]}
 const DEMO_ROUTERS = [
-  {"id":"flint2","name":"Gateway","model":"GL.iNet Flint 2 (GL-MT6000)","modelShort":"GL.iNet Flint 2","role":"Gateway principal","roleBadge":"Principal","ip":"192.168.8.1","status":"online","health":98,"cpu":23,"ram":41,"temp":54,"uptime":"32d 14h","clients":26,"backhaul":"cable","sparkline":[8,6,5,5,6,9,18,32,41,38,35,44,52,48,45,55,68,84,96,120,150,110,84,40]},
-  {"id":"living","name":"Salón","model":"OpenWrt AP (Xiaomi AX3000T)","modelShort":"Xiaomi AX3000T","role":"Punto de acceso","roleBadge":"AP","ip":"192.168.8.2","status":"online","health":95,"cpu":12,"ram":38,"temp":47,"uptime":"32d 14h","clients":20,"backhaul":"cable","sparkline":[4,3,3,2,3,5,10,22,28,26,24,30,38,35,33,42,55,72,88,105,132,92,61,28],"lldp":{"chassis":"Flint 2","mgmt":"192.168.8.1","caps":"Bridge, Router","portDesc":"lan1"}},
-  {"id":"estudio","name":"Estudio","model":"OpenWrt (NanoPi R4S)","modelShort":"NanoPi R4S","role":"AP + switch","roleBadge":"AP","ip":"192.168.8.3","status":"online","health":92,"cpu":18,"ram":44,"temp":51,"uptime":"11d 3h","clients":8,"backhaul":"cable","sparkline":[2,2,1,1,2,4,8,15,22,25,24,22,26,24,21,24,28,31,29,24,18,12,8,4],"lldp":{"chassis":"Flint 2","mgmt":"192.168.8.1","caps":"Bridge, Router","portDesc":"lan2"}},
-  {"id":"patio","name":"Patio","model":"OpenWrt (TP-Link EAP225)","modelShort":"TP-Link EAP225","role":"AP exterior","roleBadge":"AP","ip":"192.168.8.4","status":"warn","health":68,"cpu":31,"ram":57,"temp":71,"uptime":"4d 2h","clients":5,"hotMetric":"temp","backhaul":"wifi","sparkline":[1,1,1,1,1,2,3,5,7,8,8,9,10,9,8,9,11,12,13,12,9,6,4,2]},
+  {"id":"flint2","name":"Gateway","model":"GL.iNet Flint 2 (GL-MT6000)","roleBadge":"Principal","status":"online","health":98,"cpu":23,"ram":41,"temp":54,"uptime":"32d 14h","clients":26,"sparkline":[8,6,5,5,6,9,18,32,41,38,35,44,52,48,45,55,68,84,96,120,150,110,84,40]},
+  {"id":"living","name":"Salón","model":"OpenWrt AP (Xiaomi AX3000T)","roleBadge":"AP","status":"online","health":95,"cpu":12,"ram":38,"temp":47,"uptime":"32d 14h","clients":20,"sparkline":[4,3,3,2,3,5,10,22,28,26,24,30,38,35,33,42,55,72,88,105,132,92,61,28]},
+  {"id":"estudio","name":"Estudio","model":"OpenWrt (NanoPi R4S)","roleBadge":"AP","status":"online","health":92,"cpu":18,"ram":44,"temp":51,"uptime":"11d 3h","clients":8,"sparkline":[2,2,1,1,2,4,8,15,22,25,24,22,26,24,21,24,28,31,29,24,18,12,8,4]},
+  {"id":"patio","name":"Patio","model":"OpenWrt (TP-Link EAP225)","roleBadge":"AP","status":"warn","health":68,"cpu":31,"ram":57,"temp":71,"uptime":"4d 2h","clients":5,"sparkline":[1,1,1,1,1,2,3,5,7,8,8,9,10,9,8,9,11,12,13,12,9,6,4,2]},
+  {"id":"familia","name":"Casa familia","model":"GL.iNet Beryl AX (GL-MT3000)","roleBadge":"Principal","status":"online","health":91,"cpu":16,"ram":39,"temp":49,"uptime":"19d 7h","clients":3,"sparkline":[3,2,2,2,3,4,6,9,12,14,13,12,15,17,16,14,18,22,26,24,19,13,8,5]},
 ]
+/* === fin del bloque generado === */
 
 /* ===== topologia: captura del mapa real de la app (#2460) =====
    La landing tenia aqui su propia copia de buildTopologyModel y del render SVG,
@@ -480,7 +513,11 @@ function buildRouters() {
       <div class="bottom">
         <svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none"><path d="${sparkPath}" vector-effect="non-scaling-stroke"/></svg>
         <span class="font-mono" style="font-size:0.75rem;color:rgb(var(--text-muted));">${r.uptime}</span>
-        <span class="statuspill ${r.status}"><span class="dot"></span>${t(r.status === 'ok' ? 'routers.online' : 'routers.warn')}</span>
+        <!-- El canon dice "online", no "ok": comparando con "ok" los cuatro
+             routers salían rotulados AVISO en producción, y la clase CSS caía
+             fuera de .ok/.warn, así que ni el color verde se aplicaba (#2476).
+             isWarn ya mira el valor bueno, así que se reutiliza. -->
+        <span class="statuspill ${isWarn ? 'warn' : 'ok'}"><span class="dot"></span>${t(isWarn ? 'routers.warn' : 'routers.online')}</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:1rem;height:1rem;color:rgb(var(--text-muted));"><path d="m9 18 6-6-6-6"/></svg>
       </div>
     </div>
@@ -1003,6 +1040,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initLightbox()
   initDemoEvent()
   heroCountUps()
+  renderFootDemo()
   initGhMeta()
   initHeroVideo()
 })
