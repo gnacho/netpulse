@@ -2820,6 +2820,8 @@ func (l *Live) pollAll(ctx context.Context) map[string]*routerPolled {
 		delete(l.lastStatus, cfg.ID)
 		l.resolveOfflineAlerts(cfg.ID)
 	}
+	// Caídas del ciclo, emitidas en lote al final (#2482).
+	hits := make([]offlineHit, 0, len(results))
 	for _, res := range results {
 		if res.err == nil {
 			polled[res.cfg.ID] = res.p
@@ -2862,11 +2864,13 @@ func (l *Live) pollAll(ctx context.Context) map[string]*routerPolled {
 		l.failCount[res.cfg.ID] = fails
 		l.lastErr[res.cfg.ID] = res.err
 		log.Printf("[netpulse] router %s inalcanzable (%d): %v", res.cfg.LogLabel(), fails, res.err)
-		l.trackRouterOffline(&res.cfg, res.err, fails)
+		// #2482: la emisión se aplaza al final del ciclo. Ver trackOfflineBatch.
+		hits = append(hits, offlineHit{cfg: res.cfg, err: res.err, fails: fails})
 		if fails >= 2 {
 			l.lastStatus[res.cfg.ID] = "offline"
 		}
 	}
+	l.trackOfflineBatch(hits)
 	// Reconciliación de huérfanas (issue #846): cada ciclo, los routers que
 	// responden SIN incidente abierto se limpian de alertas de offline de
 	// procesos anteriores (offlineOpen vive en memoria y no sobrevive a un
@@ -2915,6 +2919,40 @@ func (l *Live) emitRouterRecovered(routerID, name string) {
 // fallos) no cierra el incidente: la alerta de caída sigue abierta y no se
 // emite "recuperado" hasta que el router responde de forma estable.
 const offlineRecoverTicks = 3
+
+// offlineHit: una unidad que no ha respondido en el ciclo actual.
+type offlineHit struct {
+	cfg   RouterConfig
+	err   error
+	fails int
+}
+
+// trackOfflineBatch (#2482) marca como caídas TODAS las unidades del ciclo y
+// solo después emite sus alertas.
+//
+// Por qué en dos pasadas: Emit resuelve SuppressedBy en el momento de emitir y
+// no vuelve a mirarlo nunca, así que marcar y emitir unidad por unidad hacía
+// que la supresión dependiera del ORDEN en que se recorre la flota. Y ese
+// orden es el de ListRouters, is_gateway DESC, created_at ASC: si el AP remoto
+// se dio de alta antes que la unidad por la que entra su sitio, el AP emitía su
+// alerta antes de que nadie hubiera marcado a su padre, salía sin suprimir y no
+// se re-emite nunca (un incidente = una alerta, #846), de modo que el fallo se
+// quedaba fijado para esa caída entera. Funcionaba para el gateway solo porque
+// ListRouters lo pone el primero, es decir, por suerte.
+//
+// Debe llamarse con l.mu tomado, como el resto de emisiones.
+func (l *Live) trackOfflineBatch(hits []offlineHit) {
+	if l.suppression != nil {
+		for _, h := range hits {
+			if offlineCountsAsDown(h.err, h.fails) {
+				l.suppression.MarkDown(h.cfg.ID)
+			}
+		}
+	}
+	for i := range hits {
+		l.trackRouterOffline(&hits[i].cfg, hits[i].err, hits[i].fails)
+	}
+}
 
 // trackRouterOffline (issue #846): alerta crítica de offline tras 2 fallos
 // seguidos. Un fallo de ACCESO (SSH responde pero la clave no está
@@ -5659,19 +5697,7 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	// overrides manuales: un override explícito del usuario tiene prioridad
 	// sobre el sello.
 	distNodes = l.sealProxmoxInfra(devices, distNodes)
-	// Supresión topológica (#332): actualizar grafo parent→child.
-	// Todos los no-gateway cuelgan del gateway.
-	l.mu.Lock()
-	if gw != nil && l.suppression != nil {
-		parents := map[string]string{}
-		for _, r := range routers {
-			if r.ID != gw.ID {
-				parents[r.ID] = gw.ID
-			}
-		}
-		l.suppression.SetTopology(parents)
-	}
-	l.mu.Unlock()
+
 	// Aviso de señal débil con ciclo de vida completo (#1452): un episodio
 	// abierto por MAC, disparo con guarda de 24 h entre episodios y cierre
 	// automático cuando la señal se mantiene por encima del umbral + margen
@@ -5761,6 +5787,15 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	// extremo de cada túnel de sitio. pollWireGuard no puede hacerlo: solo ve
 	// el dump del gateway.
 	matchSitePeers(wireguard, routerList)
+	// Supresión topológica (#332): actualizar el grafo hijo→padre. Va AQUÍ y no
+	// antes porque desde #2482 el grafo respeta los sitios, y para eso hace
+	// falta saber qué unidad está al otro extremo de cada túnel, que es
+	// justamente lo que acaba de resolver matchSitePeers.
+	l.mu.Lock()
+	if gw != nil && l.suppression != nil {
+		l.suppression.SetTopology(suppressionParents(routerList, gw.ID, wireguard))
+	}
+	l.mu.Unlock()
 	// MACs registradas (routers.mac): permiten a fleetFdbEvidence anclar
 	// unidades sin bridge MAC utilizable (DSM: docker0 en bridgeDetect, sin
 	// lldpd) desde el FDB del switch que aprende su NIC (p. ej. NAS en xg4).
