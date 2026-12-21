@@ -507,6 +507,85 @@ test('la tabla de enlaces no anuncia velocidad de cable por un túnel', () => {
   assert.equal(filaCable?.tone, 'ok')
 })
 
+test('el túnel de sitio se dibuja UNA vez: como arista, no además como hoja', () => {
+  // Era el defecto de fondo de #2439: el mismo túnel salía dos veces en el
+  // mapa (un chip colgando de Internet y el enlace con la unidad) y dos veces
+  // en la tabla de enlaces. Quien lo mira no puede saber que es el mismo.
+  const routers = [
+    mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' }),
+    mkRouter({ id: 'apartamento', name: 'Apartamento', roleBadge: 'AP' }),
+  ]
+  const wireguard: WireGuardStats = {
+    ...wg,
+    peers: [
+      mkPeer({ id: 'p1', active: true, name: 'Apartamento', type: 'sitio', siteRouterId: 'apartamento' }),
+      mkPeer({ id: 'p2', active: true, name: 'Móvil de Ana', type: 'movil' }),
+    ],
+  }
+  const model = buildTopologyModel({ routers, devices: noDevices, wan, wireguard })
+
+  assert.ok(!model.peerNodes.some((n) => n.peer.id === 'p1'), 'el túnel de sitio ya no cuelga de Internet como una hoja')
+  assert.ok(!model.hiddenPeers.some((p) => p.id === 'p1'), 'ni se cuela en el chip "+N" de peers que no caben')
+  assert.ok(!model.links.some((l) => l.kind === 'wg' && l.from === 'peer-p1'), 'ni dibuja su propio túnel hacia Internet')
+  assert.equal(model.links.find((l) => l.id === 'uplink-apartamento')?.tunnel, true, 'el túnel sigue dibujado donde toca: entre las dos unidades')
+
+  // Un portátil que marca sí es una hoja: es lo que representa.
+  assert.ok(model.peerNodes.some((n) => n.peer.id === 'p2'), 'un cliente que marca sigue siendo una hoja')
+
+  // Y la tabla enseña el enlace una sola vez.
+  const filas = model.backhauls.filter((b) => /apartamento/i.test(`${b.a} ${b.b}`))
+  assert.deepEqual(filas.map((f) => f.id), ['uplink-apartamento'], `filas: ${JSON.stringify(filas.map((f) => [f.id, f.a, f.b]))}`)
+
+  // El modelo publica el peer para que la tarjeta de la unidad cuente el
+  // estado del túnel (handshake, tráfico): sin esto, sacar la hoja del mapa
+  // escondería datos que solo estaban en ella.
+  assert.equal(model.tunnelPeerByRouter.get('apartamento')?.id, 'p1')
+})
+
+test('los contadores siguen contando el túnel de sitio como el peer que es', () => {
+  // El resumen dice "N de M peers VPN": habla de la configuración de
+  // WireGuard, no de cuántas hojas se pintan. Un túnel de sitio está
+  // configurado como peer aunque se dibuje como arista.
+  const routers = [
+    mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' }),
+    mkRouter({ id: 'apartamento', name: 'Apartamento', roleBadge: 'AP' }),
+  ]
+  const model = buildTopologyModel({
+    routers, devices: noDevices, wan,
+    wireguard: {
+      ...wg,
+      peers: [
+        mkPeer({ id: 'p1', active: true, name: 'Apartamento', type: 'sitio', siteRouterId: 'apartamento' }),
+        mkPeer({ id: 'p2', active: false, name: 'Móvil de Ana', type: 'movil' }),
+      ],
+    },
+  })
+  assert.equal(model.totalPeerCount, 2, 'el túnel sigue siendo un peer configurado')
+  assert.equal(model.activePeerCount, 1, 'y sigue contando como levantado')
+})
+
+test('un túnel cuyo otro extremo no tiene enlace en el mapa sigue siendo una hoja', () => {
+  // Es el caso común (#2439: "only one end is in the fleet") y el del peer que
+  // nombra una unidad que el mapa no dibuja. Sin arista donde apoyarlo,
+  // quitarlo de las hojas lo borraría del mapa entero.
+  const soloGateway = buildTopologyModel({
+    routers: [mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' })],
+    devices: noDevices, wan,
+    wireguard: { ...wg, peers: [mkPeer({ id: 'p1', active: true, type: 'sitio', siteRouterId: 'fantasma' })] },
+  })
+  assert.ok(soloGateway.peerNodes.some((n) => n.peer.id === 'p1'), 'un extremo que el mapa no dibuja sigue viéndose como hoja')
+
+  // La puerta de enlace no tiene uplink: un peer que apunte a ella tampoco
+  // tiene arista, así que se queda como hoja en vez de desaparecer.
+  const haciaElGateway = buildTopologyModel({
+    routers: [mkRouter({ id: 'gw', name: 'Gateway', roleBadge: 'Principal' }), mkRouter({ id: 'ap1', name: 'Salón', roleBadge: 'AP' })],
+    devices: noDevices, wan,
+    wireguard: { ...wg, peers: [mkPeer({ id: 'p1', active: true, type: 'sitio', siteRouterId: 'gw' })] },
+  })
+  assert.ok(haciaElGateway.peerNodes.some((n) => n.peer.id === 'p1'), 'un túnel contra la puerta de enlace no desaparece del mapa')
+  assert.ok(!haciaElGateway.links.some((l) => l.tunnel), 'y no se marca un uplink ajeno como si fuera ese túnel')
+})
+
 // ---------------------------------------------------------------------------
 // #2469: la vista encaja el contenido, no el lienzo declarado
 // ---------------------------------------------------------------------------
