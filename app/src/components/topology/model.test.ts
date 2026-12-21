@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_W, VB_H, VB_W, buildTopologyModel, clampView, fitView } from './model'
+import { BADGE_BASE, LABEL_BASE, MAX_W, MIN_BADGE_PX, MIN_LABEL_PX, VB_H, VB_W, buildTopologyModel, clampView, factorTexto, fitView } from './model'
 import type { Device, DistributionNode, Router, WanInfo, WGPeer, WireGuardStats } from '@/data/mock'
 import canon from '@/data/demo-canon.json'
 
@@ -1217,4 +1217,47 @@ test('#2492: el alto de la vista sale del ancho, no de lo que le pasen', () => {
   const encajada = clampView({ x: 0, y: 0, w: 5476, h: 1282 }, 5476)
   assert.equal(encajada.w, 5476)
   assert.equal(encajada.h, 5476 * (VB_H / VB_W), 'una caja apaisada no puede salir apaisada')
+})
+
+// ---------------------------------------------------------------------------
+// #2490: suelo de tamaño del texto del mapa
+// ---------------------------------------------------------------------------
+
+test('factorTexto no toca el tamaño mientras el texto se dibuje por encima del suelo', () => {
+  // 1412 unidades en 1350 px: escala 0,96, el nombre sale a 12,4 px reales.
+  assert.equal(factorTexto(1350, 1412, MIN_LABEL_PX, LABEL_BASE), 1)
+  // Justo en el suelo tampoco: 9 px es legible, el factor empieza por debajo.
+  const justo = 1412 * (MIN_LABEL_PX / LABEL_BASE)
+  assert.equal(factorTexto(justo, 1412, MIN_LABEL_PX, LABEL_BASE), 1)
+})
+
+test('factorTexto levanta el texto hasta el suelo exactamente, ni un punto más', () => {
+  // El caso medido que abrió la issue: 732 px de SVG sobre un viewBox de 1412
+  // dibujaban el nombre a 6,7 px.
+  const k = factorTexto(732, 1412, MIN_LABEL_PX, LABEL_BASE)
+  assert.ok(k > 1, 'a 1024 px de ventana el nombre necesita ayuda')
+  const resultante = LABEL_BASE * k * (732 / 1412)
+  assert.ok(Math.abs(resultante - MIN_LABEL_PX) < 1e-9, `el nombre acaba en ${resultante}px y no en el suelo`)
+})
+
+test('factorTexto da a los distintivos un factor propio, mayor que el de los nombres', () => {
+  // Un distintivo de 6,5 unidades necesita más ayuda que un nombre de 13 para
+  // llegar a su suelo, aunque su suelo sea más bajo: 6/6,5 contra 9/13.
+  const nombre = factorTexto(732, 1412, MIN_LABEL_PX, LABEL_BASE)
+  const distintivo = factorTexto(732, 1412, MIN_BADGE_PX, BADGE_BASE)
+  assert.ok(distintivo > nombre, 'con el factor de los nombres el distintivo se queda ilegible')
+  // Y sigue siendo el texto más pequeño del mapa: el suelo no lo asciende.
+  assert.ok(BADGE_BASE * distintivo < LABEL_BASE * nombre, 'el distintivo adelanta al nombre')
+})
+
+test('factorTexto se queda quieto si todavía no hay nada medido', () => {
+  // Primer render y SVG oculto: el contenedor mide 0 y no hay escala que valga.
+  assert.equal(factorTexto(0, 1412, MIN_LABEL_PX, LABEL_BASE), 1)
+  assert.equal(factorTexto(-10, 1412, MIN_LABEL_PX, LABEL_BASE), 1)
+  assert.equal(factorTexto(1350, 0, MIN_LABEL_PX, LABEL_BASE), 1)
+  assert.equal(factorTexto(Number.NaN, 1412, MIN_LABEL_PX, LABEL_BASE), 1)
+  // Un ancho de vista corrupto es el único que se cuela hasta la división sin
+  // que el suelo lo tape, y publicar un NaN en la variable CSS dejaría todo el
+  // texto del mapa sin tamaño declarado.
+  assert.equal(factorTexto(1350, Number.NaN, MIN_LABEL_PX, LABEL_BASE), 1)
 })

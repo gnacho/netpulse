@@ -23,7 +23,7 @@ import { DEVICE_ICONS, deviceIcon, workloadIcon } from '@/components/DeviceRow'
 import { fmtTemp, useTempUnit } from '@/lib/temperature'
 import { cn } from '@/lib/utils'
 import type { ChipNode, DistNodeView, RouterNode, TopologyModel } from './model'
-import { CANVAS, COLOR, MAX_W, MIN_W, VB_H, VB_W, bandColor, clamp, clampView, fitView, linkColor, statusColor, workloadRunning } from './model'
+import { BADGE_BASE, CANVAS, COLOR, LABEL_BASE, MAX_W, MIN_BADGE_PX, MIN_LABEL_PX, MIN_W, VB_H, VB_W, bandColor, clamp, clampView, factorTexto, fitView, linkColor, statusColor, workloadRunning } from './model'
 import { buildStandaloneSvg, downloadBlob, svgToPngBlob } from './export'
 
 /** Nombre preferente de un puerto: la etiqueta LuCI si existe, si no el id
@@ -89,7 +89,6 @@ const PEER_ICONS: Record<PeerType, LucideIcon> = {
 }
 
 const PEERS_OVERFLOW_COORD = { x: 560, y: 26 }
-
 
 // Persistencia de la vista (issue #777): el zoom/pan se guardan en el
 // navegador y se restauran al volver a abrir la topología, de modo que el
@@ -819,10 +818,39 @@ export function TopologyMap({
     [initialView],
   )
 
+  /**
+   * Ancho del contenedor en px, cacheado.
+   *
+   * `applyView` corre en cada frame mientras se arrastra el mapa, y leer el
+   * layout ahí serían tantos reflows como frames. El ancho solo cambia cuando
+   * cambia la ventana o el sidebar, que es justo lo que observa esto.
+   */
+  const anchoRef = useRef(0)
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const medir = () => {
+      anchoRef.current = el.getBoundingClientRect().width
+    }
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   const applyView = useCallback((v: View) => {
     const cv = clampView(v, techoW())
     viewRef.current = cv
-    svgRef.current?.setAttribute('viewBox', `${cv.x} ${cv.y} ${cv.w} ${cv.h}`)
+    const svg = svgRef.current
+    svg?.setAttribute('viewBox', `${cv.x} ${cv.y} ${cv.w} ${cv.h}`)
+    // #2490: el suelo del texto se recalcula aquí porque depende de la vista
+    // Y del ancho en pantalla, y los dos cambian por su cuenta (zoom, ventana,
+    // sidebar). Es una propiedad CSS y no estado de React a propósito: esto
+    // corre en cada frame de arrastre y un re-render del mapa entero por
+    // frame no es negociable.
+    const ancho = anchoRef.current
+    svg?.style.setProperty('--map-k', String(factorTexto(ancho, cv.w, MIN_LABEL_PX, LABEL_BASE)))
+    svg?.style.setProperty('--map-kb', String(factorTexto(ancho, cv.w, MIN_BADGE_PX, BADGE_BASE)))
     persistView(cv)
   }, [persistView, techoW])
 
@@ -940,7 +968,7 @@ export function TopologyMap({
         },
       })
     },
-    [applyView, reduce],
+    [applyView, reduce, techoW],
   )
 
   // #2345: exportacion del mapa a SVG/PNG sin direcciones MAC ni IP. El SVG
@@ -1110,7 +1138,7 @@ export function TopologyMap({
         drag.current = { px: e.clientX, py: e.clientY }
       }
     },
-    [applyView, onMoveNode],
+    [applyView, onMoveNode, techoW],
   )
 
   const endPointer = useCallback(
@@ -1368,7 +1396,8 @@ export function TopologyMap({
                 />
                 <text
                   x={g.bbox.x + 18} y={g.bbox.y + 26}
-                  className="font-mono text-[14px] uppercase tracking-[0.1em]"
+                  className="font-mono uppercase tracking-[0.1em]"
+                  style={{ fontSize: 'calc(14px * var(--map-k, 1))' }}
                   fill={color} fillOpacity={0.85}
                 >
                   {g.site}
@@ -1750,7 +1779,7 @@ export function TopologyMap({
                         aria-hidden
                       />
                       <circle cx={18.5} cy={-18.5} r={7.5} fill="rgb(var(--elevated))" stroke={COLOR.warn} strokeWidth={1.5} aria-hidden />
-                      <text x={18.5} y={-15.3} textAnchor="middle" fontSize={9.5} fontWeight={800} fill={COLOR.warn} aria-hidden>
+                      <text x={18.5} y={-15.3} textAnchor="middle" fontSize={9.5} fontWeight={800} fill={COLOR.warn} aria-hidden style={{ fontSize: 'calc(9.5px * var(--map-k, 1))' }}>
                         !
                       </text>
                     </>
@@ -1764,6 +1793,7 @@ export function TopologyMap({
                     y={34}
                     textAnchor="middle"
                     fontSize={9}
+                    style={{ fontSize: 'calc(9px * var(--map-k, 1))' }}
                     fontWeight={700}
                     letterSpacing="0.04em"
                     fill={COLOR.danger}
@@ -1851,6 +1881,7 @@ export function TopologyMap({
                   y={3.5}
                   textAnchor="middle"
                   fontSize={9.5}
+                  style={{ fontSize: 'calc(9.5px * var(--map-k, 1))' }}
                   fontWeight={700}
                   fill={hiddenDownCount === hiddenPeers.length ? COLOR.danger : COLOR.tunnel}
                 >
@@ -1861,7 +1892,7 @@ export function TopologyMap({
                 {hiddenUrgentCount > 0 && (
                   <>
                     <circle cx={17} cy={-11} r={7.5} fill="rgb(var(--elevated))" stroke={COLOR.warn} strokeWidth={1.5} aria-hidden />
-                    <text x={17} y={-7.8} textAnchor="middle" fontSize={9.5} fontWeight={800} fill={COLOR.warn} aria-hidden>
+                    <text x={17} y={-7.8} textAnchor="middle" fontSize={9.5} fontWeight={800} fill={COLOR.warn} aria-hidden style={{ fontSize: 'calc(9.5px * var(--map-k, 1))' }}>
                       !
                     </text>
                   </>
@@ -1908,7 +1939,7 @@ export function TopologyMap({
                   }}
                 >
                   <rect x={-15} y={-11} width={30} height={22} rx={8} fill="rgb(var(--elevated))" stroke={COLOR.accent} strokeWidth={1.5} />
-                  <text x={0} y={3.5} textAnchor="middle" fontSize={9.5} fontWeight={700} fill={COLOR.accent}>
+                  <text x={0} y={3.5} textAnchor="middle" fontSize={9.5} fontWeight={700} fill={COLOR.accent} style={{ fontSize: 'calc(9.5px * var(--map-k, 1))' }}>
                     +{chip.count}
                   </text>
                 </g>
@@ -2084,7 +2115,7 @@ export function TopologyMap({
                 textAnchor={l.lanchor ?? 'start'}
                 fontSize={10}
                 className="fill-text-muted font-mono"
-                style={{ paintOrder: 'stroke' }}
+                style={{ paintOrder: 'stroke', fontSize: 'calc(10px * var(--map-k, 1))' }}
                 stroke="rgb(var(--canvas))"
                 strokeWidth={3}
                 initial={reduce ? { opacity: 0.9 } : { opacity: 0 }}
@@ -2178,11 +2209,23 @@ function LabelText({
       transition={{ delay, duration: reduce ? 0 : 0.3 }}
     >
       <text x={x} y={y} textAnchor={anchor} fontSize={13} fontWeight={600} className="fill-text-primary"
-        style={{ paintOrder: 'stroke' }} stroke="rgb(var(--canvas))" strokeWidth={4}>
+        style={{ paintOrder: 'stroke', fontSize: 'calc(13px * var(--map-k, 1))' }} stroke="rgb(var(--canvas))" strokeWidth={4}>
         {title}
       </text>
-      <text x={x} y={y + 15} textAnchor={anchor} fontSize={10.5} className={subColor ? undefined : 'fill-text-secondary'}
-        style={{ paintOrder: 'stroke' }} stroke="rgb(var(--canvas))" strokeWidth={3} fill={subColor}>
+      {/* La separación entre las dos líneas va en `dy` y en `em`, no en la `y`,
+          porque tiene que crecer con el texto (#2490): con un hueco fijo de 15
+          unidades, en cuanto el suelo agrandaba la fuente el subtítulo se
+          subía encima del nombre. Medido a 1024 px: 2 pares de textos
+          solapados pasaban a 13, y uno era "Internet · Digi" contra su propio
+          "600/600 Mbps". En `em` el hueco sale del tamaño de ESTA línea, así
+          que sigue al factor sin que nadie lo calcule. Y en `dy`, que es un
+          atributo, y no en un `transform` de CSS: la exportación a SVG/PNG
+          copia una lista cerrada de propiedades calculadas que no incluye
+          `transform`, así que el fichero habría salido con el subtítulo
+          encima del nombre. 1.4286em x 10.5 = las 15 unidades de siempre. */}
+      <text x={x} y={y} dy="1.4286em" textAnchor={anchor} fontSize={10.5} className={subColor ? undefined : 'fill-text-secondary'}
+        style={{ paintOrder: 'stroke', fontSize: 'calc(10.5px * var(--map-k, 1))' }}
+        stroke="rgb(var(--canvas))" strokeWidth={3} fill={subColor}>
         {sub}
       </text>
     </motion.g>
@@ -2274,7 +2317,7 @@ const DistNodeGroup = memo(function DistNodeGroup({
         {managed && (
           <g aria-hidden>
             <rect x={dv.r - 4} y={-dv.r - 4} width={22} height={10} rx={5} fill="rgb(var(--elevated))" stroke={COLOR.accent} strokeWidth={1} />
-            <text x={dv.r + 7} y={-dv.r + 3.4} textAnchor="middle" fontSize={6.5} fontWeight={800} fill={COLOR.accent} letterSpacing="0.04em">
+            <text x={dv.r + 7} y={-dv.r + 3.4} textAnchor="middle" fontSize={6.5} fontWeight={800} fill={COLOR.accent} letterSpacing="0.04em" style={{ fontSize: 'calc(6.5px * var(--map-kb, 1))' }}>
               LLDP
             </text>
           </g>
@@ -2439,7 +2482,7 @@ const ChipGroup = memo(function ChipGroup({
       {d.lldp && (
         <g aria-hidden>
           <rect x={half - 4} y={-half - 4} width={22} height={10} rx={5} fill="rgb(var(--elevated))" stroke={COLOR.accent} strokeWidth={1} />
-          <text x={half + 7} y={-half + 3.4} textAnchor="middle" fontSize={6.5} fontWeight={800} fill={COLOR.accent} letterSpacing="0.04em">
+          <text x={half + 7} y={-half + 3.4} textAnchor="middle" fontSize={6.5} fontWeight={800} fill={COLOR.accent} letterSpacing="0.04em" style={{ fontSize: 'calc(6.5px * var(--map-kb, 1))' }}>
             LLDP
           </text>
         </g>
@@ -2448,7 +2491,7 @@ const ChipGroup = memo(function ChipGroup({
       {ctCount > 0 && (
         <g aria-hidden>
           <circle cx={half + 1} cy={-half - 1} r={8} fill="rgb(var(--elevated))" stroke={hostStroke} strokeWidth={1.2} />
-          <text x={half + 1} y={-half + 2} textAnchor="middle" fontSize={8} fontWeight={700} fill={hostStroke}>
+          <text x={half + 1} y={-half + 2} textAnchor="middle" fontSize={8} fontWeight={700} fill={hostStroke} style={{ fontSize: 'calc(8px * var(--map-kb, 1))' }}>
             +{ctCount}
           </text>
         </g>
