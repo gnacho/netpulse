@@ -7,6 +7,7 @@ import { useNetPulse } from '@/data/DataProvider'
 import { routerName } from '@/data/mock'
 import { useAuth } from '@/data/AuthContext'
 import { agentMatchesRouter } from '@/lib/agentMatch'
+import { apiErrorText, readApiError } from '@/lib/apiError-i18n'
 
 type Module = 'adguard' | 'guestwifi' | 'ddns' | 'sqm' | 'wireguard' | 'usteer'
 
@@ -211,19 +212,11 @@ export default function Orchestration() {
         }),
       })
       if (!res.ok) {
-        // Parsear el envelope de error de writeError ({error, message}).
-        let code = '', message = ''
-        try {
-          const body = await res.json()
-          code = body.error || body.code || ''
-          message = body.message || ''
-        } catch {
-          message = await res.text().catch(() => res.statusText)
-        }
-        if (code === 'managed_by_firmware' || code === 'gateway_only') {
-          setWarnCode(code)
+        const envelope = await readApiError(res)
+        if (envelope.code === 'managed_by_firmware' || envelope.code === 'gateway_only') {
+          setWarnCode(envelope.code)
         } else {
-          setError(message || res.statusText)
+          setError(apiErrorText(envelope, t, 'orchestration.errors', res))
         }
         return
       }
@@ -242,7 +235,14 @@ export default function Orchestration() {
     setError('')
     try {
       const res = await fetch(`/api/plans/${plan.id}/apply`, { method: 'POST' })
-      if (!res.ok) throw new Error(await res.text())
+      if (!res.ok) {
+        // Antes: `throw new Error(await res.text())`, que el catch pintaba con
+        // String(e) y dejaba el JSON crudo en pantalla (#2465). El código del
+        // sobre manda; la frase del servidor queda de respaldo.
+        setError(apiErrorText(await readApiError(res), t, 'orchestration.errors', res))
+        setBusy(false)
+        return
+      }
       setPlan({ ...plan, status: 'applying' })
       // Poll hasta que termine. El id vive en el ref para limpiarlo en unmount
       // y al generar un plan nuevo / cambiar de módulo (#220). El cuerpo va en
