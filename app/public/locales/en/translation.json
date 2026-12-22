@@ -3758,6 +3758,28 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "sites-topology": {
+        "title": "A fleet in two places is drawn as two places",
+        "body": "The site label had existed for a while, but the drawing ignored it: units in a house kilometres away came out in the local gateway’s access point arc, with a cable that does not exist and their clients mixed in with the neighbouring AP’s. Each site is now drawn as the site it is, and the tunnel joining them is drawn once, between the two units it actually connects.",
+        "panel": "Topology map",
+        "before": "One star",
+        "after": "Two sites, one tunnel",
+        "siteA": "Home",
+        "siteB": "Family",
+        "tunnel": "WireGuard",
+        "caption": "The same two units, first hanging off the local gateway on an invented cable, then in their own site at the far end of the tunnel."
+      },
+      "unit-cadence": {
+        "title": "Every unit on its own cadence",
+        "body": "A device behind a metered link cannot be polled on the cadence of the fleet: 1048 B every 120 s per router is some 22 MB a month against a 2 GB cap. Each unit now carries its own polling interval and its own agent push interval. The second one lives in the configuration the installer writes, so the panel reinstalls the agent to apply it rather than storing a number that would do nothing.",
+        "panel": "Unit settings",
+        "polling": "Polling (s)",
+        "agentPush": "Agent push (s)",
+        "default": "Default",
+        "reinstalling": "Reinstalling the agent to apply the new cadence…",
+        "applied": "Done: the agent now pushes every 300 s.",
+        "caption": "Empty means follow the global value for polling, and the binary’s own default for the push."
+      },
       "snmp-verdict": {
         "title": "The SNMP alert says how it knows the device is alive",
         "body": "It used to say the device answers ping and the community string needs checking, on hosts where the probe had never run and on switches that have no SNMP agent to configure. It now names the evidence, an ICMP reply or a TCP connection, says plainly when reachability could not be verified, and when the data keeps arriving through another route it calls the polling redundant instead of sending you after a community that does not exist.",

@@ -3758,6 +3758,28 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "sites-topology": {
+        "title": "Una flota en dos sitios se dibuja como dos sitios",
+        "body": "La etiqueta de sitio existía desde hace tiempo, pero el dibujo la ignoraba: las unidades de una casa a kilómetros salían en el arco de APs del gateway de aquí, con un cable que no existe y sus clientes mezclados con los del AP vecino. Ahora cada sitio se dibuja como el sitio que es, y el túnel que los une se dibuja una sola vez, entre las dos unidades que de verdad conecta.",
+        "panel": "Mapa de topología",
+        "before": "Una estrella",
+        "after": "Dos sitios, un túnel",
+        "siteA": "Casa",
+        "siteB": "Familia",
+        "tunnel": "WireGuard",
+        "caption": "Las mismas dos unidades, antes colgando del gateway de aquí con un cable inventado y ahora en su sitio, al otro extremo del túnel."
+      },
+      "unit-cadence": {
+        "title": "Cada unidad, con su propia cadencia",
+        "body": "Un equipo detrás de un enlace medido no puede sondearse a la cadencia de la flota: 1048 B cada 120 s por router son unos 22 MB al mes contra un tope de 2 GB. Ahora cada unidad lleva su intervalo de sondeo y el de push de su agente. El segundo vive en la config que escribe el instalador, así que el panel reinstala el agente para aplicarlo en vez de guardar un número que no haría nada.",
+        "panel": "Ajustes de la unidad",
+        "polling": "Sondeo (s)",
+        "agentPush": "Push del agente (s)",
+        "default": "Por defecto",
+        "reinstalling": "Reinstalando el agente para aplicar la cadencia nueva…",
+        "applied": "Hecho: el agente ya empuja cada 300 s.",
+        "caption": "Vacío significa seguir el valor global en el sondeo y el del propio binario en el push."
+      },
       "snmp-verdict": {
         "title": "La alerta de SNMP dice cómo sabe que el aparato está vivo",
         "body": "Antes decía que el aparato responde al ping y que hay que revisar la community, en hosts donde la sonda no se había llegado a ejecutar y en switches que no tienen agente SNMP que configurar. Ahora nombra la prueba, una respuesta ICMP o una conexión TCP, dice claramente cuándo no se ha podido verificar, y cuando los datos siguen llegando por otra vía llama al sondeo redundante en lugar de mandarte detrás de una community que no existe.",
