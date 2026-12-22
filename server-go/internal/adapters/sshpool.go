@@ -151,8 +151,113 @@ func (p *SSHPool) SetPassword(host, user, password string) {
 	}
 }
 
+// probeKey es una clave que no puede coincidir con ninguna fijada. Sirve para
+// preguntarle al comprobador de knownhosts QUÉ claves tiene un host: como
+// ninguna coincide, devuelve un KeyError con todas ellas en Want. Es la única
+// forma de leerlas sin reimplementar el parser del fichero, que admite
+// nombres hasheados, patrones y comodines (#2510).
+type probeKey struct{}
+
+func (probeKey) Type() string                        { return "netpulse-probe" }
+func (probeKey) Marshal() []byte                     { return []byte("netpulse-probe") }
+func (probeKey) Verify([]byte, *ssh.Signature) error { return errors.New("probe key cannot verify") }
+
+// pinnedHostKeyAlgos devuelve los algoritmos de clave de host que el
+// known_hosts tiene fijados para esta dirección, para pedírselos al handshake.
+//
+// #2510: sin esto el cliente anuncia su lista por defecto y es el SERVIDOR
+// quien elige el algoritmo, así que un host con varias claves (dropbear suele
+// tener RSA, ECDSA y ed25519) puede presentar una que nunca se fijó. El
+// comprobador la lee como "no coincide con ninguna conocida", y la capa de
+// arriba lo reporta como clave cambiada y exige un re-onboard por un host al
+// que no le ha pasado nada. Medido en una instancia real: tres routers
+// rechazados tras un reinicio, con la RSA fijada todavía viva y la ECDSA
+// presentada también viva, las dos del mismo host.
+//
+// Devolver nil deja la lista por defecto, que es lo que debe pasar con un host
+// desconocido: ahí manda el accept-new de hostKeyCallback.
+func pinnedHostKeyAlgos(checker ssh.HostKeyCallback, addr string) []string {
+	if checker == nil {
+		return nil
+	}
+	err := checker(addr, &net.TCPAddr{IP: net.IPv4zero, Port: 22}, probeKey{})
+	var keyErr *knownhosts.KeyError
+	if !errors.As(err, &keyErr) || len(keyErr.Want) == 0 {
+		return nil
+	}
+	algos := make([]string, 0, len(keyErr.Want)+2)
+	seen := make(map[string]bool, len(keyErr.Want)+2)
+	add := func(a string) {
+		if a != "" && !seen[a] {
+			seen[a] = true
+			algos = append(algos, a)
+		}
+	}
+	for _, k := range keyErr.Want {
+		if k.Key == nil {
+			continue
+		}
+		switch t := k.Key.Type(); t {
+		case ssh.KeyAlgoRSA:
+			// Una clave RSA fijada vale para las tres firmas: el tipo de la
+			// clave es ssh-rsa en las tres y pedir solo ssh-rsa dejaría fuera
+			// a un servidor que ya no firma con SHA-1.
+			add(ssh.KeyAlgoRSASHA512)
+			add(ssh.KeyAlgoRSASHA256)
+			add(ssh.KeyAlgoRSA)
+		default:
+			add(t)
+		}
+	}
+	return algos
+}
+
+// isHostKeyAlgoMismatch: el handshake no llegó a empezar porque cliente y
+// servidor no comparten ningún algoritmo de clave de host. Se mira con el
+// error tipado del paquete y, de reserva, por el texto, porque el mismo caso
+// llega como cadena desde implementaciones que no lo tipan.
+func isHostKeyAlgoMismatch(err error) bool {
+	if err == nil {
+		return false
+	}
+	var ane *ssh.AlgorithmNegotiationError
+	if errors.As(err, &ane) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "no common algorithm for host key") ||
+		strings.Contains(msg, "no matching host key type")
+}
+
+// certAuthorityPinned: el known_hosts tiene alguna línea @cert-authority.
+//
+// knownhosts mete las líneas de autoridad en la misma lista que las normales y
+// KeyError.Want no distingue unas de otras, así que restringir los algoritmos
+// a los de la CA podría dejar fuera el certificado que presenta el host. Con
+// una autoridad en el fichero se renuncia a la restricción: el falso "clave
+// cambiada" que arregla #2510 no se da ahí, porque la validación va contra la
+// CA y no contra una clave concreta.
+func certAuthorityPinned(khPath string) bool {
+	data, err := os.ReadFile(khPath)
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(data), "@cert-authority")
+}
+
 // hostKeyCallback implementa accept-new sobre el known_hosts propio.
 func (p *SSHPool) hostKeyCallback() (ssh.HostKeyCallback, error) {
+	checker, err := p.knownHostsChecker()
+	if err != nil {
+		return nil, err
+	}
+	return p.acceptNew(checker), nil
+}
+
+// knownHostsChecker carga el known_hosts y devuelve el comprobador crudo de
+// knownhosts, sin la política de accept-new. Se usa para dos cosas: validar la
+// clave que presenta el host y preguntar cuáles hay fijadas antes de marcar.
+func (p *SSHPool) knownHostsChecker() (ssh.HostKeyCallback, error) {
 	if _, err := os.Stat(p.khPath); os.IsNotExist(err) {
 		if err := os.MkdirAll(filepath.Dir(p.khPath), 0o700); err == nil {
 			_ = os.WriteFile(p.khPath, nil, 0o600)
@@ -167,10 +272,12 @@ func (p *SSHPool) hostKeyCallback() (ssh.HostKeyCallback, error) {
 	} else if dropped > 0 {
 		log.Printf("[netpulse:ssh] %d unreadable known_hosts line(s) dropped from %s (#2014)", dropped, p.khPath)
 	}
-	checker, err := knownhosts.New(p.khPath)
-	if err != nil {
-		return nil, err
-	}
+	return knownhosts.New(p.khPath)
+}
+
+// acceptNew envuelve el comprobador con la política de la casa: host conocido
+// con clave distinta se rechaza, host desconocido se acepta y se anota.
+func (p *SSHPool) acceptNew(checker ssh.HostKeyCallback) ssh.HostKeyCallback {
 	return func(hostname string, remote net.Addr, key ssh.PublicKey) error {
 		err := checker(hostname, remote, key)
 		if err == nil {
@@ -194,7 +301,7 @@ func (p *SSHPool) hostKeyCallback() (ssh.HostKeyCallback, error) {
 		// Host desconocido → accept-new
 		line := knownhosts.Line([]string{knownhosts.Normalize(hostname)}, key)
 		return sshkey.AppendKnownHosts(p.khPath, []string{line})
-	}, nil
+	}
 }
 
 // HostKeyChangedError: el host presenta una clave distinta a la registrada en
@@ -335,7 +442,11 @@ func (p *SSHPool) dial(host string) (*ssh.Client, error) {
 	entry.dialing = make(chan struct{})
 	p.mu.Unlock()
 
-	cb, err := p.hostKeyCallback()
+	checker, err := p.knownHostsChecker()
+	cb := ssh.HostKeyCallback(nil)
+	if err == nil {
+		cb = p.acceptNew(checker)
+	}
 	if err != nil {
 		p.mu.Lock()
 		close(entry.dialing)
@@ -356,11 +467,28 @@ func (p *SSHPool) dial(host string) (*ssh.Client, error) {
 		HostKeyCallback: cb,
 		Timeout:         sshDialTimeout,
 	}
+	// #2510: pedir en el handshake los algoritmos que están fijados, para que
+	// el host no pueda presentar otra de sus claves y acabar reportado como
+	// clave cambiada. Con host desconocido (o con una CA en el fichero) la
+	// lista va vacía y manda el comportamiento por defecto.
+	if !certAuthorityPinned(p.khPath) {
+		cfg.HostKeyAlgorithms = pinnedHostKeyAlgos(checker, addrOf(host))
+	}
 	if hasCred {
 		cfg.User = cred.user
 		cfg.Auth = []ssh.AuthMethod{ssh.Password(cred.password)}
 	}
 	client, err := p.dialTCP("tcp", addrOf(host), cfg)
+	// Si el host ya no ofrece NINGUNO de los tipos fijados, restringir deja un
+	// "no matching host key type" donde antes había un diagnóstico claro. Ese
+	// es el caso de una clave de verdad sustituida (un flash), así que se
+	// reintenta sin restringir para que el fallo salga como el
+	// HostKeyChangedError que alimenta el estado del router (#603).
+	if err != nil && len(cfg.HostKeyAlgorithms) > 0 && isHostKeyAlgoMismatch(err) {
+		relajado := *cfg
+		relajado.HostKeyAlgorithms = nil
+		client, err = p.dialTCP("tcp", addrOf(host), &relajado)
+	}
 
 	p.mu.Lock()
 	close(entry.dialing)

@@ -7,6 +7,9 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+### Fixed
+- A host that offers a key type NetPulse has not pinned is no longer reported as a changed host key. The SSH client advertised its default algorithm list, which puts ECDSA ahead of RSA, so a router with both keys presented the ECDSA one while `known_hosts` held the RSA one, and the connection was refused as a security event for a host whose keys never changed. Measured on a live instance: three of four routers refused after a restart, with the pinned RSA key and the presented ECDSA key both live on the same host. The handshake now asks for the algorithms that are actually pinned, and falls back to an unrestricted dial when the host offers none of them, so a genuine re-key still reports as a changed key (#2510).
+
 ## [2.60.0] - 2026-12-22
 
 ### Added
