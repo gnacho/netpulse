@@ -12,7 +12,9 @@ import {
   Shapes,
   ShieldAlert,
   Tag,
+  Timer,
   TriangleAlert,
+  Waypoints,
 } from 'lucide-react'
 import type { WhatsNewCard } from './types'
 import { IconPickerDemo } from './cards/IconPickerDemo'
@@ -34,6 +36,8 @@ import { NameCandidatesDemo } from './cards/NameCandidatesDemo'
 import { ClientDiscoveryDemo } from './cards/ClientDiscoveryDemo'
 import { SnmpVerdictDemo } from './cards/SnmpVerdictDemo'
 import { CollectorVersionDemo } from './cards/CollectorVersionDemo'
+import { SitesTopologyDemo } from './cards/SitesTopologyDemo'
+import { UnitCadenceDemo } from './cards/UnitCadenceDemo'
 
 /**
  * Registro de novedades (#2116): la única fuente de qué se cuenta de cada
@@ -46,6 +50,22 @@ import { CollectorVersionDemo } from './cards/CollectorVersionDemo'
  * tema ni al idioma.
  */
 export const CARDS: WhatsNewCard[] = [
+  {
+    id: 'sites-topology',
+    version: '2.60.0',
+    icon: Waypoints,
+    author: 'gnacho',
+    pr: 2491,
+    Demo: SitesTopologyDemo,
+  },
+  {
+    id: 'unit-cadence',
+    version: '2.60.0',
+    icon: Timer,
+    author: 'gnacho',
+    pr: 2506,
+    Demo: UnitCadenceDemo,
+  },
   {
     id: 'snmp-verdict',
     version: '2.60.0',
