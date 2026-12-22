@@ -94,6 +94,7 @@ type sshConn struct {
 	dialing  chan struct{}
 	failures int
 	notUntil time.Time
+	lastErr  error // motivo del último dial fallido; el error de backoff lo envuelve
 }
 
 // NewSSHPool crea el pool cargando la clave privada (ed25519 sin passphrase).
@@ -142,12 +143,24 @@ func (p *SSHPool) SetPassword(host, user, password string) {
 		p.creds[host] = sshCred{user: user, password: password}
 	}
 	if e := p.conns[host]; e != nil {
-		if e.client != nil {
-			_ = p.closeSSHClient(e.client)
-			e.client = nil
-		}
-		e.failures = 0
-		e.notUntil = time.Time{}
+		_ = p.closeSSHClient(e.client)
+		e.client = nil
+	}
+	p.resetDial(host)
+}
+
+// resetDial olvida los fallos de dial de un host (backoff y motivo) cuando
+// cambia la clave o la credencial que los causaba: la siguiente llamada marca
+// sin esperar. Una conexión viva no se toca.
+//
+// Borra la entrada en vez de ponerla a cero porque así avisa a un dial en
+// marcha: al terminar ve que su entrada ya no está en p.conns, descarta el
+// resultado y marca otra vez.
+//
+// Debe llamarse con p.mu tomado y con la clave de poolKey.
+func (p *SSHPool) resetDial(host string) {
+	if e := p.conns[host]; e != nil && e.client == nil {
+		delete(p.conns, host)
 	}
 }
 
@@ -353,7 +366,7 @@ func remoteExited(err error) bool {
 // RemoveHostKey elimina las entradas known_hosts de un host (confirmación de
 // re-onboard #603). Quita las líneas previas de ese host (la lista de hosts
 // de una línea puede ser separada por comas); el siguiente sondeo la vuelve a
-// registrar con TOFU.
+// registrar con TOFU, sin esperar el backoff que dejó el rechazo.
 // Los candidatos son varias formas del mismo destino (#1524): la dirección
 // SSH completa (SSHAddr, que Normalize convierte a [host]:puerto en puertos
 // no estándar) y el host pelado, porque entradas anteriores a un cambio de
@@ -400,11 +413,22 @@ func (p *SSHPool) RemoveHostKey(hostnames ...string) error {
 		}
 		return []byte(strings.Join(keep, "\n") + "\n"), nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, h := range hostnames {
+		p.resetDial(poolKey(h))
+	}
+	return nil
 }
 
 // dial abre (o reabre) la conexión a un host respetando el backoff.
 // Single-flight por host: dos llamantes concurrentes comparten el mismo dial.
+// Durante el backoff el error envuelve el motivo del último fallo: quien lo
+// clasifica (clave cambiada, credencial rechazada, caída) tiene que llegar a la
+// misma conclusión que con el dial que falló.
 func (p *SSHPool) dial(host string) (*ssh.Client, error) {
 	host = poolKey(host)
 	p.mu.Lock()
@@ -426,18 +450,12 @@ func (p *SSHPool) dial(host string) (*ssh.Client, error) {
 		ch := entry.dialing
 		p.mu.Unlock()
 		<-ch
-		p.mu.Lock()
-		if entry.client != nil {
-			c := entry.client
-			p.mu.Unlock()
-			return c, nil
-		}
-		p.mu.Unlock()
-		return nil, errors.New("ssh dial failed")
+		return p.dial(host) // lo normal: conexión hecha, o backoff con el motivo
 	}
 	if time.Now().Before(entry.notUntil) {
+		err := fmt.Errorf("ssh in backoff after %d failures: %w", entry.failures, entry.lastErr)
 		p.mu.Unlock()
-		return nil, fmt.Errorf("ssh %s: in backoff after %d failures", host, entry.failures)
+		return nil, err
 	}
 	entry.dialing = make(chan struct{})
 	p.mu.Unlock()
@@ -493,6 +511,13 @@ func (p *SSHPool) dial(host string) (*ssh.Client, error) {
 	p.mu.Lock()
 	close(entry.dialing)
 	entry.dialing = nil
+	if p.conns[host] != entry {
+		// resetDial borró la entrada mientras se marcaba: este resultado,
+		// bueno o malo, pudo salir de la clave o la credencial anteriores.
+		p.mu.Unlock()
+		_ = p.closeSSHClient(client)
+		return p.dial(host)
+	}
 	if err != nil {
 		entry.failures++
 		backoff := sshBackoffBase << min(entry.failures-1, 4)
@@ -508,11 +533,14 @@ func (p *SSHPool) dial(host string) (*ssh.Client, error) {
 		if entry.failures == 1 || entry.failures%10 == 0 {
 			log.Printf("[netpulse:ssh] dial %s (user=%s): %v (failure %d, backoff %s)", host, cfg.User, err, entry.failures, backoff)
 		}
-		p.mu.Unlock()
 		if isSSHAuthError(err) {
-			return nil, &SSHAuthError{Host: host, Err: err}
+			err = &SSHAuthError{Host: host, Err: err}
+		} else {
+			err = fmt.Errorf("ssh %s: %w", host, err)
 		}
-		return nil, fmt.Errorf("ssh %s: %w", host, err)
+		entry.lastErr = err
+		p.mu.Unlock()
+		return nil, err
 	}
 	if p.closed {
 		p.mu.Unlock()
@@ -529,6 +557,7 @@ func (p *SSHPool) dial(host string) (*ssh.Client, error) {
 	entry.client = client
 	entry.failures = 0
 	entry.notUntil = time.Time{}
+	entry.lastErr = nil
 	p.mu.Unlock()
 	return client, nil
 }

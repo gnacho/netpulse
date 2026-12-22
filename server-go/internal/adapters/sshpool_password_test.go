@@ -168,7 +168,8 @@ func TestSSHPoolPasswordChangeDropsConnAndBackoff(t *testing.T) {
 func TestSSHPoolPasswordClearFallsBackToKey(t *testing.T) {
 	pool := newTestPool(t)
 	// Los clientes del fake son valores cero: el cierre va por el hook.
-	pool.closeClient = func(*ssh.Client) error { return nil }
+	closes := 0
+	pool.closeClient = func(*ssh.Client) error { closes++; return nil }
 	var dials atomic.Int32
 	var lastUser atomic.Value
 	lastUser.Store("")
@@ -188,6 +189,9 @@ func TestSSHPoolPasswordClearFallsBackToKey(t *testing.T) {
 	}
 
 	pool.SetPassword("10.0.0.9", "", "")
+	if closes != 1 {
+		t.Fatalf("cierres = %d, quiero 1: la conexión con contraseña no debe quedar abierta", closes)
+	}
 	if _, err := pool.dial("10.0.0.9"); err != nil {
 		t.Fatalf("dial tras limpiar: %v", err)
 	}
