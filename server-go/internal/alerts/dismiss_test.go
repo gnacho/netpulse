@@ -176,3 +176,24 @@ func TestHas(t *testing.T) {
 		t.Fatal("Has tras resolve")
 	}
 }
+
+// TestHasIgnoresResolvedAfterRestart: las resueltas se recargan del log
+// (#1349), pero no están abiertas.
+func TestHasIgnoresResolvedAfterRestart(t *testing.T) {
+	d, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	e1 := New(d, nil)
+	e1.Emit(ev("a1", CatSystem, false))
+	e1.Resolve("a1")
+
+	e2 := New(d, nil)
+	if got := len(e2.List()); got != 1 {
+		t.Fatalf("la resuelta no se recargó: %d", got)
+	}
+	if e2.Has("a1") {
+		t.Fatal("Has no debe contar una alerta resuelta")
+	}
+}

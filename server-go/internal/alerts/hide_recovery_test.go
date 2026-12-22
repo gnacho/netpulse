@@ -158,3 +158,34 @@ func e1emit(t *testing.T, d *db.DB, ev AlertEvent) bool {
 		ev.ID, ev.Ts, ev.Category, ev.Type, ev.Severity, ev.Title, ev.ResolvedTs)
 	return err == nil
 }
+
+// TestPurgeTimestampedFirmwareAlerts: los avisos de firmware repetidos del
+// formato antiguo (alert-firmware-<id>-<ts>) se borran al arrancar; el ID
+// estable se conserva, también en una unidad cuyo id termina en número.
+func TestPurgeTimestampedFirmwareAlerts(t *testing.T) {
+	d, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	seed := []AlertEvent{
+		{ID: "alert-firmware-ap-1-1790000000000", RouterID: "ap-1", Title: "viejo 1", Type: HintFirmware},
+		{ID: "alert-firmware-ap-1-1790000300000", RouterID: "ap-1", Title: "viejo 2", Type: HintFirmware},
+		{ID: "alert-firmware-ap-1", RouterID: "ap-1", Title: "ID estable", Type: HintFirmware},
+		{ID: "alert-firmware-available-ap-1-1790000000000", RouterID: "ap-1", Title: "otro tipo", Type: "firmware-available"},
+	}
+	e1 := New(d, nil)
+	for _, ev := range seed {
+		ev.Category, ev.Severity = CatSystem, "warn"
+		if !e1.EmitNoDedup(ev) {
+			t.Fatalf("no se insertó %s", ev.ID)
+		}
+	}
+	got := map[string]bool{}
+	for _, ev := range New(d, nil).List() {
+		got[ev.ID] = true
+	}
+	if len(got) != 2 || !got["alert-firmware-ap-1"] || !got["alert-firmware-available-ap-1-1790000000000"] {
+		t.Fatalf("tras la purga: %v", got)
+	}
+}

@@ -398,6 +398,7 @@ func newEngine(d *db.DB, n Notifier, persistLog bool) *Engine {
 		}
 		e.purgeVolatileHistoryLocked()
 		e.purgeSupersededWeakClosures()
+		e.purgeTimestampedFirmwareAlerts()
 		e.loadPersistedLocked()
 		// #1034: poda por antigüedad al arrancar (además de la horaria de
 		// main): una retención bajada mientras el daemon estaba parado se
@@ -431,6 +432,19 @@ func (e *Engine) purgeSupersededWeakClosures() {
 		return
 	}
 	_, _ = e.db.Exec(`DELETE FROM alert_log WHERE id LIKE 'alert-weak-%-ok-%'`)
+}
+
+// purgeTimestampedFirmwareAlerts: purga one-shot al arrancar. El aviso de
+// firmware que reporta un agente externo llevaba timestamp en el ID
+// (alert-firmware-<id>-<ts>) y se repetía cada 5 min; nada resuelve ya esas
+// filas. El ID estable alert-firmware-<id> las reemplaza y no se toca.
+func (e *Engine) purgeTimestampedFirmwareAlerts() {
+	if e.db == nil || !e.persistLog {
+		return
+	}
+	_, _ = e.db.Exec(
+		`DELETE FROM alert_log WHERE type = ? AND id LIKE 'alert-firmware-%'
+		   AND id <> 'alert-firmware-' || router_id`, HintFirmware)
 }
 
 // loadPersistedLocked restaura el log desde alert_log (issue #798): los
@@ -1245,14 +1259,15 @@ func (e *Engine) DismissAll() {
 	e.Dismiss(ids...)
 }
 
-// Has informa si un ID de alerta está actualmente en la lista (persistida
-// incluida). Lo usa el agent-outdated check tras un reinicio, cuando el flag
-// en memoria (agentOutdatedAlerted) no sobrevive pero la alerta sí (#833).
+// Has informa si un ID de alerta está abierto (persistidas incluidas). Lo usan
+// los emisores tras un reinicio, cuando su estado en memoria no sobrevive pero
+// la alerta sí (#833). Las resueltas que se cargan del log (#1349) no cuentan:
+// volver a resolverlas pisaría su fecha de cierre.
 func (e *Engine) Has(id string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, ev := range e.list {
-		if ev.ID == id {
+		if ev.ID == id && ev.ResolvedTs == 0 {
 			return true
 		}
 	}
