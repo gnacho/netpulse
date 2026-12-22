@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/gnacho/netpulse/agent v0.0.0
 	github.com/gonzalop/mq v0.13.0
 	github.com/gosnmp/gosnmp v1.47.0
@@ -12,6 +13,7 @@ require (
 	github.com/showwin/speedtest-go v1.8.3
 	golang.org/x/crypto v0.59.0
 	golang.org/x/net v0.63.0
+	golang.org/x/oauth2 v0.36.0
 	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.63.0
 )
@@ -24,6 +26,7 @@ replace github.com/gnacho/netpulse/agent => ../agent
 require (
 	github.com/araddon/dateparse v0.0.0-20210429162001-6b43995a97de // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.8 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/google/jsonschema-go v0.4.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect

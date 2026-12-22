@@ -1707,6 +1707,7 @@ interface ManagedUser {
   id: number
   username: string
   role: 'admin' | 'user'
+  oidc?: boolean
 }
 
 function UsersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => void }) {
@@ -1838,6 +1839,7 @@ function UsersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => voi
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium text-text-primary">{u.username}</span>
+                  {u.oidc && <span className="shrink-0 text-caption text-accent">OIDC</span>}
                   {auth?.user === u.username && (
                     <span className="rounded-full bg-ok/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ok">
                       {t('settings.users.you')}
@@ -1853,22 +1855,24 @@ function UsersManager({ reduce, onSaved }: { reduce: boolean; onSaved: () => voi
                   disabled={auth?.user === u.username}
                 />
               </label>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingPassFor(editingPassFor === u.id ? null : u.id)
-                  setPassDraft('')
-                  setConfirmDeleteFor(null)
-                }}
-                aria-label={t('settings.users.changePassword')}
-                title={t('settings.users.changePassword')}
-                className={cn(
-                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150',
-                  editingPassFor === u.id ? 'border-accent/50 text-accent' : 'border-border text-text-muted hover:border-accent/40 hover:text-accent',
-                )}
-              >
-                <KeyRound className="h-4 w-4" strokeWidth={1.75} />
-              </button>
+              {!u.oidc && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPassFor(editingPassFor === u.id ? null : u.id)
+                    setPassDraft('')
+                    setConfirmDeleteFor(null)
+                  }}
+                  aria-label={t('settings.users.changePassword')}
+                  title={t('settings.users.changePassword')}
+                  className={cn(
+                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150',
+                    editingPassFor === u.id ? 'border-accent/50 text-accent' : 'border-border text-text-muted hover:border-accent/40 hover:text-accent',
+                  )}
+                >
+                  <KeyRound className="h-4 w-4" strokeWidth={1.75} />
+                </button>
+              )}
               {auth?.user !== u.username &&
                 (confirmDeleteFor === u.id ? (
                   <span className="flex shrink-0 items-center gap-1.5">
@@ -7059,7 +7063,7 @@ export default function Settings() {
               </select>
 
               {/* Contraseña */}
-              {!isDemo && (
+              {!isDemo && !auth?.oidc && (
                 <button
                   type="button"
                   aria-expanded={showPwdForm}
@@ -7112,7 +7116,7 @@ export default function Settings() {
               </p>
             )}
 
-            {showPwdForm && !isDemo && (
+            {showPwdForm && !isDemo && !auth?.oidc && (
               <form
                 className="mt-4 flex max-w-md flex-col gap-3 border-t border-border pt-4"
                 onSubmit={(e) => {

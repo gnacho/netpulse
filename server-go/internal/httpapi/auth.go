@@ -38,10 +38,18 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials")
 		return
 	}
+	if result.SessionID == "" {
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
+	}
 	auth.LoginOk(s.db, r)
-	signed := auth.SignSessionID(s.secret, result.SessionID)
-	w.Header().Set("Set-Cookie", auth.BuildSessionCookie(s.cfg, r, signed, auth.SessionTTLMS/1000))
+	s.setSessionCookie(w, r, result)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) setSessionCookie(w http.ResponseWriter, r *http.Request, result *auth.LoginResult) {
+	signed := auth.SignSessionID(s.secret, result.SessionID)
+	w.Header().Add("Set-Cookie", auth.BuildSessionCookie(s.cfg, r, signed, auth.SessionTTLMS/1000))
 }
 
 // handleLogout: destruye la sesión y borra la cookie (204; SIN Secure).
@@ -75,7 +83,7 @@ func (s *server) handleMe(mode string) http.HandlerFunc {
 			displayName = *dn
 		}
 		scopeKind, scopeID := auth.ShareScopeFromContext(r.Context())
-		writeJSON(w, http.StatusOK, map[string]any{
+		body := map[string]any{
 			"user":        user.Username,
 			"role":        user.Role,
 			"language":    language,
@@ -83,6 +91,10 @@ func (s *server) handleMe(mode string) http.HandlerFunc {
 			"mode":        mode,
 			"scopeKind":   scopeKind,
 			"scopeId":     scopeID,
-		})
+		}
+		if user.OIDC {
+			body["oidc"] = true
+		}
+		writeJSON(w, http.StatusOK, body)
 	}
 }

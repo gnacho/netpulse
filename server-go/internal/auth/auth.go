@@ -59,6 +59,7 @@ type User struct {
 	ID       int64
 	Username string
 	Role     string
+	OIDC     bool
 }
 
 // CountUsers devuelve el número de filas de users. Lo usa el bootstrap
@@ -69,14 +70,19 @@ func CountUsers(d *db.DB) (int, error) {
 	return count, err
 }
 
-// EnsureUsers crea el admin inicial (AUTH_USER/AUTH_PASS) si users está vacía.
+// EnsureUsers crea el admin inicial o retira el acceso de emisores OIDC
+// que ya no están configurados, antes de aceptar peticiones.
 func EnsureUsers(d *db.DB, cfg *config.Config) error {
 	count, err := CountUsers(d)
 	if err != nil {
 		return err
 	}
 	if count > 0 {
-		return nil
+		var issuer string
+		if cfg.OIDC != nil {
+			issuer = cfg.OIDC.Issuer
+		}
+		return revokeInactiveOIDC(d, issuer)
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(cfg.AuthPass), 10)
 	if err != nil {
@@ -102,7 +108,7 @@ type userRow struct {
 // GetUserByName devuelve la fila de login (con pass_hash) o nil.
 func GetUserByName(d *db.DB, username string) *userRow {
 	var u userRow
-	err := d.QueryRow("SELECT id, username, pass_hash, role FROM users WHERE username = ?", username).
+	err := d.QueryRow("SELECT id, username, pass_hash, role FROM users WHERE username = ? AND pass_hash <> ''", username).
 		Scan(&u.ID, &u.Username, &u.PassHash, &u.Role)
 	if err != nil {
 		return nil
@@ -113,8 +119,9 @@ func GetUserByName(d *db.DB, username string) *userRow {
 // GetUserByID devuelve {id, username, role} o nil.
 func GetUserByID(d *db.DB, id int64) *User {
 	var u User
-	err := d.QueryRow("SELECT id, username, role FROM users WHERE id = ?", id).
-		Scan(&u.ID, &u.Username, &u.Role)
+	err := d.QueryRow(`SELECT id, username, role, o.user_id IS NOT NULL
+		FROM users LEFT JOIN oidc_identities o ON o.user_id = users.id WHERE id = ?`, id).
+		Scan(&u.ID, &u.Username, &u.Role, &u.OIDC)
 	if err != nil {
 		return nil
 	}
@@ -307,22 +314,29 @@ func newUUIDv4() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
+type sessionExecer interface {
+	Exec(string, ...any) (sql.Result, error)
+}
+
 // CreateSession crea una sesión (UUID v4, TTL 30 d, ua truncado a 255).
-func CreateSession(d *db.DB, ua string, userID int64) string {
+// Devuelve "" si no se pudo persistir.
+func CreateSession(d sessionExecer, ua string, userID int64) string {
 	id := newUUIDv4()
 	now := db.NowMS()
 	if len(ua) > 255 {
 		ua = ua[:255]
 	}
-	_, _ = d.Exec(
+	if _, err := d.Exec(
 		"INSERT INTO sessions (id, created_at, expires_at, ua, user_id) VALUES (?, ?, ?, ?, ?)",
 		id, now, now+SessionTTLMS, ua, userID,
-	)
+	); err != nil {
+		return ""
+	}
 	return id
 }
 
 // DestroySession borra una sesión por id.
-func DestroySession(d *db.DB, id string) {
+func DestroySession(d sessionExecer, id string) {
 	if id != "" {
 		_, _ = d.Exec("DELETE FROM sessions WHERE id = ?", id)
 	}
@@ -331,6 +345,27 @@ func DestroySession(d *db.DB, id string) {
 // DestroyUserSessions borra todas las sesiones de un usuario (re-login forzado).
 func DestroyUserSessions(d *db.DB, userID int64) {
 	_, _ = d.Exec("DELETE FROM sessions WHERE user_id = ?", userID)
+}
+
+// RevokeUserAccess retira también los tokens de MCP y los avisos que el
+// navegador recibe sin abrir sesión. El llamador controla la transacción.
+func RevokeUserAccess(tx *sql.Tx, userID int64) error {
+	return revokeAccess(tx, "user_id = ?", userID)
+}
+
+// El filtro es SQL fijo interno. Al arrancar se revoca en bloque para no
+// recorrer las sesiones y suscripciones una vez por cada cuenta inactiva.
+func revokeAccess(tx *sql.Tx, filter string, arg any) error {
+	for _, query := range []string{
+		"DELETE FROM sessions WHERE ",
+		"DELETE FROM api_tokens WHERE ",
+		"DELETE FROM push_subscriptions WHERE ",
+	} {
+		if _, err := tx.Exec(query+filter, arg); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Session es la fila viva de sessions.
@@ -492,12 +527,16 @@ func HandleLogin(d *db.DB, secret string, r *http.Request, username, password st
 	if !CheckPassword(password, u.PassHash) {
 		return nil
 	}
-	// Rotación de sesión
-	if prevID := SessionIDFromRequest(d, secret, r); prevID != "" {
+	return startSession(d, SessionIDFromRequest(d, secret, r), r.UserAgent(), &User{ID: u.ID, Username: u.Username, Role: u.Role})
+}
+
+// Rotación de sesión. En OIDC se hace en la misma transacción que el alta.
+func startSession(d sessionExecer, prevID, ua string, user *User) *LoginResult {
+	id := CreateSession(d, ua, user.ID)
+	if id != "" {
 		DestroySession(d, prevID)
 	}
-	id := CreateSession(d, r.Header.Get("User-Agent"), u.ID)
-	return &LoginResult{SessionID: id, User: &User{ID: u.ID, Username: u.Username, Role: u.Role}}
+	return &LoginResult{SessionID: id, User: user}
 }
 
 // HandleLogout destruye la sesión de la cookie (si existe y es válida).

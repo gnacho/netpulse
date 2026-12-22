@@ -44,6 +44,7 @@ func (s *server) handleAPIHealth(mode string) http.HandlerFunc {
 
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":                  dbOk,
+			"oidcEnabled":         s.cfg != nil && s.cfg.OIDC != nil,
 			"version":             Version,
 			"mode":                mode,
 			"uptimeSec":           int64(time.Since(s.started).Seconds()),

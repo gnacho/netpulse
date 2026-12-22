@@ -261,11 +261,11 @@ func run() error {
 			log.Print("[netpulse] ==================================================")
 		}
 	}
-	if err := auth.EnsureUsers(dbHandle, cfg); err != nil {
-		return err
-	}
 	if err := apitoken.EnsureSchema(dbHandle); err != nil {
 		return fmt.Errorf("api tokens schema: %w", err)
+	}
+	if err := auth.EnsureUsers(dbHandle, cfg); err != nil {
+		return err
 	}
 	tokenStore := apitoken.NewStore(dbHandle, secret)
 	if err := sharelink.EnsureSchema(dbHandle); err != nil {

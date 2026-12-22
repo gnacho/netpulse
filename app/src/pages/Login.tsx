@@ -1,5 +1,5 @@
 /**
- * NetPulse — Login `/login` (single-user, solo password).
+ * NetPulse — Login `/login` (contraseña local u OpenID Connect).
  * Fiel al sistema visual (design.md): canvas #070B12, card surface #0D1420,
  * logo NetPulse, Space Grotesk, foco accent cyan, entrada con framer-motion.
  * - 204 → redirect `/`
@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, Lock, ShieldCheck, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -39,6 +39,8 @@ type Status = 'idle' | 'checking' | 'submitting' | 'error' | 'locked'
 export default function Login() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const [oidcEnabled, setOidcEnabled] = useState(false)
   const reduce = useReducedMotion() ?? false
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -61,8 +63,9 @@ export default function Login() {
     let cancelled = false
     setProbing(true)
     void (async () => {
-      const mode = await probeHealthRaw()
+      const { mode, oidcEnabled } = await probeHealthRaw()
       if (cancelled) return
+      setOidcEnabled(oidcEnabled)
       setProbing(false)
       if (mode === 'static') {
         // SPA estática (sin backend): demo público, directo al dashboard.
@@ -299,10 +302,27 @@ export default function Login() {
             </button>
           </motion.form>
 
-          <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-caption text-text-muted">
-            <ShieldCheck className="h-3.5 w-3.5 text-ok" strokeWidth={1.75} />
-            {t('login.localSession')}
-          </p>
+          {oidcEnabled ? (
+            <div className="mt-3 space-y-3">
+              <a
+                href="/api/auth/oidc/login"
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-border px-3 py-2 text-center text-sm font-semibold text-text-primary transition-colors hover:border-accent/60 hover:text-accent focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <ShieldCheck aria-hidden className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
+                {t('login.oidc')}
+              </a>
+              {params.get('oidc') === 'error' && status === 'idle' && (
+                <p role="alert" className="text-center text-caption font-medium text-danger">
+                  {t('login.oidcError')}
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-caption text-text-muted">
+              <ShieldCheck className="h-3.5 w-3.5 text-ok" strokeWidth={1.75} />
+              {t('login.localSession')}
+            </p>
+          )}
 
           {/* Entrar como demo: dataset simulado local, sin contraseña. Solo en
               un servidor en modo demo (#2309). */}

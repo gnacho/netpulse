@@ -306,6 +306,19 @@ colector muestrea en una base de datos que nadie lee:
 systemctl edit netpulse-go   # [Service] Environment=COLLECTOR_DB=/var/lib/netpulse-collector/data/metrics.db
 ```
 
+**OpenID Connect (opcional).** Para añadir acceso con tu proveedor sin
+desactivar la contraseña local, registra un cliente web confidencial con
+flujo de código y PKCE (S256). Registra `NETPULSE_PUBLIC_URL` seguido de
+`/api/auth/oidc/callback` como URL de retorno. Configura las variables de
+[server-go/.env.example](server-go/.env.example) y reinicia el servidor.
+El ID token debe incluir al menos un grupo de `OIDC_ALLOWED_GROUPS`.
+La primera sesión crea una cuenta separada, identificada por emisor y `sub`.
+`OIDC_ADMIN_GROUPS` solo determina el rol inicial. Después, el rol se gestiona
+en **Ajustes → Administración → Usuarios**. Quitar a alguien del grupo de
+administradores del proveedor no le quita el rol en NetPulse.
+Los grupos permitidos se comprueban en cada inicio de sesión, no de forma continua.
+[Configuración y revocación](README.md#openid-connect-optional).
+
 **Modo on-box.** ¿Sin caja aparte? El servidor corre en el propio router
 OpenWrt, con config UCI y TLS autofirmado con pinning SPKI.
 

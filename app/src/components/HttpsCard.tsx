@@ -5,6 +5,7 @@ import { Loader2, Check, Lock, Download, Copy, ShieldCheck, TriangleAlert, Exter
 import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { InfoTip } from '@/components/InfoTip'
+import { useAuth } from '@/data/AuthContext'
 
 // FORK: Settings > HTTPS (server: internal/httpapi/https_settings.go).
 //
@@ -46,6 +47,7 @@ const MODES: Mode[] = ['full', 'migrate', 'redirect']
 
 export default function HttpsCard({ onSaved }: { onSaved: () => void }) {
   const { t } = useTranslation()
+  const oidc = useAuth()?.oidc === true
   const [params, setParams] = useSearchParams()
   const [st, setSt] = useState<HttpsStatus | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -301,6 +303,7 @@ export default function HttpsCard({ onSaved }: { onSaved: () => void }) {
 
   return (
     <div className="space-y-4">
+      {oidc && <p className="text-xs text-text-secondary">{t('settings.https.localAdminRequired')}</p>}
       {/* Activar HTTPS + puerto del listener (#978) en UNA fila (#995): el
           cambio de puerto se aplica en caliente - el listener se reconecta
           al puerto nuevo sin reiniciar el servidor. */}
@@ -312,7 +315,7 @@ export default function HttpsCard({ onSaved }: { onSaved: () => void }) {
           </span>
           <Switch
             checked={change?.enabled ?? st.enabled}
-            disabled={st.enabledLocked || busy}
+            disabled={oidc || st.enabledLocked || busy}
             onCheckedChange={(v) => setChange(v === st.enabled ? null : { enabled: v })}
             aria-label={t('settings.https.title')}
           />
@@ -328,13 +331,13 @@ export default function HttpsCard({ onSaved }: { onSaved: () => void }) {
             max={65535}
             value={portDraft || ''}
             onChange={(e) => setPortDraft(Number(e.target.value))}
-            disabled={st.portLocked || busy}
+            disabled={oidc || st.portLocked || busy}
             aria-label={t('settings.https.portTitle')}
             className={`${inputCls} w-24 text-right font-mono`}
           />
           <button
             type="button"
-            disabled={st.portLocked || busy || !portDraft || portDraft === st.port}
+            disabled={oidc || st.portLocked || busy || !portDraft || portDraft === st.port}
             onClick={() => {
               if (portDraft >= 1 && portDraft <= 65535) setChange({ port: portDraft })
             }}
@@ -498,14 +501,14 @@ export default function HttpsCard({ onSaved }: { onSaved: () => void }) {
               key={m}
               className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 ${
                 (change?.mode ?? st.mode) === m ? 'border-accent bg-accent/[0.04]' : 'border-border'
-              } ${st.modeLocked ? 'cursor-not-allowed opacity-60' : ''}`}
+              } ${oidc || st.modeLocked ? 'cursor-not-allowed opacity-60' : ''}`}
             >
               <input
                 type="radio"
                 name="https-mode"
                 className="mt-0.5"
                 checked={(change?.mode ?? st.mode) === m}
-                disabled={st.modeLocked || busy}
+                disabled={oidc || st.modeLocked || busy}
                 onChange={() => setChange(m === st.mode ? null : { mode: m })}
               />
               <span>
@@ -581,7 +584,7 @@ export default function HttpsCard({ onSaved }: { onSaved: () => void }) {
                     type="button"
                     aria-pressed={certMode === mode}
                     onClick={() => setCertMode(mode)}
-                    disabled={busy}
+                    disabled={oidc || busy}
                     className={
                       'inline-flex h-7 items-center rounded-lg border px-2 text-[11px] font-medium disabled:opacity-50 ' +
                       (certMode === mode
@@ -602,6 +605,7 @@ export default function HttpsCard({ onSaved }: { onSaved: () => void }) {
                   <input
                     className={`${inputCls} mt-1 w-full font-mono`}
                     value={certDraft}
+                    readOnly={oidc}
                     onChange={(e) => setCertDraft(e.target.value)}
                     placeholder="/etc/letsencrypt/live/host/fullchain.pem"
                     spellCheck={false}
@@ -613,6 +617,7 @@ export default function HttpsCard({ onSaved }: { onSaved: () => void }) {
                   <input
                     className={`${inputCls} mt-1 w-full font-mono`}
                     value={keyDraft}
+                    readOnly={oidc}
                     onChange={(e) => setKeyDraft(e.target.value)}
                     placeholder="/etc/letsencrypt/live/host/privkey.pem"
                     spellCheck={false}
@@ -626,7 +631,9 @@ export default function HttpsCard({ onSaved }: { onSaved: () => void }) {
             )}
 
             {/* Aplicar, con la contrasena del admin */}
-            <div className="rounded-lg border border-border p-3">
+            {oidc ? (
+              <p className="text-xs text-text-secondary">{t('settings.https.localAdminRequired')}</p>
+            ) : <div className="rounded-lg border border-border p-3">
               <label className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-text-muted">
                 {t('settings.https.password')}
               </label>
@@ -676,7 +683,7 @@ export default function HttpsCard({ onSaved }: { onSaved: () => void }) {
                   {t('common.cancel')}
                 </button>
               </div>
-            </div>
+            </div>}
 
             {/* La raiz, para instalarla en los equipos. Un certificado de
                 disco no tiene raiz nuestra que repartir (#1756). */}

@@ -123,6 +123,13 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL DEFAULT 'user',
   created_at INTEGER NOT NULL
 );
+-- Identidad OIDC: emisor y sub, nunca el nombre de usuario ni el correo.
+CREATE TABLE IF NOT EXISTS oidc_identities (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  issuer TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  UNIQUE (issuer, subject)
+);
 -- Última atribución conocida por MAC
 CREATE TABLE IF NOT EXISTS device_attrib (
   mac TEXT PRIMARY KEY,
