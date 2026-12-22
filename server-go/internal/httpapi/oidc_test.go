@@ -166,6 +166,15 @@ func TestOIDCLogin(t *testing.T) {
 			delete(claims, "membership")
 		case "malformed":
 			claims["membership"] = []any{"readers", 42}
+		case "overage":
+			delete(claims, "membership")
+			claims["_claim_names"] = map[string]string{"membership": "src1"}
+		case "null":
+			claims["membership"] = nil
+		case "null-element":
+			claims["membership"] = []any{"readers", nil}
+		case "empty":
+			claims["membership"] = []string{}
 		case "forbidden":
 			claims["membership"] = []string{"Readers", "readers-extra", "operators"}
 		case "empty-sub":
@@ -397,6 +406,16 @@ func TestOIDCLogin(t *testing.T) {
 	}
 	subscribe(1)
 	subscribe(2)
+	for _, scenario := range []string{"missing", "overage", "malformed", "null", "null-element"} {
+		t.Run("undetermined/"+scenario, func(t *testing.T) {
+			binding, callback := begin(t, scenario)
+			denied(t, do("GET", callback, binding, reader))
+			_, subscribed, err := push.SubscriptionForUser(d, "https://push.example/2", 2)
+			if err != nil || !subscribed || store.Validate(raw) == nil || do("GET", "/api/users", reader).StatusCode != 200 {
+				t.Fatalf("undetermined groups revoked existing access: %v", err)
+			}
+		})
+	}
 	cookie, path = begin(t, "forbidden")
 	denied(t, do("GET", path, cookie))
 	if do("GET", "/api/auth/me", reader).StatusCode != 401 || store.Validate(raw) != nil {
@@ -410,8 +429,14 @@ func TestOIDCLogin(t *testing.T) {
 		}
 	}
 	checkOnlyLocalPush()
-	if do("GET", "/api/users", login("ok")).StatusCode != 200 {
+	reader = login("ok")
+	if do("GET", "/api/users", reader).StatusCode != 200 {
 		t.Fatal("temporary loss of admission changed the locally assigned role")
+	}
+	cookie, path = begin(t, "empty")
+	denied(t, do("GET", path, cookie))
+	if do("GET", "/api/auth/me", reader).StatusCode != 401 {
+		t.Fatal("an explicit empty group list must revoke access")
 	}
 	if do("GET", "/api/auth/me", collision).StatusCode != 200 {
 		t.Fatal("group removal affected a different identity")

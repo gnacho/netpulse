@@ -353,13 +353,17 @@ Changing a role signs the user out of NetPulse. Adding or removing the provider'
 admin group does not change an existing account's role, even after signing in
 again. To remove admin privileges, turn off **Admin** in NetPulse.
 
-**Allowed groups are checked at login, not continuously.** If a verified login
-no longer has an allowed group, NetPulse rejects it and revokes that account's
-sessions, API tokens and push subscriptions. The local role remains in effect
-if access is restored. Until another login, existing sessions can last up to
-30 days. For immediate removal, revoke group access at the provider and delete
-the account in Settings. Deletion alone does not prevent an authorized user
-from signing up again.
+**Allowed groups are checked at login, not continuously.** If the groups claim
+is missing or malformed, NetPulse denies sign-in but leaves existing sessions,
+API tokens and push subscriptions intact. If the provider returns a valid
+group list with no allowed group (including an empty list), NetPulse denies
+sign-in, ends the account's sessions, removes its push subscriptions and
+**permanently deletes its API tokens**. Restoring group access preserves the
+local role but does not restore the tokens.
+
+Until another login, existing sessions can last up to 30 days. For immediate
+removal, revoke group access at the provider and delete the account in Settings.
+Deletion alone does not prevent an authorized user from signing up again.
 
 Disabling OIDC or switching issuers and restarting revokes sessions, API
 tokens and push subscriptions for accounts from the previous issuer, without

@@ -133,29 +133,33 @@ func (c *OIDCClient) Begin(w http.ResponseWriter, r *http.Request) string {
 	return c.oauth.AuthCodeURL(login.state, oidc.Nonce(login.nonce), oauth2.S256ChallengeOption(login.verifier))
 }
 
-// El grupo de administrador solo determina el rol inicial. Sin un grupo
-// permitido se rechaza el acceso, incluso para cuentas ya existentes.
-func (c *OIDCClient) initialRole(raw json.RawMessage) string {
-	var groups []string
-	if err := json.Unmarshal(raw, &groups); err != nil {
-		var group string
-		if json.Unmarshal(raw, &group) != nil {
-			return ""
-		}
-		groups = []string{group}
+// Un rol vacío solo confirma la pérdida de acceso si se pudieron leer
+// todos los grupos. Sin ese dato se deniega el inicio de sesión sin revocar.
+func (c *OIDCClient) initialRole(raw json.RawMessage) (role string, known bool) {
+	var claim any
+	if err := json.Unmarshal(raw, &claim); err != nil {
+		return "", false
+	}
+	groups, ok := claim.([]any)
+	if !ok {
+		groups = []any{claim}
 	}
 	allowed, admin := false, false
-	for _, group := range groups {
+	for _, value := range groups {
+		group, ok := value.(string)
+		if !ok {
+			return "", false
+		}
 		allowed = allowed || slices.Contains(c.cfg.AllowedGroups, group)
 		admin = admin || slices.Contains(c.cfg.AdminGroups, group)
 	}
 	if !allowed {
-		return ""
+		return "", true
 	}
 	if admin {
-		return "admin"
+		return "admin", true
 	}
-	return "user"
+	return "user", true
 }
 
 // Complete consume el intento antes de canjear el código. Solo los atributos
@@ -202,9 +206,13 @@ func (c *OIDCClient) Complete(w http.ResponseWriter, r *http.Request, d *db.DB, 
 			return nil
 		}
 	}
+	initialRole, known := c.initialRole(claims[c.cfg.GroupsClaim])
+	if !known {
+		log.Print("[netpulse] OIDC groups claim missing or invalid; check provider scopes and OIDC_GROUPS_CLAIM")
+		return nil
+	}
 	var username string
 	_ = json.Unmarshal(claims["preferred_username"], &username)
-	initialRole := c.initialRole(claims[c.cfg.GroupsClaim])
 	result, err := loginOIDC(d, secret, r, id.Issuer, id.Subject, username, initialRole)
 	if err != nil {
 		log.Print("[netpulse] OIDC account or session update failed")
