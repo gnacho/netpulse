@@ -66,3 +66,24 @@ test('los ids del registro son únicos y cada tarjeta cita su PR', () => {
   const prs = [...registry.matchAll(/^\s*pr: (\d+),$/gm)].length
   assert.equal(prs, ids.length, `${ids.length} tarjetas y ${prs} PR citados`)
 })
+
+// El checklist de release pide las dos superficies a la vez: la tarjeta en
+// novedades y el flujo en la Ayuda para cada pantalla nueva. Un flujo que entra
+// en Help.tsx sin su texto sale como "help.flows.<key>.title" y una lista de
+// pasos vacía, el mismo fallo que #2401 pero en la Ayuda.
+test('cada flujo de la Ayuda tiene título, intro y pasos en los cuatro catálogos', () => {
+  const help = readFileSync(new URL('../pages/Help.tsx', import.meta.url), 'utf8')
+  const keys = [...help.matchAll(/\{ key: '([A-Za-z0-9]+)', icon: /g)].flatMap((m) => (m[1] ? [m[1]] : []))
+  assert.ok(keys.length > 0, 'no se han leído flujos de Help.tsx')
+  for (const lang of LANGS) {
+    const cat = catalogo(lang)
+    for (const key of keys) {
+      for (const campo of ['title', 'subtitle', 'intro']) {
+        const valor = resolver(cat, `help.flows.${key}.${campo}`)
+        assert.equal(typeof valor, 'string', `${lang}: falta help.flows.${key}.${campo}`)
+      }
+      const pasos = resolver(cat, `help.flows.${key}.steps`)
+      assert.ok(Array.isArray(pasos) && pasos.length > 0, `${lang}: help.flows.${key}.steps vacío`)
+    }
+  }
+})

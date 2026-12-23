@@ -3494,6 +3494,19 @@
         ],
         "tip": "Create read-only users for anyone who just needs to look, from the users section in ⟦Settings⟧."
       },
+      "oidc": {
+        "title": "Sign in with OpenID Connect",
+        "subtitle": "Your identity provider next to local accounts",
+        "intro": "OpenID Connect sign-in is optional and off by default. It is set up in the server environment, and the login page only shows the button once a provider is configured.",
+        "steps": [
+          "In your provider, register NetPulse as a web client with PKCE and the redirect URI made of the public panel URL plus /api/auth/oidc/callback.",
+          "On the server, set NETPULSE_PUBLIC_URL, OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and OIDC_ALLOWED_GROUPS, then restart NetPulse.",
+          "The login page now shows ⟦Sign in with OpenID Connect⟧ under the usual form. Local accounts keep working.",
+          "The first login creates the account. It is an admin only if the person is in one of the groups in OIDC_ADMIN_GROUPS.",
+          "Change roles later in ⟦Settings⟧ → ⟦Users⟧ with the ⟦Admin⟧ switch. Accounts from the provider carry an OIDC tag."
+        ],
+        "tip": "Keep AUTH_PASS and a local admin for recovery. HTTPS settings that need a password can only be changed by a local admin."
+      },
       "addRouter": {
         "title": "Onboard a router or switch",
         "subtitle": "Add a unit to the fleet",
@@ -3761,6 +3774,33 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "oidc-signin": {
+        "title": "Sign in with your identity provider",
+        "body": "NetPulse can now hand sign-in to an OpenID Connect provider. It stays off until you configure it, and local accounts keep working next to it. The first login creates the account from the provider's groups, with admin rights only for the admin groups you name. If the groups cannot be read, the login is refused and nothing else changes. If the provider confirms that someone lost access, their sessions, push subscriptions and API tokens are revoked. A local admin is always kept, so a broken provider never locks you out.",
+        "redirecting": "Going to your provider…",
+        "signedIn": "Signed in",
+        "group": "Provider group",
+        "localAdmin": "Local admin kept",
+        "caption": "The button only appears when the server has a provider configured. The admin role comes from the group when the account is created."
+      },
+      "channels-ap-list": {
+        "title": "An access point with no clients stays in the list",
+        "body": "The unit picker in Channels and the access point filter in WiFi roaming counted clients, so an access point whose last client left dropped out of the list, and the list jumped around as phones came and went. Both now list every unit with WiFi radios, with or without clients. A switch is not offered, however many devices hang off it.",
+        "clients": "Clients on rt3",
+        "listed": "Listed",
+        "stillListed": "Still listed",
+        "switchNote": "sw-core has no WiFi radios, so it is not in the list.",
+        "caption": "The selected access point loses its last client and keeps its place."
+      },
+      "ssh-host-key": {
+        "title": "A host key warning now means the key changed",
+        "body": "A router with its RSA key pinned and an ECDSA key also on offer was reported as \"host key changed\" when nothing had changed, because the connection asked for ECDSA first. NetPulse now asks for the type of key it has pinned. And when a key does change, the warning stays up through the wait between retries instead of turning into a plain offline alert.",
+        "connecting": "Connecting…",
+        "pinned": "Pinned key",
+        "offered": "Offered by the router",
+        "retry": "Retry",
+        "caption": "rt1 connects with the key it already had. rt4 changed its key for real and keeps the warning on every retry."
+      },
       "sites-topology": {
         "title": "A fleet in two places is drawn as two places",
         "body": "The site label had existed for a while, but the drawing ignored it: units in a house kilometres away came out in the local gateway’s access point arc, with a cable that does not exist and their clients mixed in with the neighbouring AP’s. Each site is now drawn as the site it is, and the tunnel joining them is drawn once, between the two units it actually connects.",

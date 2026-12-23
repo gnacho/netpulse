@@ -6,6 +6,7 @@ import {
   HardDrive,
   KeyRound,
   Languages,
+  LogIn,
   Link2,
   Radar,
   Search,
@@ -15,6 +16,7 @@ import {
   Timer,
   TriangleAlert,
   Waypoints,
+  Wifi,
 } from 'lucide-react'
 import type { WhatsNewCard } from './types'
 import { IconPickerDemo } from './cards/IconPickerDemo'
@@ -38,6 +40,9 @@ import { SnmpVerdictDemo } from './cards/SnmpVerdictDemo'
 import { CollectorVersionDemo } from './cards/CollectorVersionDemo'
 import { SitesTopologyDemo } from './cards/SitesTopologyDemo'
 import { UnitCadenceDemo } from './cards/UnitCadenceDemo'
+import { OidcSigninDemo } from './cards/OidcSigninDemo'
+import { ChannelsApListDemo } from './cards/ChannelsApListDemo'
+import { SshHostKeyDemo } from './cards/SshHostKeyDemo'
 
 /**
  * Registro de novedades (#2116): la única fuente de qué se cuenta de cada
@@ -50,6 +55,30 @@ import { UnitCadenceDemo } from './cards/UnitCadenceDemo'
  * tema ni al idioma.
  */
 export const CARDS: WhatsNewCard[] = [
+  {
+    id: 'oidc-signin',
+    version: '2.61.0',
+    icon: LogIn,
+    author: 'dougmaitelli',
+    pr: 2508,
+    Demo: OidcSigninDemo,
+  },
+  {
+    id: 'channels-ap-list',
+    version: '2.61.0',
+    icon: Wifi,
+    author: 'gnacho',
+    pr: 2518,
+    Demo: ChannelsApListDemo,
+  },
+  {
+    id: 'ssh-host-key',
+    version: '2.61.0',
+    icon: KeyRound,
+    author: 'gnacho',
+    pr: 2511,
+    Demo: SshHostKeyDemo,
+  },
   {
     id: 'sites-topology',
     version: '2.60.0',
