@@ -4724,20 +4724,27 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			}
 		}
 	}
-	// (3) FDB del gateway: solo si no hay memoria (mala pista; no se guarda)
+	// (3) FDB del gateway (mala pista; no se guarda). La memoria WiFi solo
+	// descarta lo aprendido por un uplink: ahí el gateway sigue viendo en
+	// tránsito al cliente WiFi que ya se fue de un satélite. En una boca
+	// local es un cable enchufado al gateway, aunque ese equipo fuera WiFi
+	// alguna vez (#2516: quedaba offline hasta caducar device_attrib).
 	if gwID != "" {
 		if gwPolled := polled[gwID]; gwPolled != nil {
-			for mac := range gwPolled.fdb {
-				if _, ok := seen[mac]; !ok {
-					if _, ok := known[mac]; !ok {
-						seen[mac] = seenInfo{routerID: gwID, band: "cable"}
-					}
+			gwInfra := l.uplinkPortsFor(gwID, gwPolled.fdb, brMacByRouter)
+			for mac, port := range gwPolled.fdb {
+				if _, ok := seen[mac]; ok {
+					continue
 				}
+				if _, ok := known[mac]; ok && gwInfra[port] {
+					continue
+				}
+				seen[mac] = seenInfo{routerID: gwID, band: "cable"}
 			}
 		}
 	}
 	// (4) ARP (#507): hosts cableados con IP estática visibles SOLO en la
-	// tabla ARP del router (ni wireless, ni FDB, ni lease, ni device_attrib).
+	// tabla ARP del router (ni wireless, ni FDB, ni lease).
 	// Se itera en orden de router ID para atribuir deterministamente el
 	// RouterID correcto cuando varios routers ven la misma MAC (misma LAN).
 	// La exclusión de MACs de router/bridge se aplica en el bucle de
@@ -4823,9 +4830,9 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			if _, ok := seen[mac]; ok {
 				continue
 			}
-			if _, ok := known[mac]; ok {
-				continue
-			}
+			// La memoria WiFi no veta un vecino confirmado (#2516): el kernel
+			// lo acaba de validar, así que el equipo está, sea cual sea el
+			// medio por el que se conectaba antes.
 			if !arpConfirmed[mac] {
 				continue
 			}
