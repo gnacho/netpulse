@@ -2481,6 +2481,8 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 		r.VitalsAvailable = bptr(v.available)
 	}
 	r.SnmpEnabled = p.cfg.SnmpEnabled
+	// #2517: capacidad WiFi por radios, no por clientes (bandSplit).
+	r.HasWifi = bptr(len(p.radios) > 0)
 	// #2343: conexiones a Internet de la unidad para que la topología pinte
 	// también las de respaldo. Con una sola, el mapa no cambia nada.
 	if p.multiWan != nil {

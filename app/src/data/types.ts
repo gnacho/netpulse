@@ -98,6 +98,11 @@ export interface Router {
    * el server (misma fuente que `clients`); en demo no viaja en el Router.
    */
   bandSplit?: { band24: number; band5: number; band6: number; cable: number }
+  /**
+   * #2517: la unidad tiene radios WiFi según el último sondeo conocido (no
+   * depende de los clientes). Ausente = sin dato todavía.
+   */
+  hasWifi?: boolean
   /** Métrica en umbral (se pinta --warn), p. ej. 'temp' en Patio */
   hotMetric?: 'cpu' | 'ram' | 'temp'
   /** Umbral efectivo de temperatura alta (°C) resuelto para este router (issue #716). */

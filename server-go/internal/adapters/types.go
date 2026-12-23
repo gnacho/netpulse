@@ -349,6 +349,11 @@ type Router struct {
 	// Misma fuente que Clients (mismo recuento), suma ≤ Clients (los clientes
 	// con banda desconocida "—" no caen en ninguna banda).
 	BandSplit *demoBandSplit `json:"bandSplit,omitempty"`
+	// HasWifi (#2517): la unidad tiene radios WiFi según el último sondeo
+	// conocido (la caché anti-parpadeo de radios conserva el último dato
+	// bueno). No depende de los clientes: un AP sin estaciones sigue siendo
+	// un AP. Ausente = sin sondeo todavía; la UI da el beneficio de la duda.
+	HasWifi *bool `json:"hasWifi,omitempty"`
 	// HotMetric: métrica en umbral, p. ej. "temp" cuando supera el umbral
 	// de temperatura del router (issue #716).
 	HotMetric string `json:"hotMetric,omitempty"`
