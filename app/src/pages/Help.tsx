@@ -19,6 +19,7 @@ import {
   Cpu,
   KeyRound,
   ListChecks,
+  LogIn,
   Radio,
   BellRing,
   Router as RouterIcon,
@@ -65,6 +66,8 @@ function RichText({ text }: { text: string }) {
 
 const FLOWS = [
   { key: 'firstLogin', icon: KeyRound },
+  // #2508: el inicio de sesión con OpenID Connect que trajo 2.61.0.
+  { key: 'oidc', icon: LogIn },
   // #2116/#2076/#2081: lo que trajo 2.54.0 también se explica aquí.
   { key: 'whatsNew', icon: Sparkles },
   { key: 'deviceDetail', icon: Activity },

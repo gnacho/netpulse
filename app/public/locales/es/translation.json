@@ -3494,6 +3494,19 @@
         ],
         "tip": "Crea usuarios de solo lectura para quien solo necesite mirar la red desde la sección de usuarios de ⟦Ajustes⟧."
       },
+      "oidc": {
+        "title": "Entrar con OpenID Connect",
+        "subtitle": "Tu proveedor de identidad junto a las cuentas locales",
+        "intro": "El inicio de sesión con OpenID Connect es opcional y viene apagado. Se configura en el entorno del servidor, y el login solo enseña el botón cuando hay un proveedor configurado.",
+        "steps": [
+          "En tu proveedor, da de alta NetPulse como cliente web con PKCE y con la URI de redirección formada por la URL pública del panel más /api/auth/oidc/callback.",
+          "En el servidor, define NETPULSE_PUBLIC_URL, OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET y OIDC_ALLOWED_GROUPS, y reinicia NetPulse.",
+          "El login muestra ahora ⟦Entrar con OpenID Connect⟧ debajo del formulario de siempre. Las cuentas locales siguen funcionando.",
+          "La primera entrada crea la cuenta. Solo es admin si la persona está en alguno de los grupos de OIDC_ADMIN_GROUPS.",
+          "Los roles se cambian después en ⟦Ajustes⟧ → ⟦Usuarios⟧ con el interruptor ⟦Admin⟧. Las cuentas del proveedor llevan la etiqueta OIDC."
+        ],
+        "tip": "Conserva AUTH_PASS y un admin local para recuperar el acceso. Los ajustes de HTTPS que piden contraseña solo los puede cambiar un admin local."
+      },
       "addRouter": {
         "title": "Dar de alta un router o switch",
         "subtitle": "Añadir un equipo a la flota",
@@ -3761,6 +3774,33 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "oidc-signin": {
+        "title": "Entra con tu proveedor de identidad",
+        "body": "NetPulse ya puede delegar el inicio de sesión en un proveedor OpenID Connect. Viene apagado hasta que lo configuras, y las cuentas locales siguen funcionando a su lado. La primera entrada crea la cuenta a partir de los grupos del proveedor, con permisos de admin solo para los grupos de administración que indiques. Si los grupos no se pueden leer, se deniega la entrada y no se toca nada más. Si el proveedor confirma que alguien ha perdido el acceso, se revocan sus sesiones, sus suscripciones push y sus tokens de API. Siempre se conserva un admin local, así que un proveedor roto nunca te deja fuera.",
+        "redirecting": "Yendo a tu proveedor…",
+        "signedIn": "Sesión iniciada",
+        "group": "Grupo del proveedor",
+        "localAdmin": "Admin local conservado",
+        "caption": "El botón solo aparece si el servidor tiene un proveedor configurado. El rol de admin sale del grupo al crear la cuenta."
+      },
+      "channels-ap-list": {
+        "title": "Un punto de acceso sin clientes sigue en la lista",
+        "body": "El selector de unidades de Canales y el filtro de puntos de acceso de Itinerancia WiFi contaban clientes, así que un AP al que se le iba el último cliente desaparecía de la lista, y la lista bailaba con cada móvil que entraba o salía. Ahora los dos muestran todas las unidades con radios WiFi, tengan clientes o no. Un switch no se ofrece, cuelguen de él los aparatos que cuelguen.",
+        "clients": "Clientes en rt3",
+        "listed": "En la lista",
+        "stillListed": "Sigue en la lista",
+        "switchNote": "sw-core no tiene radios WiFi, así que no aparece en la lista.",
+        "caption": "El AP seleccionado pierde su último cliente y no se mueve de su sitio."
+      },
+      "ssh-host-key": {
+        "title": "El aviso de clave de host ya significa que la clave cambió",
+        "body": "Un router con su clave RSA fijada y que también ofrecía una ECDSA salía como \"clave de host cambiada\" sin que hubiera cambiado nada, porque la conexión pedía primero ECDSA. Ahora NetPulse pide el tipo de clave que tiene fijado. Y cuando una clave cambia de verdad, el aviso se mantiene durante la espera entre reintentos en vez de convertirse en una alerta de offline corriente.",
+        "connecting": "Conectando…",
+        "pinned": "Clave fijada",
+        "offered": "Ofrecidas por el router",
+        "retry": "Reintento",
+        "caption": "rt1 conecta con la clave que ya tenía. rt4 cambió de clave de verdad y mantiene el aviso en cada reintento."
+      },
       "sites-topology": {
         "title": "Una flota en dos sitios se dibuja como dos sitios",
         "body": "La etiqueta de sitio existía desde hace tiempo, pero el dibujo la ignoraba: las unidades de una casa a kilómetros salían en el arco de APs del gateway de aquí, con un cable que no existe y sus clientes mezclados con los del AP vecino. Ahora cada sitio se dibuja como el sitio que es, y el túnel que los une se dibuja una sola vez, entre las dos unidades que de verdad conecta.",

@@ -7,8 +7,19 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+## [2.61.0] - 2026-12-24
+
+### Added
+- Optional OpenID Connect sign-in alongside local accounts, off until configured. Every sign-in needs a group from `OIDC_ALLOWED_GROUPS`, and `OIDC_ADMIN_GROUPS` only sets the role of a new account, so a demotion made in NetPulse survives the next sign-in. The groups check fails closed and tells two cases apart: a readable list with no allowed group is a confirmed loss of access and revokes sessions, push subscriptions and API tokens, while a claim that is missing, malformed or an Azure AD overage reference denies the sign-in without revoking anything. A local administrator is always kept. Changing a user's role or deleting them now signs them out at once, for local accounts too (#2508).
+
 ### Fixed
 - A host that offers a key type NetPulse has not pinned is no longer reported as a changed host key. The SSH client advertised its default algorithm list, which puts ECDSA ahead of RSA, so a router with both keys presented the ECDSA one while `known_hosts` held the RSA one, and the connection was refused as a security event for a host whose keys never changed. Measured on a live instance: three of four routers refused after a restart, with the pinned RSA key and the presented ECDSA key both live on the same host. The handshake now asks for the algorithms that are actually pinned, and falls back to an unrestricted dial when the host offers none of them, so a genuine re-key still reports as a changed key (#2510).
+- During the SSH backoff the error kept the reason the last dial failed. It used to answer with a generic error, so a changed host key showed on the first poll and turned into a plain offline on the next, and integrations got `ssh_failed`. A changed key or rejected credentials now keep their banner for the whole window, and accepting the key or setting a password clears the backoff (#2512).
+- A device that was once on Wi-Fi and is now on a cable to the gateway shows as online again. The Wi-Fi memory kept for up to 90 days vetoed the gateway's forwarding table and ARP for that MAC, so the device stayed offline. It now only discards forwarding entries learned on an uplink port, and a confirmed ARP entry always counts (#2516).
+- Channels lists every unit with Wi-Fi radios, with or without clients. The selector filtered on the per-band client count, so an access point with nobody on it dropped out of the list and the list kept changing. Units are listed from the radios of their last report, and a unit that has not reported yet stays listed. The Roaming access point filter had the same check (#2517).
+
+### Security
+- `es-toolkit` updated to 1.54.0 for a high severity advisory in `compat.template`, a transitive dependency of the charts library (#2515).
 
 ## [2.60.0] - 2026-12-22
 
