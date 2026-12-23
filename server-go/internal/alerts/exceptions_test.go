@@ -172,6 +172,45 @@ func TestEngineSuppressesMatchingException(t *testing.T) {
 	}
 }
 
+// TestEmitOrUpdateExceptionMutesUpdate: una excepción creada con la alerta ya
+// abierta calla sus actualizaciones sin sumar un impacto por cada una.
+func TestEmitOrUpdateExceptionMutesUpdate(t *testing.T) {
+	d := openExceptionsDB(t)
+	n := &spyNotifier{}
+	e := New(d, n)
+	hot := AlertEvent{
+		ID: "a1", Category: CatSystem, Severity: "warn", Type: "high-temperature",
+		RouterID: "gw", Title: "hot", Description: "70",
+	}
+	e.EmitOrUpdate(hot)
+	x, err := CreateException(d, Exception{Kind: "high-temperature", Host: "gw"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	hot.Description = "75"
+	if !e.EmitOrUpdate(hot) {
+		t.Fatal("la alerta abierta debe actualizarse")
+	}
+	if list := e.List(); len(list) != 1 || list[0].Description != "75" {
+		t.Fatalf("feed sin actualizar: %+v", list)
+	}
+	if len(n.got) != 1 {
+		t.Fatalf("notificaciones=%d, esperaba solo la de apertura", len(n.got))
+	}
+	if x, err = GetException(d, x.ID); err != nil || x.Hits != 0 {
+		t.Fatalf("la actualización no debe contar impactos: %+v (%v)", x, err)
+	}
+
+	if err := DeleteException(d, x.ID); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	e.EmitOrUpdate(hot)
+	if len(n.got) != 2 {
+		t.Fatalf("notificaciones=%d, esperaba 2 sin la excepción", len(n.got))
+	}
+}
+
 func TestExceptionSchemaRecreatedOnOldDatabase(t *testing.T) {
 	dir := t.TempDir()
 	d, err := db.Open(dir)

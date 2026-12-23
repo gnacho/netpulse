@@ -434,8 +434,8 @@ func (e *Engine) purgeSupersededWeakClosures() {
 	_, _ = e.db.Exec(`DELETE FROM alert_log WHERE id LIKE 'alert-weak-%-ok-%'`)
 }
 
-// purgeTimestampedFirmwareAlerts: purga one-shot al arrancar. El aviso de
-// firmware que reporta un agente externo llevaba timestamp en el ID
+// purgeTimestampedFirmwareAlerts: purga idempotente en cada arranque. El
+// aviso de firmware que reporta un agente externo llevaba timestamp en el ID
 // (alert-firmware-<id>-<ts>) y se repetía cada 5 min; nada resuelve ya esas
 // filas. El ID estable alert-firmware-<id> las reemplaza y no se toca.
 func (e *Engine) purgeTimestampedFirmwareAlerts() {
@@ -629,6 +629,17 @@ func (e *Engine) hiddenByLevelLocked(ev AlertEvent) bool {
 	return !ev.seeded && e.cfg[ev.Category] == LevelNone
 }
 
+// mutedLocked: ¿está pospuesta la alerta o la cubre una excepción activa?
+// Para actualizaciones de una alerta ya abierta: no cuenta impactos, porque
+// hay emisores que la refrescan en cada ciclo. Requiere e.mu ya tomado.
+func (e *Engine) mutedLocked(ev AlertEvent, now time.Time) bool {
+	if e.isSilencedLocked(ev.Category + "|" + ev.Title + "|" + ev.RouterID) {
+		return true
+	}
+	_, excepted := findException(e.db, ev, now)
+	return excepted
+}
+
 // insertaLocked inserta un evento nuevo al frente con dedup y cap.
 // Requiere e.mu ya tomado. Devuelve true si se guardó. skipDedup omite la
 // ventana de dedup de 5 min (issue #846: los incidentes con estado propio,
@@ -816,7 +827,8 @@ func (e *Engine) EmitNoDedup(ev AlertEvent) bool {
 // recuperación: un incidente = una sola alerta, issue #271). El update NO
 // pasa por el dedup (consolida, no duplica); la inserción de un ID nuevo sí.
 // Devuelve true si se insertó o actualizó. La notificación obedece la
-// política de nivel de la categoría (#1413).
+// política de nivel de la categoría (#1413). Una alerta abierta que está
+// pospuesta o cubierta por una excepción se actualiza sin notificar.
 func (e *Engine) EmitOrUpdate(ev AlertEvent) bool {
 	e.mu.Lock()
 	// #1074: mismo default de Ts/Time que en Emit (#914) ANTES de insertar y
@@ -865,7 +877,7 @@ func (e *Engine) EmitOrUpdate(ev AlertEvent) bool {
 			e.list = append([]AlertEvent{ev}, e.list...)
 			e.persistLocked(ev)
 			n := e.notifier
-			notify := n != nil && e.notificaLocked(ev)
+			notify := n != nil && e.notificaLocked(ev) && !e.mutedLocked(ev, now)
 			e.mu.Unlock()
 			if notify {
 				n.Notify(ev)

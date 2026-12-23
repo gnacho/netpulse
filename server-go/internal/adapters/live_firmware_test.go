@@ -301,6 +301,53 @@ func TestBuildRouterFirmwareResolvesAfterRestart(t *testing.T) {
 	}
 }
 
+// TestBuildRouterFirmwareSnoozed: con la alerta pospuesta, ni una versión nueva
+// ni un reinicio vuelven a notificarla, pero la fila sí se actualiza.
+func TestBuildRouterFirmwareSnoozed(t *testing.T) {
+	d, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	cfg := RouterConfig{ID: "ap1", Name: "Salón", Host: "192.168.8.2", AgentOnly: true}
+	n := &countingNotifier{}
+	start := func() *Live {
+		l := NewLive(nil, d, []RouterConfig{cfg}, nil)
+		l.AlertsEngine().SetNotifier(n)
+		return l
+	}
+	push := func(l *Live, available string) {
+		l.buildRouter(l.polledFromAgent(cfg, agentPush("Vendor V1.2.47", available)), nil)
+	}
+	check := func(step, target string, notified int) {
+		t.Helper()
+		if n.n != notified {
+			t.Fatalf("%s: notificaciones=%d, esperaba %d", step, n.n, notified)
+		}
+		var stored string
+		if err := d.QueryRow("SELECT json_extract(vars, '$.target') FROM alert_log WHERE id = 'alert-firmware-ap1'").Scan(&stored); err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		if stored != target {
+			t.Fatalf("%s: target=%q, esperaba %q", step, stored, target)
+		}
+	}
+
+	l := start()
+	push(l, "1.2.48")
+	check("abre", "1.2.48", 1)
+	key := l.AlertsEngine().Silence("alert-firmware-ap1", 0)
+	push(l, "1.2.49")
+	check("versión nueva pospuesta", "1.2.49", 1)
+
+	l = start()
+	push(l, "1.2.49")
+	check("reinicio pospuesta", "1.2.49", 1)
+	l.AlertsEngine().Unsilence(key)
+	push(l, "1.2.50")
+	check("versión nueva sin posponer", "1.2.50", 2)
+}
+
 // TestBuildRouterFirmwareUnknownTarget: con un target que no está entre los
 // releases publicados, el aviso de configuración se notifica una sola vez y no
 // deja abierta la alerta que abrió el agente.
