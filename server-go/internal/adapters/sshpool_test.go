@@ -121,7 +121,7 @@ func TestSSHPoolSingleFlight_LeaderFails(t *testing.T) {
 			t.Error("esperaba error del follower")
 			continue
 		}
-		if err.Error() == "ssh dial failed" || err.Error()[:3] == "ssh" {
+		if strings.HasPrefix(err.Error(), "ssh") {
 			failures++
 		}
 	}
