@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { motion, useReducedMotion } from 'framer-motion'
 import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight, Filter, GitFork, History, RefreshCw, Wifi, X, XCircle } from 'lucide-react'
 import { cn, fetchJson } from '@/lib/utils'
+import { isWifiUnit } from '@/lib/wifiUnits'
 import { useNetPulse, redirectLogin } from '@/data/DataProvider'
 import { useWeakSignalDbm } from '@/hooks/useWeakSignalDbm'
 import {
@@ -1249,17 +1250,13 @@ function EventsPanel({
           </div>
           {/* #1097/#1127: seguir clientes entre APs o acotar a APs concretos.
               Multi-select (OR dentro del filtro, AND entre filtros); las
-              opciones de AP se recortan a la flota con bandas WiFi (los
-              switches SNMP no son AP). */}
+              opciones de AP se recortan a la flota con radios WiFi (#2517:
+              los switches no son AP, un AP sin clientes sí). */}
           <EventsFilterMenu
             label={t('roaming.events.filterAp')}
             allLabel={t('roaming.events.filterApAll')}
             options={routers
-              .filter((r) => {
-                if (r.disabled) return false // #1085: la unidad pausada no se ofrece
-                const b = r.bandSplit
-                return !b || b.band24 + b.band5 + b.band6 > 0
-              })
+              .filter(isWifiUnit)
               .map((r) => ({ value: r.id, label: r.name }))}
             selected={routerFilter}
             onToggle={(v) =>

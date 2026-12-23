@@ -6,6 +6,7 @@ import { AlertCircle, ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Radar, Refr
 import { cn } from '@/lib/utils'
 import { CurrentChannels } from '@/components/channels/CurrentChannels'
 import { ssidColor } from '@/lib/ssidColor'
+import { isWifiUnit } from '@/lib/wifiUnits'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/SegmentedControl'
 import {
@@ -213,16 +214,9 @@ export default function ChannelPlan() {
 
   const sortedRouters = useMemo(() => {
     // #1147/#1282: en el análisis de canales solo tienen sentido los AP.
-    // Cualquier unidad sin bandas WiFi declaradas fuera (switches OpenWrt
-    // cable-only incluidos: antes pasaban por tipo); sin datos de bandSplit
-    // se da el beneficio de la duda, igual que en Roaming. Las pausadas
-    // (#1085) también fuera: no aportan canales.
+    // #2517: por radios (hasWifi), no por clientes; ver isWifiUnit.
     return [...routers]
-      .filter((r) => {
-        if (r.disabled) return false
-        const b = r.bandSplit
-        return !b || b.band24 + b.band5 + b.band6 > 0
-      })
+      .filter(isWifiUnit)
       .sort((a, b) => (a.roleBadge === 'Principal' ? -1 : 1) || a.name.localeCompare(b.name))
   }, [routers])
 
