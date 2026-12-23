@@ -461,6 +461,9 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 
 	// --- Auth (público login; SIN no-store) ---
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	if s.cfg != nil && s.cfg.OIDC != nil {
+		s.registerOIDC(mux)
+	}
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/auth/me", s.handleMe(mode))
 	// Cambio de la PROPIA contraseña (Settings > Mi sesión, #465): va tras el

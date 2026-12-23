@@ -75,9 +75,9 @@ The container uses the same environment as the binary install — see
 - `AUTH_PASS` — required to protect the web session (hash is persisted in
   the DB after the first login).
 - `DEMO_MODE=1` — sample dataset, handy for a first look.
-- `NETPULSE_PUBLIC_URL` — set it when agents must reach the server under a
-  different address than the one they discover (used by agent install and
-  auto-reinstall).
+- `NETPULSE_PUBLIC_URL` — public panel origin, required for [OpenID Connect](../README.md#openid-connect-optional).
+  Agent install and auto-reinstall also use it unless you set `NETPULSE_AGENT_URL`
+  to a different address for agents.
 - `NETPULSE_TLS_ENABLED=1` + `NETPULSE_TLS_PORT=3443` — enable the extra
   HTTPS listener and map the port in compose (`-p 3443:3443`).
 

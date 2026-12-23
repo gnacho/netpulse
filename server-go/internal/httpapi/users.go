@@ -51,25 +51,17 @@ func parseUserID(s string) (float64, bool) {
 	return n, true
 }
 
-type userTarget struct {
-	ID       int64
-	Username string
-	Role     string
-}
-
-func (s *server) findUser(id float64) *userTarget {
-	var t userTarget
-	err := s.db.QueryRow("SELECT id, username, role FROM users WHERE id = ?", id).
-		Scan(&t.ID, &t.Username, &t.Role)
-	if err != nil {
+func (s *server) findUser(id float64) *auth.User {
+	if id != float64(int64(id)) {
 		return nil
 	}
-	return &t
+	return auth.GetUserByID(s.db, int64(id))
 }
 
-func (s *server) adminCount() int {
+// Los grupos pueden cambiar en cada acceso. Conservar un administrador local.
+func (s *server) localAdminCount() int {
 	var n int
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM users WHERE role = 'admin'").Scan(&n)
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM users WHERE role = 'admin' AND pass_hash <> ''").Scan(&n)
 	return n
 }
 
@@ -123,7 +115,8 @@ func (s *server) handleMyLanguage(w http.ResponseWriter, r *http.Request) {
 // handleListUsers: {users:[{id, username, role, language, displayName, created_at}]}
 // por username (SPEC-65 D65-5: displayName, "" si no puesto).
 func (s *server) handleListUsers(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.db.Query("SELECT id, username, role, language, display_name, created_at FROM users ORDER BY username")
+	rows, err := s.db.Query(`SELECT id, username, role, language, display_name, created_at, o.user_id IS NOT NULL
+		FROM users LEFT JOIN oidc_identities o ON o.user_id = users.id ORDER BY username`)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error")
 		return
@@ -138,8 +131,9 @@ func (s *server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 			language    sql.NullString
 			displayName sql.NullString
 			createdAt   int64
+			oidc        bool
 		)
-		if err := rows.Scan(&id, &username, &role, &language, &displayName, &createdAt); err != nil {
+		if err := rows.Scan(&id, &username, &role, &language, &displayName, &createdAt, &oidc); err != nil {
 			continue
 		}
 		var lang any
@@ -148,7 +142,7 @@ func (s *server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 		}
 		users = append(users, map[string]any{
 			"id": id, "username": username, "role": role, "language": lang,
-			"displayName": displayName.String, "created_at": createdAt,
+			"displayName": displayName.String, "created_at": createdAt, "oidc": oidc,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"users": users})
@@ -247,6 +241,10 @@ func (s *server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 // la sesión que pide el cambio sigue viva (no se desloguea a sí mismo).
 func (s *server) handleMyPassword(w http.ResponseWriter, r *http.Request) {
 	me := auth.UserFromContext(r.Context())
+	if me.OIDC {
+		writeError(w, http.StatusForbidden, "oidc_managed")
+		return
+	}
 	var body struct {
 		Current  *string `json:"current"`
 		Password *string `json:"password"`
@@ -296,6 +294,10 @@ func (s *server) handleSetPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
+	if target.OIDC {
+		writeError(w, http.StatusForbidden, "oidc_managed")
+		return
+	}
 	var body struct {
 		Password *string `json:"password"`
 	}
@@ -340,11 +342,14 @@ func (s *server) handleSetRole(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "cannot_change_self", "No puedes cambiar tu propio rol")
 		return
 	}
-	if target.Role == "admin" && role == "user" && s.adminCount() <= 1 {
+	if !target.OIDC && target.Role == "admin" && role == "user" && s.localAdminCount() <= 1 {
 		writeError(w, http.StatusBadRequest, "last_admin", "Debe quedar al menos un admin")
 		return
 	}
-	_, _ = s.db.Exec("UPDATE users SET role = ? WHERE id = ?", role, target.ID)
+	if _, err := s.db.Exec("UPDATE users SET role = ? WHERE id = ?", role, target.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
+	}
 	auth.DestroyUserSessions(s.db, target.ID) // fuerza re-login con el nuevo rol
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -366,11 +371,27 @@ func (s *server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "cannot_delete_self", "No puedes borrar tu propio usuario")
 		return
 	}
-	if target.Role == "admin" && s.adminCount() <= 1 {
+	if !target.OIDC && target.Role == "admin" && s.localAdminCount() <= 1 {
 		writeError(w, http.StatusBadRequest, "last_admin", "Debe quedar al menos un admin")
 		return
 	}
-	auth.DestroyUserSessions(s.db, target.ID)
-	_, _ = s.db.Exec("DELETE FROM users WHERE id = ?", target.ID)
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
+	}
+	defer tx.Rollback()
+	if err := auth.RevokeUserAccess(tx, target.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
+	}
+	if _, err := tx.Exec("DELETE FROM users WHERE id = ?", target.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

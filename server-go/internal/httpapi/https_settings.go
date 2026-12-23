@@ -174,6 +174,10 @@ func (s *server) handleHTTPSStatus(w http.ResponseWriter, _ *http.Request) {
 // direction.
 func (s *server) handleHTTPSChange(w http.ResponseWriter, r *http.Request) {
 	me := auth.UserFromContext(r.Context())
+	if me.OIDC {
+		writeError(w, http.StatusForbidden, "local_admin_required")
+		return
+	}
 	var body struct {
 		Enabled  *bool   `json:"enabled"`
 		Mode     *string `json:"mode"`
@@ -193,7 +197,7 @@ func (s *server) handleHTTPSChange(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "rate_limited", "retryAfterSec": retry})
 		return
 	}
-	if me == nil || !s.checkOwnPassword(me.ID, body.Password) {
+	if !s.checkOwnPassword(me.ID, body.Password) {
 		auth.RegisterLoginFail(s.db, r)
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "the password is not correct")
 		return

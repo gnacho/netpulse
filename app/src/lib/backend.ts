@@ -18,27 +18,33 @@ export type BackendMode = 'live' | 'demo' | 'unreachable'
  * en `demo` para el modo de la app, pero el login lo distingue: en estático
  * redirige a `/`, mientras que en `mode: "demo"` muestra el botón de demo.
  */
-export type HealthProbe = 'live' | 'demo' | 'static' | 'unreachable'
+type HealthProbe = {
+  mode: BackendMode | 'static'
+  oidcEnabled: boolean
+}
+
+const unreachable: HealthProbe = { mode: 'unreachable', oidcEnabled: false }
 
 /** Sonda cruda del backend: distingue el fallback SPA estático del modo demo. */
 export async function probeHealthRaw(): Promise<HealthProbe> {
   try {
     const res = await fetch('/api/health', { signal: AbortSignal.timeout(10_000) })
-    if (!res.ok) return 'unreachable'
+    if (!res.ok) return unreachable
     const contentType = res.headers.get('content-type') ?? ''
-    if (!contentType.includes('application/json')) return 'static'
-    const data = (await res.json()) as { mode?: string }
-    if (data.mode === 'live') return 'live'
-    if (data.mode === 'demo') return 'demo'
+    if (!contentType.includes('application/json')) return { mode: 'static', oidcEnabled: false }
+    const data = (await res.json()) as { mode?: string; oidcEnabled?: boolean }
+    if (data.mode === 'live' || data.mode === 'demo') {
+      return { mode: data.mode, oidcEnabled: data.oidcEnabled === true }
+    }
     // 200 JSON sin un `mode` reconocible: no sabemos si hay API en vivo.
-    return 'unreachable'
+    return unreachable
   } catch {
-    return 'unreachable'
+    return unreachable
   }
 }
 
 /** Sonda del backend para el modo de la app: pliega `static` dentro de `demo`. */
 export async function probeHealth(): Promise<BackendMode> {
-  const p = await probeHealthRaw()
-  return p === 'static' ? 'demo' : p
+  const { mode } = await probeHealthRaw()
+  return mode === 'static' ? 'demo' : mode
 }

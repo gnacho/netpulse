@@ -80,6 +80,7 @@ type Config struct {
 	SessionSecret   string // "" si falta (autogenerado en kv)
 	AuthUser        string
 	AuthPass        string
+	OIDC            *OIDC
 	DemoMode        bool
 	MaxSSEClients   int
 	Routers         []RouterSeed
@@ -372,6 +373,7 @@ func Load(env map[string]string, serverRoot string) (*Config, error) {
 	// NETPULSE_PUBLIC_URL: URL base (http(s)://host[:port]) con la que los
 	// ROUTERS alcanzan al servidor. Opcional; la usan el reinstall (manual y
 	// del supervisor) como fuente preferente.
+	// Con OIDC es obligatoria para construir la URL de retorno del panel.
 	publicURL := strings.TrimSpace(env["NETPULSE_PUBLIC_URL"])
 	if publicURL != "" {
 		if !strings.HasPrefix(publicURL, "http://") && !strings.HasPrefix(publicURL, "https://") {
@@ -419,6 +421,8 @@ func Load(env map[string]string, serverRoot string) (*Config, error) {
 			errs.issues = append(errs.issues, issue{"COOKIE_SECURE", "Invalid enum value. Expected 'auto' | 'always' | 'never'"})
 		}
 	}
+
+	oidc := loadOIDC(env, publicURL, cookieSecure, &errs)
 
 	// TRUST_PROXY: '1' solo cuando el servidor va detrás de un proxy/reverse
 	// que setea X-Forwarded-For/-Proto (p. ej. NPM/Tailscale). Por defecto NO
@@ -769,6 +773,7 @@ func Load(env map[string]string, serverRoot string) (*Config, error) {
 		SessionSecret:              sessionSecret,
 		AuthUser:                   authUser,
 		AuthPass:                   authPass,
+		OIDC:                       oidc,
 		DemoMode:                   demoMode,
 		MaxSSEClients:              maxSSE,
 		Routers:                    routers,

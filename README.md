@@ -306,6 +306,70 @@ with UCI config and self-signed TLS with SPKI pinning.
 
 </details>
 
+## OpenID Connect (optional)
+
+Register NetPulse as a confidential web client using the authorization code
+flow with PKCE (S256). NetPulse appends `/api/auth/oidc/callback` to the public
+panel URL. For the example below, register
+`https://net.example.org/api/auth/oidc/callback` as the **GET** redirect URI.
+
+Set the following in the server environment or `.env` and restart NetPulse
+(recreate the container for Docker Compose):
+
+```dotenv
+NETPULSE_PUBLIC_URL=https://net.example.org
+OIDC_ISSUER_URL=https://id.example.org/realms/home
+OIDC_CLIENT_ID=netpulse
+OIDC_CLIENT_SECRET=your-provider-issued-secret
+OIDC_ALLOWED_GROUPS=netpulse-users,netpulse-admins
+OIDC_ADMIN_GROUPS=netpulse-admins
+OIDC_GROUPS_CLAIM=groups
+OIDC_SCOPES=openid profile groups
+```
+
+Configure the provider to include group membership in the **signed ID token**
+as a string or an array of strings. `OIDC_GROUPS_CLAIM` names the top-level
+claim (default `groups`). Group names are comma-separated and case-sensitive.
+Every login requires a match in `OIDC_ALLOWED_GROUPS`. `OIDC_ADMIN_GROUPS`
+grants admin **only when creating an account**. Omit it to create all new
+accounts as ordinary users.
+`OIDC_SCOPES` defaults to `openid profile groups`; use `openid profile` if
+your provider includes groups without a separate scope.
+
+The first successful login creates a passwordless account named from
+`preferred_username`, with a distinct name if already taken. Later logins
+use the issuer and subject, never an email or username match. Keep `AUTH_PASS`
+for local recovery. Changes to HTTPS settings that require a password must be
+made by a local administrator. If agents use a different address, set
+`NETPULSE_AGENT_URL` separately; it never affects the browser callback.
+
+Use HTTPS (`http` is accepted only on loopback for development). Behind a
+trusted TLS proxy, preserve the public host and port, overwrite forwarded
+headers including `X-Forwarded-Proto: https`, and set `TRUST_PROXY=1` only
+if clients cannot bypass that proxy. Leave `COOKIE_SECURE=auto`.
+
+After the first login, manage roles in **Settings → Administration → Users**.
+Changing a role signs the user out of NetPulse. Adding or removing the provider's
+admin group does not change an existing account's role, even after signing in
+again. To remove admin privileges, turn off **Admin** in NetPulse.
+
+**Allowed groups are checked at login, not continuously.** If the groups claim
+is missing or malformed, NetPulse denies sign-in but leaves existing sessions,
+API tokens and push subscriptions intact. If the provider returns a valid
+group list with no allowed group (including an empty list), NetPulse denies
+sign-in, ends the account's sessions, removes its push subscriptions and
+**permanently deletes its API tokens**. Restoring group access preserves the
+local role but does not restore the tokens.
+
+Until another login, existing sessions can last up to 30 days. For immediate
+removal, revoke group access at the provider and delete the account in Settings.
+Deletion alone does not prevent an authorized user from signing up again.
+
+Disabling OIDC or switching issuers and restarting revokes sessions, API
+tokens and push subscriptions for accounts from the previous issuer, without
+deleting those accounts. OIDC sign-in starts are limited to 30 per IP per
+minute. This limit does not apply to callbacks or local password sign-in.
+
 ## Updates and version history
 
 Releases are signed, checksummed and pushed to your fleet by the built-in

@@ -35,6 +35,7 @@ async function checkSession(): Promise<{ state: GateState; auth: AuthUser | null
     const data = (await res.json()) as {
       user?: string
       role?: 'admin' | 'user'
+      oidc?: boolean
       language?: 'auto' | 'es' | 'en' | 'zh' | 'ru'
       displayName?: string
       scopeKind?: string
@@ -45,7 +46,13 @@ async function checkSession(): Promise<{ state: GateState; auth: AuthUser | null
     if (data.scopeKind) setShareScope(data.scopeKind, data.scopeId ?? '')
     return {
       state: 'authed',
-      auth: { user: data.user, role: data.role ?? 'user', language: data.language ?? 'auto', displayName: data.displayName ?? '' },
+      auth: {
+        user: data.user,
+        role: data.role ?? 'user',
+        oidc: data.oidc === true,
+        language: data.language ?? 'auto',
+        displayName: data.displayName ?? '',
+      },
     }
   } catch {
     // Timeout o error de red: no es demo, es que no se alcanza el servidor.
