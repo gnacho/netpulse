@@ -76,6 +76,9 @@ jobs:
       - name: Tests del cableado servidor-colector (install-collector.sh)
         run: bash deploy/tests/install-collector.test.sh
 
+      - name: Tests del helper de actualización estable (install.sh)
+        run: bash deploy/tests/stable-apply.test.sh
+
   server:
     runs-on: ubuntu-latest
     steps:
