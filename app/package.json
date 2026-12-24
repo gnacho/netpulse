@@ -1,7 +1,7 @@
 {
   "name": "netpulse",
   "private": true,
-  "version": "2.50.0",
+  "version": "2.61.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
