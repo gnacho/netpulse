@@ -427,7 +427,7 @@ func run() error {
 				out := []roamevents.RouterHost{}
 				for _, r := range routerstore.ListRouters(dbHandle.DB) {
 					out = append(out, roamevents.RouterHost{
-						ID: r.ID, Host: r.Host, Name: r.Name, AgentOnly: r.AgentOnly,
+						ID: r.ID, Host: r.Host, Addr: r.SSHAddr(), Name: r.Name, AgentOnly: r.AgentOnly,
 						Type: r.Type, Disabled: r.Disabled,
 					})
 				}

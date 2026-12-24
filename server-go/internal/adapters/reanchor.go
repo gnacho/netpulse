@@ -66,7 +66,7 @@ type usteerAPInfo struct {
 	Hostname string
 	Iface    string
 	Local    bool
-	Host     string // solo para APs locales; SSH host donde ejecutar del_client
+	Host     string // solo para APs locales; SSH host:puerto donde ejecutar del_client
 }
 
 // usteerReanchor devuelve (recomendaciones, true) si al menos un router responde
@@ -91,7 +91,7 @@ func usteerReanchor(ctx context.Context, routers []RouterConfig, cfg ReanchorCon
 		}
 
 		// APs locales: nombre de nodo = iface.
-		localOut, _ := runner.Run(rt.Host, "ubus call usteer local_info", 0)
+		localOut, _ := runner.Run(rt.SSHAddr(), "ubus call usteer local_info", 0)
 		var local map[string]usteerAPRaw
 		if err := json.Unmarshal([]byte(localOut), &local); err != nil {
 			continue
@@ -111,12 +111,12 @@ func usteerReanchor(ctx context.Context, routers []RouterConfig, cfg ReanchorCon
 				Hostname: name,
 				Iface:    iface,
 				Local:    true,
-				Host:     rt.Host,
+				Host:     rt.SSHAddr(),
 			}
 		}
 
 		// APs remotos: nombre de nodo = "IP#iface".
-		remoteOut, _ := runner.Run(rt.Host, "ubus call usteer remote_info", 0)
+		remoteOut, _ := runner.Run(rt.SSHAddr(), "ubus call usteer remote_info", 0)
 		var remote map[string]usteerAPRaw
 		if err := json.Unmarshal([]byte(remoteOut), &remote); err == nil {
 			for node, raw := range remote {
@@ -139,7 +139,7 @@ func usteerReanchor(ctx context.Context, routers []RouterConfig, cfg ReanchorCon
 		}
 
 		// Clientes conectados en este router (solo nodos locales).
-		clientsOut, _ := runner.Run(rt.Host, "ubus call usteer connected_clients", 0)
+		clientsOut, _ := runner.Run(rt.SSHAddr(), "ubus call usteer connected_clients", 0)
 		var clients map[string]map[string]usteerClientRaw
 		if err := json.Unmarshal([]byte(clientsOut), &clients); err == nil {
 			for iface, macs := range clients {
@@ -155,13 +155,13 @@ func usteerReanchor(ctx context.Context, routers []RouterConfig, cfg ReanchorCon
 						node   string
 						signal int
 						host   string
-					}{node: iface, signal: c.Signal, host: rt.Host}
+					}{node: iface, signal: c.Signal, host: rt.SSHAddr()}
 				}
 			}
 		}
 
 		// Hearing map global de usteer.
-		hearOut, _ := runner.Run(rt.Host, "ubus call usteer get_clients", 0)
+		hearOut, _ := runner.Run(rt.SSHAddr(), "ubus call usteer get_clients", 0)
 		var hear map[string]map[string]usteerHearingRaw
 		if err := json.Unmarshal([]byte(hearOut), &hear); err == nil {
 			for rawMac, nodes := range hear {
@@ -440,7 +440,7 @@ func dawnReanchor(ctx context.Context, routers []RouterConfig, cfg ReanchorConfi
 		if rt.AgentOnly || rt.Host == "" {
 			continue
 		}
-		aps := DawnNetworkFromHost(ctx, rt.Host, runner)
+		aps := DawnNetworkFromHost(ctx, rt.SSHAddr(), runner)
 		if len(aps) > 0 {
 			found = true
 		}
@@ -456,11 +456,11 @@ func dawnReanchor(ctx context.Context, routers []RouterConfig, cfg ReanchorConfi
 					bssid  macaddr.MAC
 					signal int
 					host   string
-				}{bssid: ap.BSSID, signal: c.Signal, host: rt.Host}
+				}{bssid: ap.BSSID, signal: c.Signal, host: rt.SSHAddr()}
 			}
 		}
 
-		hm := DawnHearingMapFromHost(ctx, rt.Host, runner)
+		hm := DawnHearingMapFromHost(ctx, rt.SSHAddr(), runner)
 		for mac, bssids := range hm {
 			if hearing[mac] == nil {
 				hearing[mac] = make(map[macaddr.MAC]int)
