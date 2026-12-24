@@ -464,9 +464,24 @@ func (s *Store) HourlyBpsTotal(routerID string, hours int) ([]float64, error) {
 	return out, nil
 }
 
+// firstWholeBucket devuelve el inicio del primer bucket de 5 min que cae entero
+// después de sinceMS. El raw anterior ya se está purgando: agregar el bucket a
+// medias del límite sustituiría al completo ya guardado (#2528).
+func firstWholeBucket(sinceMS int64) int64 {
+	return (sinceMS + BucketMS - 1) / BucketMS * BucketMS
+}
+
+// utcDayStart devuelve la medianoche UTC del día de sinceMS. Las filas diarias
+// van por fecha UTC y se sustituyen enteras, así que la ventana tiene que
+// empezar en un límite de día (#2528).
+func utcDayStart(sinceMS int64) int64 {
+	const dayMS = 24 * 60 * 60 * 1000
+	return sinceMS / dayMS * dayMS
+}
+
 // RollupRawTo5m aggregates raw samples into 5-min buckets.
 func (s *Store) RollupRawTo5m(window time.Duration) error {
-	since := time.Now().Add(-window).UnixMilli()
+	since := firstWholeBucket(time.Now().Add(-window).UnixMilli())
 	_, err := s.db.Exec(`INSERT OR REPLACE INTO port_series_5m
 		(router_id, port_id, bucket_ts, n,
 		 rx_bytes, tx_bytes, rx_errors, tx_errors, rx_frames, tx_frames,
@@ -489,7 +504,7 @@ func (s *Store) RollupRawTo5m(window time.Duration) error {
 
 // Rollup5mToDaily aggregates 5-m buckets into daily rows.
 func (s *Store) Rollup5mToDaily(window time.Duration) error {
-	since := time.Now().Add(-window).UnixMilli()
+	since := utcDayStart(time.Now().Add(-window).UnixMilli())
 	_, err := s.db.Exec(`INSERT OR REPLACE INTO port_series_daily
 		(router_id, port_id, date, n,
 		 rx_bytes, tx_bytes, rx_errors, tx_errors, rx_frames, tx_frames,

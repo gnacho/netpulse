@@ -1210,6 +1210,10 @@ func (d *DB) NightlyJob() {
 		log.Printf("[netpulse] rollup buckets→daily OK (%s)", time.Since(start).Round(time.Millisecond))
 	}
 
+	if err := d.repairTruncatedDaily(); err != nil {
+		log.Printf("[netpulse] daily history repair error: %v", err)
+	}
+
 	// 3) checkpoint tras los DELETE/INSERT grandes (concentra el WAL);
 	// en rollback-journal (on-box) no hay WAL que consolidar.
 	if !d.rollbackJournal {
@@ -1305,10 +1309,25 @@ const BucketMS = 5 * 60 * 1000
 // BucketsRetentionMS: 1 año en ms.
 const BucketsRetentionMS = 365 * 24 * 60 * 60 * 1000
 
+// firstWholeBucket devuelve el inicio del primer bucket de 5 min que cae entero
+// después de sinceMS. El raw anterior ya se está purgando: agregar el bucket a
+// medias del límite sustituiría al completo ya guardado (#2528).
+func firstWholeBucket(sinceMS int64) int64 {
+	return (sinceMS + BucketMS - 1) / BucketMS * BucketMS
+}
+
+// utcDayStart devuelve la medianoche UTC del día de sinceMS. Las filas diarias
+// van por fecha UTC y se sustituyen enteras, así que la ventana tiene que
+// empezar en un límite de día (#2528).
+func utcDayStart(sinceMS int64) int64 {
+	const dayMS = 24 * 60 * 60 * 1000
+	return sinceMS / dayMS * dayMS
+}
+
 func (d *DB) rollupSamplesToBuckets(window time.Duration) error {
 	// Ventana con solape: recomputa buckets de los últimos `window` para
 	// cubrir caídas del daemon de hasta ese tiempo. INSERT OR REPLACE idempotente.
-	since := NowMS() - window.Milliseconds()
+	since := firstWholeBucket(NowMS() - window.Milliseconds())
 	_, err := d.Exec(`
 		INSERT OR REPLACE INTO metrics_buckets
 			(router_id, bucket_ts, n, min_ts,
@@ -1336,24 +1355,53 @@ func (d *DB) rollupSamplesToBuckets(window time.Duration) error {
 func (d *DB) rollupBucketsToDaily(window time.Duration) error {
 	// Agrega buckets → daily por router y día (epoch-UTC). Solape de 35 días
 	// para cubrir caídas; INSERT OR REPLACE idempotente.
-	since := NowMS() - window.Milliseconds()
-	_, err := d.Exec(`
-		INSERT OR REPLACE INTO metrics_daily
-			(router_id, date, n,
-			 cpu_avg, ram_avg, temp_avg, lat_avg, rx_avg, tx_avg,
-			 rx_total, tx_total, up_min, up_count)
-		SELECT
-			router_id,
-			strftime('%Y-%m-%d', bucket_ts / 1000, 'unixepoch'),
-			SUM(n),
-			AVG(cpu_avg), AVG(ram_avg), AVG(temp_avg),
-			AVG(lat_avg), AVG(rx_avg), AVG(tx_avg),
-			SUM(rx_avg * n), SUM(tx_avg * n),
-			SUM(n) * 5 / 60, COUNT(*)
-		FROM metrics_buckets
-		WHERE bucket_ts >= ?
-		GROUP BY router_id, strftime('%Y-%m-%d', bucket_ts / 1000, 'unixepoch')`,
-		since)
+	_, err := d.Exec(dailyRollupSQL, utcDayStart(NowMS()-window.Milliseconds()))
+	return err
+}
+
+const dailyRollupSQL = `
+	INSERT OR REPLACE INTO metrics_daily
+		(router_id, date, n,
+		 cpu_avg, ram_avg, temp_avg, lat_avg, rx_avg, tx_avg,
+		 rx_total, tx_total, up_min, up_count)
+	SELECT
+		b.router_id,
+		strftime('%Y-%m-%d', b.bucket_ts / 1000, 'unixepoch') AS day,
+		SUM(b.n),
+		AVG(b.cpu_avg), AVG(b.ram_avg), AVG(b.temp_avg),
+		AVG(b.lat_avg), AVG(b.rx_avg), AVG(b.tx_avg),
+		SUM(b.rx_avg * b.n), SUM(b.tx_avg * b.n),
+		SUM(b.n) * 5 / 60, COUNT(*)
+	FROM metrics_buckets b
+	WHERE b.bucket_ts >= ?
+	GROUP BY b.router_id, day`
+
+// kvDailyRepair marca que repairTruncatedDaily ya se ejecutó.
+const kvDailyRepair = "metrics_daily_repair_2528"
+
+// repairTruncatedDaily rehace, una sola vez, los días que el rollup recortó al
+// salir de la ventana de 35 días (#2528). Los buckets duran un año, así que
+// siguen ahí. Solo toca filas que ya existen y tienen menos buckets que los
+// guardados: un día con parte de los buckets ya purgados se queda como está.
+func (d *DB) repairTruncatedDaily() error {
+	var done int
+	if err := d.QueryRow("SELECT COUNT(*) FROM kv WHERE key = ?", kvDailyRepair).Scan(&done); err != nil {
+		return err
+	}
+	if done > 0 {
+		return nil
+	}
+	res, err := d.Exec(dailyRollupSQL+`
+	HAVING COUNT(*) > (SELECT m.up_count FROM metrics_daily m
+		WHERE m.router_id = b.router_id
+		  AND m.date = strftime('%Y-%m-%d', b.bucket_ts / 1000, 'unixepoch'))`, 0)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n > 0 {
+		log.Printf("[netpulse] daily history: %d truncated days rebuilt", n)
+	}
+	_, err = d.Exec("INSERT OR REPLACE INTO kv (key, value) VALUES (?, '1')", kvDailyRepair)
 	return err
 }
 
