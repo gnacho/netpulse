@@ -398,6 +398,7 @@ func newEngine(d *db.DB, n Notifier, persistLog bool) *Engine {
 		}
 		e.purgeVolatileHistoryLocked()
 		e.purgeSupersededWeakClosures()
+		e.purgeTimestampedFirmwareAlerts()
 		e.loadPersistedLocked()
 		// #1034: poda por antigüedad al arrancar (además de la horaria de
 		// main): una retención bajada mientras el daemon estaba parado se
@@ -431,6 +432,19 @@ func (e *Engine) purgeSupersededWeakClosures() {
 		return
 	}
 	_, _ = e.db.Exec(`DELETE FROM alert_log WHERE id LIKE 'alert-weak-%-ok-%'`)
+}
+
+// purgeTimestampedFirmwareAlerts: purga idempotente en cada arranque. El
+// aviso de firmware que reporta un agente externo llevaba timestamp en el ID
+// (alert-firmware-<id>-<ts>) y se repetía cada 5 min; nada resuelve ya esas
+// filas. El ID estable alert-firmware-<id> las reemplaza y no se toca.
+func (e *Engine) purgeTimestampedFirmwareAlerts() {
+	if e.db == nil || !e.persistLog {
+		return
+	}
+	_, _ = e.db.Exec(
+		`DELETE FROM alert_log WHERE type = ? AND id LIKE 'alert-firmware-%'
+		   AND id <> 'alert-firmware-' || router_id`, HintFirmware)
 }
 
 // loadPersistedLocked restaura el log desde alert_log (issue #798): los
@@ -613,6 +627,17 @@ func (e *Engine) notificaLocked(ev AlertEvent) bool {
 // Los fixtures del demo (Seed) quedan exentos para servir el canon completo.
 func (e *Engine) hiddenByLevelLocked(ev AlertEvent) bool {
 	return !ev.seeded && e.cfg[ev.Category] == LevelNone
+}
+
+// mutedLocked: ¿está pospuesta la alerta o la cubre una excepción activa?
+// Para actualizaciones de una alerta ya abierta: no cuenta impactos, porque
+// hay emisores que la refrescan en cada ciclo. Requiere e.mu ya tomado.
+func (e *Engine) mutedLocked(ev AlertEvent, now time.Time) bool {
+	if e.isSilencedLocked(ev.Category + "|" + ev.Title + "|" + ev.RouterID) {
+		return true
+	}
+	_, excepted := findException(e.db, ev, now)
+	return excepted
 }
 
 // insertaLocked inserta un evento nuevo al frente con dedup y cap.
@@ -802,7 +827,8 @@ func (e *Engine) EmitNoDedup(ev AlertEvent) bool {
 // recuperación: un incidente = una sola alerta, issue #271). El update NO
 // pasa por el dedup (consolida, no duplica); la inserción de un ID nuevo sí.
 // Devuelve true si se insertó o actualizó. La notificación obedece la
-// política de nivel de la categoría (#1413).
+// política de nivel de la categoría (#1413). Una alerta abierta que está
+// pospuesta o cubierta por una excepción se actualiza sin notificar.
 func (e *Engine) EmitOrUpdate(ev AlertEvent) bool {
 	e.mu.Lock()
 	// #1074: mismo default de Ts/Time que en Emit (#914) ANTES de insertar y
@@ -851,7 +877,7 @@ func (e *Engine) EmitOrUpdate(ev AlertEvent) bool {
 			e.list = append([]AlertEvent{ev}, e.list...)
 			e.persistLocked(ev)
 			n := e.notifier
-			notify := n != nil && e.notificaLocked(ev)
+			notify := n != nil && e.notificaLocked(ev) && !e.mutedLocked(ev, now)
 			e.mu.Unlock()
 			if notify {
 				n.Notify(ev)
@@ -1245,14 +1271,15 @@ func (e *Engine) DismissAll() {
 	e.Dismiss(ids...)
 }
 
-// Has informa si un ID de alerta está actualmente en la lista (persistida
-// incluida). Lo usa el agent-outdated check tras un reinicio, cuando el flag
-// en memoria (agentOutdatedAlerted) no sobrevive pero la alerta sí (#833).
+// Has informa si un ID de alerta está abierto (persistidas incluidas). Lo usan
+// los emisores tras un reinicio, cuando su estado en memoria no sobrevive pero
+// la alerta sí (#833). Las resueltas que se cargan del log (#1349) no cuentan:
+// volver a resolverlas pisaría su fecha de cierre.
 func (e *Engine) Has(id string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, ev := range e.list {
-		if ev.ID == id {
+		if ev.ID == id && ev.ResolvedTs == 0 {
 			return true
 		}
 	}

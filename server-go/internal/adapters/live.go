@@ -397,11 +397,11 @@ type Live struct {
 	// boca, errores y LLDP) de las unidades que además van por pusher, para
 	// no sondear SNMP en cada push. Protegido por mu.
 	snmpSurface map[string]snmpSurfaceEntry
-	// fwAlert (#1411): estado de la alerta de firmware por unidad con target
-	// configurado: qué relación se alertó y contra qué versiones. Con eso la
-	// alerta es un episodio por unidad (se abre una vez, se actualiza solo si
-	// cambia la versión o el target, y se resuelve al coincidir). Protegido
-	// por mu.
+	// fwAlert (#1411): episodio de la alerta de firmware abierto por unidad,
+	// sea el target el configurado o la versión que reporta su agente: qué
+	// relación se alertó y contra qué versiones. Se abre una vez, se actualiza
+	// solo si cambia la versión o el target, y se resuelve al coincidir.
+	// Protegido por mu.
 	fwAlert map[string]fwAlertState
 	// #1444: lista cacheada de releases publicados de OpenWrt (la publica el
 	// ReleasesRefresher tras cada chequeo periódico) y episodios abiertos del
@@ -1843,13 +1843,13 @@ type fwAlertState struct {
 }
 
 // evalFirmwareAlert (#1411/#1412) abre, refresca o resuelve la alerta de
-// firmware de una unidad con target configurado. Un episodio por unidad: se
-// emite al detectarse el mismatch (ID estable alert-firmware-<id>), se
-// actualiza en sitio (EmitOrUpdate = episodio nuevo notificado) si cambia la
-// versión instalada o el target, y se resuelve (modelo #1349) al volver a
-// coincidir. Mientras el episodio sigue igual NO se re-emite: el feed no se
-// re-firea cada ciclo. El downgrade (target más viejo) alerta con wording
-// propio (#1412).
+// firmware de una unidad; el target es el configurado o la versión nueva que
+// reporta su agente. Un episodio por unidad: se emite al detectarse el
+// mismatch (ID estable alert-firmware-<id>), se actualiza en sitio
+// (EmitOrUpdate = episodio nuevo notificado) si cambia la versión instalada o
+// el target, y se resuelve (modelo #1349) al volver a coincidir. Mientras el
+// episodio sigue igual NO se re-emite: el feed no se re-firea cada ciclo. El
+// downgrade (target más viejo) alerta con wording propio (#1412).
 func (l *Live) evalFirmwareAlert(routerID, name, installed, target string, cmp int) {
 	id := "alert-firmware-" + routerID
 	l.mu.Lock()
@@ -1860,17 +1860,20 @@ func (l *Live) evalFirmwareAlert(routerID, name, installed, target string, cmp i
 	if cmp == fwMatch {
 		delete(l.fwAlert, routerID)
 		l.mu.Unlock()
-		if active {
+		// Has cubre el episodio persistido tras un reinicio, cuando fwAlert aún
+		// está vacío.
+		if active || l.engine.Has(id) {
 			l.engine.Resolve(id)
 		}
 		return
 	}
-	if active && st.cmp == cmp && st.installed == installed && st.target == target {
+	episode := fwAlertState{cmp: cmp, installed: installed, target: target}
+	if active && st == episode {
 		// Episodio en curso sin cambios: nada que hacer (#1411).
 		l.mu.Unlock()
 		return
 	}
-	l.fwAlert[routerID] = fwAlertState{cmp: cmp, installed: installed, target: target}
+	l.fwAlert[routerID] = episode
 	l.mu.Unlock()
 	ev := AlertEvent{
 		ID: id, Category: alerts.CatSystem, Urgent: false,
@@ -1889,7 +1892,18 @@ func (l *Live) evalFirmwareAlert(routerID, name, installed, target string, cmp i
 		ev.Type = alerts.HintFirmware
 		ev.Hint = alerts.HintFor(alerts.HintFirmware)
 	}
-	l.engine.EmitOrUpdate(ev)
+	if !l.engine.EmitOrUpdate(ev) {
+		// El motor no la guardó (dedup, silencio, excepción o categoría en
+		// "none"): se olvida el episodio para reintentarlo en el siguiente
+		// ciclo, salvo que otra goroutine ya haya registrado uno distinto.
+		// Con una excepción activa, cada reintento fuera del dedup suma un
+		// impacto.
+		l.mu.Lock()
+		if l.fwAlert[routerID] == episode {
+			delete(l.fwAlert, routerID)
+		}
+		l.mu.Unlock()
+	}
 }
 
 // SetFirmwareReleases (#1444) publica la lista cacheada de releases
@@ -2577,45 +2591,29 @@ func (l *Live) buildRouter(p *routerPolled, history []histPoint) Router {
 	if p.firmwareAvailable != "" && r.FirmwareTarget == "" {
 		r.FirmwareTarget = p.firmwareAvailable
 	}
-	// #1411/#1412: con target configurado la alerta es UN episodio por unidad
-	// (ID estable), no un re-fire por ciclo: se abre al detectar el mismatch,
-	// se actualiza si cambia la versión o el target, y se resuelve al
-	// coincidir. El downgrade (target más viejo) alerta con wording propio.
-	if p.firmwareAvailable != "" {
+	// Alertas de firmware: ver evalFirmwareAlert y evalFirmwareUnknownTarget.
+	switch target := p.cfg.FirmwareTarget; {
+	case p.firmwareAvailable != "":
+		// Lo disponible lo dice el agente: esa versión es el target de la
+		// alerta, haya o no uno configurado.
 		r.FirmwareOutdated = true
 		l.evalFirmwareUnknownTarget(p.cfg.ID, name, "")
-		// External pushers keep the per-cycle warning as before #1411; the
-		// five-minute dedup bounds it.
-		l.engine.Emit(AlertEvent{
-			ID:       fmt.Sprintf("alert-firmware-%s-%d", p.cfg.ID, time.Now().UnixMilli()),
-			Category: alerts.CatSystem, Urgent: false,
-			Severity:    "warn",
-			Title:       "Firmware outdated",
-			Description: fmt.Sprintf("%s: firmware %q does not match the target %q", name, r.Firmware, p.cfg.FirmwareTarget),
-			Hint:        alerts.HintFor(alerts.HintFirmware),
-			Type:        alerts.HintFirmware,
-			Vars:        map[string]string{"router": name, "firmware": r.Firmware, "target": p.cfg.FirmwareTarget},
-			Time:        "just now", RouterID: p.cfg.ID,
-		})
-	} else if p.cfg.FirmwareTarget != "" {
-		// #1444: el target existe upstream → alerta normal de mismatch.
-		// Target desconocido upstream → aviso de configuración y SIN marca
-		// de desactualizado (un target inventado no es firmware viejo).
-		// Lista vacía (chequeo sin éxito aún) → comportamiento previo.
-		l.evalFirmwareUnknownTarget(p.cfg.ID, name, "")
-		if l.firmwareTargetKnown(p.cfg.FirmwareTarget) {
-			if fwCmp == fwNewer || fwCmp == fwAmbiguous {
-				r.FirmwareOutdated = true
-			}
-			if p.board != nil {
-				l.evalFirmwareAlert(p.cfg.ID, name, r.Firmware, p.cfg.FirmwareTarget, fwCmp)
-			}
-		} else {
-			l.evalFirmwareUnknownTarget(p.cfg.ID, name, p.cfg.FirmwareTarget)
+		if r.Firmware != "" {
+			l.evalFirmwareAlert(p.cfg.ID, name, r.Firmware, p.firmwareAvailable, fwNewer)
 		}
-	} else {
-		// Sin target configurado: el aviso de target desconocido queda resuelto.
+	case r.Firmware == "":
+		// Push parcial o unidad sin firmware leído: no se sabe nada, así que
+		// no se abre ni se cierra ningún aviso.
+	case target != "" && !l.firmwareTargetKnown(target):
+		// #1444: un target que no existe upstream es un error de
+		// configuración, no firmware viejo.
+		l.evalFirmwareAlert(p.cfg.ID, name, r.Firmware, "", fwMatch)
+		l.evalFirmwareUnknownTarget(p.cfg.ID, name, target)
+	default:
+		// Sin target configurado fwCmp es fwMatch y ambos avisos se resuelven.
+		r.FirmwareOutdated = fwCmp == fwNewer || fwCmp == fwAmbiguous
 		l.evalFirmwareUnknownTarget(p.cfg.ID, name, "")
+		l.evalFirmwareAlert(p.cfg.ID, name, r.Firmware, target, fwCmp)
 	}
 	// #2346: serie OpenWrt sin soporte de seguridad, independiente del target
 	// (una unidad al dia de su target puede correr una serie ya sin parches).

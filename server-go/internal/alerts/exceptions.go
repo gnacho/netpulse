@@ -159,8 +159,21 @@ func DeleteException(d *db.DB, id int64) error {
 }
 
 // MatchException busca una excepción activa que case con el evento, suma un
-// impacto y la devuelve. El orden por id hace determinista el desempate.
+// impacto y la devuelve.
 func MatchException(d *db.DB, ev AlertEvent, now time.Time) (Exception, bool) {
+	x, ok := findException(d, ev, now)
+	if !ok {
+		return Exception{}, false
+	}
+	x.Hits++
+	x.LastHit = now.UnixMilli()
+	_, _ = d.Exec("UPDATE alert_exceptions SET hits = hits + 1, last_hit = ? WHERE id = ?", x.LastHit, x.ID)
+	return x, true
+}
+
+// findException busca una excepción activa que case con el evento, sin contar
+// el impacto. El orden por id hace determinista el desempate.
+func findException(d *db.DB, ev AlertEvent, now time.Time) (Exception, bool) {
 	if d == nil {
 		return Exception{}, false
 	}
@@ -170,28 +183,20 @@ func MatchException(d *db.DB, ev AlertEvent, now time.Time) (Exception, bool) {
 	if err != nil {
 		return Exception{}, false
 	}
-	// La BD abre UNA sola conexión (db.go: SetMaxOpenConns(1)): el UPDATE no
-	// puede ejecutarse con el iterador abierto o se queda esperando para
-	// siempre. Se cierra antes de escribir.
-	var match *Exception
+	// La BD abre UNA sola conexión (db.go: SetMaxOpenConns(1)): el iterador
+	// debe quedar cerrado al volver, o el UPDATE de MatchException se queda
+	// esperando para siempre.
+	defer rows.Close()
 	for rows.Next() {
 		x, err := scanException(rows.Scan)
 		if err != nil {
 			break
 		}
 		if x.matches(ev) {
-			match = &x
-			break
+			return x, true
 		}
 	}
-	_ = rows.Close()
-	if match == nil {
-		return Exception{}, false
-	}
-	match.Hits++
-	match.LastHit = now.UnixMilli()
-	_, _ = d.Exec("UPDATE alert_exceptions SET hits = hits + 1, last_hit = ? WHERE id = ?", match.LastHit, match.ID)
-	return *match, true
+	return Exception{}, false
 }
 
 func (x Exception) matches(ev AlertEvent) bool {

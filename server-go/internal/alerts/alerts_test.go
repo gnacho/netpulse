@@ -673,6 +673,36 @@ func TestSnoozeExpiry(t *testing.T) {
 	}
 }
 
+// TestEmitOrUpdateSnoozeMutesUpdate: mientras dure la posposición, actualizar
+// la alerta abierta no notifica; al expirar, vuelve a hacerlo.
+func TestEmitOrUpdateSnoozeMutesUpdate(t *testing.T) {
+	fakeNow := time.Now()
+	n := &spyNotifier{}
+	e := New(nil, n)
+	e.now = func() time.Time { return fakeNow }
+
+	a := ev("a1", CatSystem, false)
+	e.EmitOrUpdate(a)
+	e.Silence("a1", time.Hour)
+
+	a.Description = "nueva"
+	if !e.EmitOrUpdate(a) {
+		t.Fatal("la alerta pospuesta debe actualizarse")
+	}
+	if list := e.List(); len(list) != 1 || list[0].Description != "nueva" || !list[0].Snoozed {
+		t.Fatalf("esperaba una fila actualizada y pospuesta: %+v", list)
+	}
+	if len(n.got) != 1 {
+		t.Fatalf("notificaciones=%d, esperaba solo la de apertura", len(n.got))
+	}
+
+	fakeNow = fakeNow.Add(2 * time.Hour)
+	e.EmitOrUpdate(a)
+	if len(n.got) != 2 {
+		t.Fatalf("notificaciones=%d, esperaba 2 al expirar la posposición", len(n.got))
+	}
+}
+
 // TestSnoozeForever (#2185): duration 0 = sin fecha; la fila sigue marcada.
 func TestSnoozeForever(t *testing.T) {
 	fakeNow := time.Now()
