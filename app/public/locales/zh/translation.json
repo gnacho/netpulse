@@ -1,5 +1,8 @@
 {
   "share": {
+    "invalidTitle": "此链接已失效",
+    "invalidBody": "共享链接已过期或已被撤销。请索取新链接，如有账户也可直接登录。",
+    "invalidCta": "前往登录",
     "unitReadOnly": "只读",
     "unitError": "无法加载设备。链接可能已过期。",
     "ip": "IP",

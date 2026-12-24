@@ -1,5 +1,8 @@
 {
   "share": {
+    "invalidTitle": "Este enlace ya no es válido",
+    "invalidBody": "El enlace compartido ha caducado o se ha revocado. Pide uno nuevo, o inicia sesión si tienes cuenta.",
+    "invalidCta": "Ir a iniciar sesión",
     "unitReadOnly": "Solo lectura",
     "unitError": "No se pudo cargar la unidad. El enlace puede haber caducado.",
     "ip": "IP",
