@@ -2126,7 +2126,8 @@
       "demoNoServer": "Данные сервера недоступны (демо)",
       "checkFailed": "Сейчас проверить не удалось ({{reason}}), попробуйте через несколько минут",
       "checkErrRate": "Лимит GitHub API без токена",
-      "checkErrNet": "нет связи с GitHub"
+      "checkErrNet": "нет связи с GitHub",
+      "checkErrPending": "новая версия ещё публикуется, попробуйте через несколько минут"
     },
     "accent": "Акцент",
     "accentAmber": "Янтарь",

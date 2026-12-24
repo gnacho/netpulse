@@ -81,11 +81,16 @@ They work because the tag points at the release commit, which contains the
 media. Until the tag exists they render broken in the repository view, which is
 expected: the file is reviewed as a diff, not as a page.
 
-Then:
+Then push the tag and nothing else:
 
 ```
-gh release create v2.54.0 --notes-file docs/releases/2.54.0.md
+git push origin v2.54.0
 ```
+
+The release workflow publishes the release with `docs/releases/2.54.0.md` as its
+body, and fails if that file is missing. Do not run `gh release create`: it
+publishes the release before its binaries exist, and for several minutes every
+installation is offered an update it cannot download.
 
 Do not use goreleaser's generated notes as the release body. GoReleaser still
 writes its changelog from commit messages and that is fine for its own output,

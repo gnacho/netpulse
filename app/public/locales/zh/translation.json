@@ -1787,7 +1787,8 @@
       "demoNoServer": "服务器数据不可用（演示）",
       "checkFailed": "当前无法检查（{{reason}}），请几分钟后再试",
       "checkErrRate": "无令牌时 GitHub API 达到限额",
-      "checkErrNet": "无法连接 GitHub"
+      "checkErrNet": "无法连接 GitHub",
+      "checkErrPending": "新版本仍在发布中，请几分钟后重试"
     },
     "data": {
       "caption": "仅改变数据的显示与告警方式",
