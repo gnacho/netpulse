@@ -97,6 +97,62 @@ EOF
     fi
 }
 
+# read_collector_layout — dónde vive cada pieza de un colector YA instalado,
+# leído de systemd (unidad + drop-ins) y no supuesto.
+#
+# El upgrade se detectaba solo por /usr/local/bin/netpulse-collector (#2524).
+# Una instalación con otro layout, empezando por el de nuestra propia
+# deploy/netpulse-collector.service (/opt/netpulse-collector), iba por la rama
+# de instalación nueva: unidad reescrita con DATA_DIR y NETPULSE_DB por
+# defecto, el colector viejo sin reiniciar y el servidor cableado a un
+# metrics.db que no existía. Rellena EX_BIN, EX_DATA_DIR, EX_NETPULSE_DB,
+# EX_PORT y EX_USER (vacíos si la unidad no los fija).
+read_collector_layout() {
+    _ctl="${SYSTEMCTL:-systemctl}"
+    _env=$(${SUDO:-} $_ctl show -p Environment --value "$SERVICE_NAME" 2>/dev/null) || _env=""
+    _exec=$(${SUDO:-} $_ctl show -p ExecStart --value "$SERVICE_NAME" 2>/dev/null) || _exec=""
+    EX_USER=$(${SUDO:-} $_ctl show -p User --value "$SERVICE_NAME" 2>/dev/null) || EX_USER=""
+    EX_BIN=$(printf '%s\n' "$_exec" | sed -n 's/.*path=\([^ ;]*\).*/\1/p' | head -n 1)
+    EX_DATA_DIR=""; EX_NETPULSE_DB=""; EX_PORT=""
+    for _kv in $_env; do
+        case "$_kv" in
+            DATA_DIR=*)    EX_DATA_DIR="${_kv#DATA_DIR=}" ;;
+            NETPULSE_DB=*) EX_NETPULSE_DB="${_kv#NETPULSE_DB=}" ;;
+            LISTEN=*)      EX_PORT="${_kv##*:}" ;;
+        esac
+    done
+    return 0
+}
+
+# grant_server_read DATA_DIR — que el usuario del servidor pueda leer la base
+# del colector que se le va a cablear.
+#
+# Con la unidad del instalador el colector corre como netpulse-collector con
+# UMask=007, así que su data/ queda 0750 y metrics.db 0660 de ese grupo. El
+# servidor corre como netpulse y no estaba en él (#2524): cablear COLLECTOR_DB
+# le daba una ruta que no podía abrir. Va antes de wire_collector_db, que es
+# quien reinicia el servidor y hace efectivo el grupo nuevo.
+grant_server_read() {
+    _data="$1"
+    _unit="${SERVER_SERVICE:-netpulse-go}"
+    _ctl="${SYSTEMCTL:-systemctl}"
+    ${SUDO:-} $_ctl cat "$_unit" >/dev/null 2>&1 || return 0
+    _su=$(${SUDO:-} $_ctl show -p User --value "$_unit" 2>/dev/null) || _su=""
+    # Sin User= el servidor corre como root y ya lee todo.
+    { [ -n "$_su" ] && [ "$_su" != "root" ]; } || return 0
+    _grp=$(${STAT_CMD:-stat} -c %G "$_data" 2>/dev/null) || _grp=""
+    [ -n "$_grp" ] || return 0
+    case " $(${ID_CMD:-id} -nG "$_su" 2>/dev/null) " in
+        *" $_grp "*) return 0 ;;
+    esac
+    if run ${SUDO:-} ${USERMOD_CMD:-usermod} -a -G "$_grp" "$_su"; then
+        ok "server user $_su added to group $_grp (read access to the collector DB)"
+    else
+        warn "could not add $_su to group $_grp: the server may not be able to read $_data"
+    fi
+    return 0
+}
+
 usage() {
     cat <<EOF
 NetPulse Collector — installer (TCP latency probes + time-series SQLite)
@@ -215,7 +271,7 @@ pick_port() {
     return 1
 }
 
-# Fresh install only: an upgrade keeps the port from the existing unit.
+# Fresh install only: an upgrade keeps the port from the existing unit (#2524).
 tty_ok() { (exec 3<>/dev/tty) 2>/dev/null; }
 
 # choose_port WANT — interactive (TTY): asks, suggesting the next free port.
@@ -246,7 +302,35 @@ choose_port() {
 }
 
 PORT="$DEFAULT_PORT"
-if [ ! -f "/etc/systemd/system/$SERVICE_NAME.service" ]; then
+
+# ------------------------------------------------------- existing install --
+# Una unidad ya instalada manda, venga de este script, de
+# deploy/netpulse-collector.service o de una mano: se reutilizan su binario,
+# su DATA_DIR, su NETPULSE_DB y su puerto (#2524). Solo una unidad con el
+# layout de este script se reescribe; cualquier otra se deja como está y se
+# actualiza el binario en su sitio.
+BIN_PATH="$INSTALL_DIR/$BIN_NAME"
+DATA_DIR="$STATE_DIR/data"
+HAVE_UNIT=0; UPGRADING=0; OWN_LAYOUT=1
+if $SUDO systemctl cat "$SERVICE_NAME" >/dev/null 2>&1; then
+    HAVE_UNIT=1; UPGRADING=1
+    read_collector_layout
+    if [ -n "$EX_BIN" ]; then BIN_PATH="$EX_BIN"; fi
+    if [ -n "$EX_DATA_DIR" ]; then DATA_DIR="$EX_DATA_DIR"; fi
+    if [ -n "$EX_NETPULSE_DB" ]; then NETPULSE_DB="$EX_NETPULSE_DB"; fi
+    if [ -n "$EX_PORT" ]; then PORT="$EX_PORT"; fi
+    if [ "$BIN_PATH" != "$INSTALL_DIR/$BIN_NAME" ] || [ "$DATA_DIR" != "$STATE_DIR/data" ] \
+        || [ "${EX_USER:-$APP_NAME}" != "$APP_NAME" ]; then
+        OWN_LAYOUT=0
+    fi
+    info "previous install detected: upgrade mode (data is preserved)"
+    [ "$OWN_LAYOUT" -eq 1 ] || info "custom layout kept as is: binary $BIN_PATH, data $DATA_DIR"
+elif [ -x "$BIN_PATH" ]; then
+    UPGRADING=1
+    info "previous binary detected: upgrade mode (data is preserved)"
+fi
+
+if [ "$HAVE_UNIT" -eq 0 ]; then
     if port_in_use "$DEFAULT_PORT"; then
         PORT=$(choose_port "$DEFAULT_PORT") \
             || fatal 25 "port $DEFAULT_PORT is busy and no free port found in $((DEFAULT_PORT + 1))-$((DEFAULT_PORT + 21))"
@@ -276,12 +360,6 @@ info "version: $NETPULSE_VERSION"
 $FETCH "https://github.com/$GH_REPO" >/dev/null \
     || fatal 30 "no access to github.com (proxy? DNS? firewall?)"
 
-UPGRADING=0
-if [ -x "$INSTALL_DIR/$BIN_NAME" ]; then
-    UPGRADING=1
-    info "previous install detected: upgrade mode (data is preserved)"
-fi
-
 # ---------------------------------------------------------- download+verify --
 TMP=$(mktemp -d) || fatal 34 "mktemp failed"
 cleanup() { rm -rf "$TMP"; return 0; }
@@ -303,41 +381,46 @@ tar -xzf "$TMP/$ASSET" -C "$TMP"
 [ -s "$TMP/$BIN_NAME" ] || fatal 34 "tarball does not contain $BIN_NAME"
 
 # ------------------------------------------------------------------ install --
-run $SUDO install -d -m 0755 "$INSTALL_DIR"
-if [ "$UPGRADING" -eq 1 ]; then
-    run $SUDO cp -a "$INSTALL_DIR/$BIN_NAME" "$INSTALL_DIR/$BIN_NAME.bak"
-    info "previous binary backed up: $INSTALL_DIR/$BIN_NAME.bak"
+run $SUDO install -d -m 0755 "$(dirname "$BIN_PATH")"
+if [ "$UPGRADING" -eq 1 ] && [ -e "$BIN_PATH" ]; then
+    run $SUDO cp -a "$BIN_PATH" "$BIN_PATH.bak"
+    info "previous binary backed up: $BIN_PATH.bak"
 fi
-run $SUDO install -T -m 0755 "$TMP/$BIN_NAME" "$INSTALL_DIR/$BIN_NAME"
-ok "binary installed at $INSTALL_DIR/$BIN_NAME"
+run $SUDO install -T -m 0755 "$TMP/$BIN_NAME" "$BIN_PATH"
+ok "binary installed at $BIN_PATH"
 
-if ! id "$APP_NAME" >/dev/null 2>&1; then
-    # Reuse a leftover login group from a previous uninstall (#467).
-    if getent group "$APP_NAME" >/dev/null 2>&1; then
-        run $SUDO useradd --system -g "$APP_NAME" --home-dir "$STATE_DIR" --shell /usr/sbin/nologin "$APP_NAME"
-    else
-        run $SUDO useradd --system --home-dir "$STATE_DIR" --shell /usr/sbin/nologin "$APP_NAME"
+# Usuario, grupos y directorio de estado son del layout de este script: una
+# unidad ajena ya trae los suyos y no se le crean usuarios que no usa.
+if [ "$OWN_LAYOUT" -eq 1 ]; then
+    if ! id "$APP_NAME" >/dev/null 2>&1; then
+        # Reuse a leftover login group from a previous uninstall (#467).
+        if getent group "$APP_NAME" >/dev/null 2>&1; then
+            run $SUDO useradd --system -g "$APP_NAME" --home-dir "$STATE_DIR" --shell /usr/sbin/nologin "$APP_NAME"
+        else
+            run $SUDO useradd --system --home-dir "$STATE_DIR" --shell /usr/sbin/nologin "$APP_NAME"
+        fi
+        ok "system user $APP_NAME created"
     fi
-    ok "system user $APP_NAME created"
-fi
-run $SUDO install -d -m 0750 -o "$APP_NAME" -g "$APP_NAME" "$STATE_DIR"
+    run $SUDO install -d -m 0750 -o "$APP_NAME" -g "$APP_NAME" "$STATE_DIR"
 
-# Read access to the app's DB: join the netpulse group if it exists
-if getent group netpulse >/dev/null 2>&1; then
-    run $SUDO usermod -a -G netpulse "$APP_NAME" 2>/dev/null || true
-    ok "user $APP_NAME added to group netpulse (read access to netpulse.db)"
-else
-    info "no netpulse group found: set NETPULSE_DB in the unit if the app's DB lives elsewhere"
+    # Read access to the app's DB: join the netpulse group if it exists
+    if getent group netpulse >/dev/null 2>&1; then
+        run $SUDO usermod -a -G netpulse "$APP_NAME" 2>/dev/null || true
+        ok "user $APP_NAME added to group netpulse (read access to netpulse.db)"
+    else
+        info "no netpulse group found: set NETPULSE_DB in the unit if the app's DB lives elsewhere"
+    fi
 fi
 
 # SELinux: context fix, degrade to warning
 if command -v getenforce >/dev/null 2>&1 && [ "$(getenforce)" = "Enforcing" ]; then
-    run $SUDO chcon -t bin_t "$INSTALL_DIR/$BIN_NAME" 2>/dev/null \
+    run $SUDO chcon -t bin_t "$BIN_PATH" 2>/dev/null \
         || warn "SELinux Enforcing: if the service fails, check 'ausearch -m avc -ts recent'"
 fi
 
 # ----------------------------------------------------------------- service --
-if [ "$DRY_RUN" -eq 1 ]; then info "[dry-run] would write systemd unit + enable --now"; else
+if [ "$OWN_LAYOUT" -eq 0 ]; then info "existing unit kept: only the binary is replaced"
+elif [ "$DRY_RUN" -eq 1 ]; then info "[dry-run] would write systemd unit + enable --now"; else
     $SUDO tee "/etc/systemd/system/$SERVICE_NAME.service" >/dev/null <<EOF
 [Unit]
 Description=NetPulse Collector — TCP latency probes to routers (time-series)
@@ -348,10 +431,10 @@ Wants=network-online.target
 Type=simple
 User=$APP_NAME
 Group=$APP_NAME
-Environment=DATA_DIR=$STATE_DIR/data
+Environment=DATA_DIR=$DATA_DIR
 Environment=NETPULSE_DB=$NETPULSE_DB
 Environment=LISTEN=127.0.0.1:$PORT
-ExecStart=$INSTALL_DIR/$BIN_NAME
+ExecStart=$BIN_PATH
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
@@ -390,13 +473,14 @@ fi
 # El sidecar no sirve de nada hasta que el servidor sabe dónde está su base
 # (#2429). Va después del arranque a propósito: si el colector no levanta, el
 # script ya ha salido y no se toca la unidad del servidor para nada.
-wire_collector_db "$STATE_DIR/data/metrics.db"
+grant_server_read "$DATA_DIR"
+wire_collector_db "$DATA_DIR/metrics.db"
 
 # ------------------------------------------------------------------ summary --
 printf '\n%s================ %s installed ================%s\n' "$C_G" "$APP_NAME" "$C_0"
-printf 'Version:    %s%s\n' "$NETPULSE_VERSION" "$( [ "$UPGRADING" -eq 1 ] && echo " (upgrade — previous binary at $INSTALL_DIR/$BIN_NAME.bak)" || true)"
-printf 'Binary:     %s\n' "$INSTALL_DIR/$BIN_NAME"
-printf 'Data:       %s/data (metrics.db, state.json)\n' "$STATE_DIR"
+printf 'Version:    %s%s\n' "$NETPULSE_VERSION" "$( [ "$UPGRADING" -eq 1 ] && echo " (upgrade — previous binary at $BIN_PATH.bak)" || true)"
+printf 'Binary:     %s\n' "$BIN_PATH"
+printf 'Data:       %s (metrics.db, state.json)\n' "$DATA_DIR"
 printf 'Health:     http://127.0.0.1:%s/healthz (localhost only)\n' "$PORT"
 printf 'Routers DB: %s (read-only)\n' "$NETPULSE_DB"
 printf '\nUseful commands:\n'
