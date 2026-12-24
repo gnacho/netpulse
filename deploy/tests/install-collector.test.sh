@@ -41,6 +41,9 @@ echo "$*" >> "$CALLS"
 case "$1" in
   cat)       [ "${FAKE_UNIT:-1}" = "1" ] || exit 1 ;;
   is-active) [ "${FAKE_ACTIVE:-1}" = "1" ] || exit 3 ;;
+  # show -p PROP --value UNIT: lo que diga $FAKE_SHOW_DIR/UNIT.PROP (vacío si no
+  # existe, como systemd con una propiedad sin fijar).
+  show)      cat "${FAKE_SHOW_DIR:-/nonexistent}/$5.$3" 2>/dev/null ;;
 esac
 exit 0
 SH
@@ -120,10 +123,95 @@ eq "hay exactamente una invocación en el cuerpo" "1" \
 # El colector recibe DATA_DIR=$STATE_DIR/data en su unidad; cablear cualquier
 # otra ruta reproduce el bug con el aspecto de estar arreglado.
 echo "== la ruta cableada es donde el colector escribe de verdad"
-eq "la unidad del colector apunta a \$STATE_DIR/data" "1" \
-   "$(grep -cE '^Environment=DATA_DIR=\$STATE_DIR/data$' "$SCRIPT")"
+eq "la unidad del colector apunta a \$DATA_DIR" "1" \
+   "$(grep -cE '^Environment=DATA_DIR=\$DATA_DIR$' "$SCRIPT")"
 eq "el cableado apunta a esa misma ruta" "1" \
-   "$(grep -cE '^wire_collector_db "\$STATE_DIR/data/metrics\.db"$' "$SCRIPT")"
+   "$(grep -cE '^wire_collector_db "\$DATA_DIR/metrics\.db"$' "$SCRIPT")"
+eq "DATA_DIR parte de \$STATE_DIR/data en una instalación nueva" "1" \
+   "$(grep -cE '^DATA_DIR="\$STATE_DIR/data"$' "$SCRIPT")"
+
+# ------------- caso 8: upgrade de una unidad que no es del instalador (#2524)
+# La de deploy/netpulse-collector.service, con NETPULSE_DB cambiado en un
+# drop-in. systemctl show ya devuelve la unidad con sus drop-ins aplicados.
+echo "== layout de deploy/netpulse-collector.service"
+SH8="$TMP/show8"; mkdir -p "$SH8"
+printf '%s\n' 'DATA_DIR=/opt/netpulse-collector/data NETPULSE_DB=/opt/netpulse/server/data/netpulse.db LISTEN=127.0.0.1:9105' > "$SH8/netpulse-collector.Environment"
+printf '%s\n' '{ path=/opt/netpulse-collector/netpulse-collector ; argv[]=/opt/netpulse-collector/netpulse-collector ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }' > "$SH8/netpulse-collector.ExecStart"
+printf '%s\n' 'netpulse' > "$SH8/netpulse-collector.User"
+CALLS="$TMP/c8"; export CALLS
+FAKE_SHOW_DIR="$SH8" read_collector_layout
+eq "binario del ExecStart" "/opt/netpulse-collector/netpulse-collector" "$EX_BIN"
+eq "DATA_DIR de la unidad" "/opt/netpulse-collector/data" "$EX_DATA_DIR"
+eq "NETPULSE_DB del drop-in" "/opt/netpulse/server/data/netpulse.db" "$EX_NETPULSE_DB"
+eq "puerto del LISTEN" "9105" "$EX_PORT"
+eq "usuario de la unidad" "netpulse" "$EX_USER"
+
+echo "== unidad sin Environment"
+SH8b="$TMP/show8b"; mkdir -p "$SH8b"
+FAKE_SHOW_DIR="$SH8b" read_collector_layout
+eq "sin valores inventados" "|||" "$EX_DATA_DIR|$EX_NETPULSE_DB|$EX_PORT|$EX_BIN"
+
+# ------------------ caso 9: el servidor tiene que poder leer lo que se le cablea
+# Con la unidad del instalador data/ queda 0750 netpulse-collector y el
+# servidor corre como netpulse (#2524).
+echo "== acceso de lectura del servidor"
+mkdir -p "$TMP/fake"
+cat > "$TMP/fake/stat" <<'FK'
+#!/bin/sh
+echo "${FAKE_GROUP:-netpulse-collector}"
+FK
+cat > "$TMP/fake/id" <<'FK'
+#!/bin/sh
+echo "${FAKE_GROUPS:-netpulse}"
+FK
+cat > "$TMP/fake/usermod" <<'FK'
+#!/bin/sh
+echo "usermod $*" >> "$CALLS"
+FK
+chmod +x "$TMP/fake/"*
+export STAT_CMD="$TMP/fake/stat" ID_CMD="$TMP/fake/id" USERMOD_CMD="$TMP/fake/usermod"
+SH9="$TMP/show9"; mkdir -p "$SH9"
+grant() {
+  CALLS="$TMP/c9"; export CALLS; : > "$CALLS"
+  FAKE_SHOW_DIR="$SH9" DRY_RUN="${DRY_RUN:-0}" grant_server_read /var/lib/netpulse-collector/data > "$TMP/o9" 2>&1
+  echo "$?" > "$TMP/rc9"
+}
+printf 'netpulse\n' > "$SH9/netpulse-go.User"
+DRY_RUN=0 FAKE_UNIT=1 grant
+eq "mete al usuario del servidor en el grupo de los datos" "1" \
+   "$(grep -c '^usermod -a -G netpulse-collector netpulse$' "$TMP/c9")"
+eq "no aborta el instalador" "0" "$(cat "$TMP/rc9")"
+
+DRY_RUN=0 FAKE_UNIT=1 FAKE_GROUPS="netpulse netpulse-collector" grant
+eq "si ya está en el grupo no toca nada" "0" "$(grep -c '^usermod' "$TMP/c9")"
+
+DRY_RUN=0 FAKE_UNIT=1 FAKE_GROUP=netpulse grant
+eq "layout con el mismo grupo que el servidor: nada" "0" "$(grep -c '^usermod' "$TMP/c9")"
+
+: > "$SH9/netpulse-go.User"
+DRY_RUN=0 FAKE_UNIT=1 grant
+eq "servidor como root: nada" "0" "$(grep -c '^usermod' "$TMP/c9")"
+
+printf 'netpulse\n' > "$SH9/netpulse-go.User"
+DRY_RUN=0 FAKE_UNIT=0 grant
+eq "sin servidor en este host: nada" "0" "$(grep -c '^usermod' "$TMP/c9")"
+
+DRY_RUN=1 FAKE_UNIT=1 grant
+eq "dry-run no cambia grupos" "0" "$(grep -c '^usermod' "$TMP/c9")"
+
+# ------------------------------- caso 10: el cuerpo del instalador lo usa bien
+echo "== el cuerpo del instalador"
+g=$(grep -nE '^grant_server_read "\$DATA_DIR"$' "$SCRIPT" | cut -d: -f1)
+w=$(grep -nE '^wire_collector_db ' "$SCRIPT" | cut -d: -f1)
+if [ -n "$g" ] && [ -n "$w" ] && [ "$g" -lt "$w" ]; then ok "da acceso antes de cablear y reiniciar el servidor"; else ko "da acceso antes de cablear y reiniciar el servidor" "grant < wire" "grant=$g wire=$w"; fi
+eq "el upgrade se detecta por la unidad, no solo por el binario" "1" \
+   "$(grep -cE '^if \$SUDO systemctl cat "\$SERVICE_NAME" >/dev/null 2>&1; then$' "$SCRIPT")"
+eq "una unidad ajena no se reescribe" "1" \
+   "$(grep -cE '^if \[ "\$OWN_LAYOUT" -eq 0 \]; then info "existing unit kept' "$SCRIPT")"
+eq "el binario se instala donde apunta la unidad" "1" \
+   "$(grep -cE '^run \$SUDO install -T -m 0755 "\$TMP/\$BIN_NAME" "\$BIN_PATH"$' "$SCRIPT")"
+eq "un upgrade reinicia el colector" "1" \
+   "$(grep -cE '^if \[ "\$UPGRADING" -eq 1 \]; then run \$SUDO systemctl restart' "$SCRIPT")"
 
 echo
 echo "  $PASS ok, $FAIL fallos"
