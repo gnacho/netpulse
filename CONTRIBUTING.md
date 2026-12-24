@@ -102,7 +102,8 @@ request. Do not push a tag until the recap below exists and the maintainer has a
 4. **Run the gate.** `AGENT_VERSION=<version> make check`. If `agent/` changed, bump
    `agent/VERSION` in the same release.
 5. **Publish.** Commit `chore(release): <version>`, create an annotated tag, push `main` and
-   the tag. Wait for the release workflow and verify the assets and their checksums.
+   the tag. The release workflow creates the release, so do not create it by hand. Wait for
+   it and verify the assets and their checksums.
 6. **Verify what people actually get.** Deploy and confirm the health endpoint reports the
    new version, then check that the demo, the landing page and any generated assets follow.
 

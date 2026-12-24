@@ -2095,7 +2095,8 @@
       "demoNoServer": "Datos del servidor no disponibles (demo)",
       "checkFailed": "No se pudo comprobar ahora ({{reason}}); inténtalo de nuevo en unos minutos",
       "checkErrRate": "límite de la API de GitHub sin token",
-      "checkErrNet": "sin conexión con GitHub"
+      "checkErrNet": "sin conexión con GitHub",
+      "checkErrPending": "la versión nueva aún se está publicando, prueba en unos minutos"
     },
     "accent": "Acento",
     "accentAmber": "Ámbar",

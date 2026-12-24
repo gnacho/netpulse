@@ -133,7 +133,7 @@ func TestStableApplyHappyPath(t *testing.T) {
 	overrideStableUnit(t, true)
 	bin := "#!/bin/sh\necho netpulse-9.9.9\n"
 	tgz, tgzSum := fakeReleaseAsset(t, bin)
-	asset := fmt.Sprintf("%s_9.9.9_linux_%s.tar.gz", stableBinName, runtime.GOARCH)
+	asset := stableAssetName("9.9.9", runtime.GOARCH)
 	serveStableRelease(t, "v9.9.9", asset, tgzSum, tgz, tgzSum)
 
 	dataDir := t.TempDir()
@@ -197,7 +197,7 @@ func TestStableApplyWithoutHelperMarkerIsSilent(t *testing.T) {
 	overrideStableUnit(t, true)
 	bin := "x"
 	tgz, tgzSum := fakeReleaseAsset(t, bin)
-	asset := fmt.Sprintf("%s_9.9.9_linux_%s.tar.gz", stableBinName, runtime.GOARCH)
+	asset := stableAssetName("9.9.9", runtime.GOARCH)
 	serveStableRelease(t, "v9.9.9", asset, tgzSum, tgz, tgzSum)
 
 	dataDir := t.TempDir()
@@ -232,7 +232,7 @@ func TestStableApplyChecksumMismatch(t *testing.T) {
 	overrideStableUnit(t, true)
 	bin := "x"
 	tgz, _ := fakeReleaseAsset(t, bin)
-	asset := fmt.Sprintf("%s_9.9.9_linux_%s.tar.gz", stableBinName, runtime.GOARCH)
+	asset := stableAssetName("9.9.9", runtime.GOARCH)
 	serveStableRelease(t, "v9.9.9", asset, "deadbeef", tgz, strings.Repeat("0", 64))
 
 	dataDir := t.TempDir()

@@ -47,7 +47,7 @@ const (
 	// healthcheck con rollback). Informativo; el historial manda.
 	stableErrorName = ".stable-update.error"
 	// stableBinName: nombre del binario dentro del tarball de release y
-	// base del nombre de asset (netpulse_<ver>_linux_<GOARCH>.tar.gz).
+	// base del nombre de asset (ver stableAssetName).
 	stableBinName = "netpulse"
 	// stableMaxBinSize cota el tamaño del binario extraído (defensa).
 	stableMaxBinSize = 256 << 20
@@ -96,6 +96,41 @@ func (u *Updater) WithDataDir(path string) *Updater {
 	return u
 }
 
+// errReleasePending: la release existe pero aún le faltan ficheros.
+const errReleasePending = "release_pending"
+
+type releaseAsset struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+// stableAssetName es el tarball de una versión para un GOARCH. goreleaser
+// añade el GOARM al nombre, así que "arm" se publica como "armv7".
+func stableAssetName(ver, goarch string) string {
+	if goarch == "arm" {
+		goarch = "armv7"
+	}
+	return fmt.Sprintf("%s_%s_linux_%s.tar.gz", stableBinName, ver, goarch)
+}
+
+// releaseReady indica si la release tiene ya checksums.txt y el tarball de
+// esta arquitectura. En una para la que no se publica binario (compilación
+// propia) solo se mira checksums.txt: esperar su tarball sería para siempre.
+func releaseReady(tag string, assets []releaseAsset) bool {
+	need := map[string]bool{"checksums.txt": true}
+	switch runtime.GOARCH {
+	case "amd64", "arm64", "arm":
+		need[stableAssetName(strings.TrimPrefix(tag, "v"), runtime.GOARCH)] = true
+	}
+	for _, a := range assets {
+		// "starter" es una subida a medias.
+		if a.State == "" || a.State == "uploaded" {
+			delete(need, a.Name)
+		}
+	}
+	return len(need) == 0
+}
+
 // applyStable ejecuta el flujo completo de staging (download → verify →
 // install → restart) emitiendo los mismos pasos del contrato #280. Al final
 // espera la muerte del proceso (el restart de la unidad root); si no llega,
@@ -117,7 +152,7 @@ func (u *Updater) applyStable(historyID int64, tag string, startedAt time.Time) 
 		return
 	}
 	ver := strings.TrimPrefix(tag, "v")
-	asset := fmt.Sprintf("%s_%s_linux_%s.tar.gz", stableBinName, ver, runtime.GOARCH)
+	asset := stableAssetName(ver, runtime.GOARCH)
 
 	u.mu.Lock()
 	u.setStepLocked("download")

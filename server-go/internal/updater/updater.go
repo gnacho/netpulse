@@ -294,12 +294,13 @@ func (u *Updater) fetchLatestCommit(ctx context.Context) (sha, fullSHA, msg, bod
 
 // fetchLatestRelease consulta el último release tag (modo stable). Devuelve
 // tag_name (ej. "v2.7.3"), el nombre del release y sus notas (body) para el
-// changelog del asistente. Errores → {error: ...}.
-func (u *Updater) fetchLatestRelease(ctx context.Context) (tag, name, body, errCode string) {
+// changelog del asistente. Errores → {error: ...}. ready es false mientras la
+// release no tenga subidos los ficheros que el apply va a descargar (#2530).
+func (u *Updater) fetchLatestRelease(ctx context.Context) (tag, name, body string, ready bool, errCode string) {
 	req, err := http.NewRequestWithContext(ctx, "GET",
 		fmt.Sprintf("%s/repos/%s/releases/latest", APIBase, u.repo), nil)
 	if err != nil {
-		return "", "", "", "network"
+		return "", "", "", false, "network"
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "netpulse-updater")
@@ -311,34 +312,37 @@ func (u *Updater) fetchLatestRelease(ctx context.Context) (tag, name, body, errC
 	res, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return "", "", "", "timeout"
+			return "", "", "", false, "timeout"
 		}
-		return "", "", "", "network"
+		return "", "", "", false, "network"
 	}
 	defer res.Body.Close()
 	if res.StatusCode == 401 || res.StatusCode == 403 || res.StatusCode == 404 {
 		if u.token != "" {
-			return "", "", "", fmt.Sprintf("github_%d", res.StatusCode)
+			return "", "", "", false, fmt.Sprintf("github_%d", res.StatusCode)
 		}
-		return "", "", "", "no_token"
+		return "", "", "", false, "no_token"
 	}
 	if res.StatusCode != 200 {
-		return "", "", "", fmt.Sprintf("github_%d", res.StatusCode)
+		return "", "", "", false, fmt.Sprintf("github_%d", res.StatusCode)
 	}
 	var data struct {
 		TagName string `json:"tag_name"`
 		Name    string `json:"name"`
 		Body    string `json:"body"`
+		// Puntero: ausente (nil) no es lo mismo que vacío.
+		Assets *[]releaseAsset `json:"assets"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&data); err != nil {
-		return "", "", "", "network"
+		return "", "", "", false, "network"
 	}
 	tag = data.TagName
 	name = data.Name
 	if name == "" {
 		name = tag
 	}
-	return tag, name, strings.TrimSpace(data.Body), ""
+	ready = data.Assets == nil || releaseReady(tag, *data.Assets)
+	return tag, name, strings.TrimSpace(data.Body), ready, ""
 }
 
 // fetchReleaseBody busca las notas del release asociado al commit dado. Si no
@@ -494,7 +498,13 @@ func (u *Updater) Check(ctx context.Context) Status {
 		if current == "" {
 			current = "desconocido"
 		}
-		latest, latestMsg, latestBody, errCode = u.fetchLatestRelease(ctx)
+		var ready bool
+		latest, latestMsg, latestBody, ready, errCode = u.fetchLatestRelease(ctx)
+		if errCode == "" && !ready && (current == "desconocido" || compareSemver(latest, current) > 0) {
+			// Publicada pero a medio subir: ofrecerla acabaría en un 404 y
+			// en una actualización fallida en el historial (#2530).
+			errCode = errReleasePending
+		}
 		latestVersion = strings.TrimPrefix(latest, "v")
 	} else {
 		current = shortSHA(gitShort(u.repoRoot))
@@ -505,7 +515,7 @@ func (u *Updater) Check(ctx context.Context) Status {
 		// #1222: el versionado real público en rolling es el tag del último
 		// release (main puede ir por delante). Fallo -> se queda vacío y la
 		// UI cae al sha.
-		if tag, _, _, relErr := u.fetchLatestRelease(ctx); relErr == "" {
+		if tag, _, _, _, relErr := u.fetchLatestRelease(ctx); relErr == "" {
 			latestVersion = strings.TrimPrefix(tag, "v")
 		}
 		// Issue #404: si el body del commit está vacío, intentar usar las

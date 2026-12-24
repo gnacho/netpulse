@@ -5262,6 +5262,8 @@ function checkErrText(err: string | undefined, t: (k: string) => string): string
     case 'network':
     case 'timeout':
       return t('settings.about.checkErrNet')
+    case 'release_pending':
+      return t('settings.about.checkErrPending')
     default:
       return err || t('settings.about.checkErrNet')
   }
