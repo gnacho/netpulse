@@ -2926,6 +2926,11 @@
       "ack": "Entiendo que el servicio quedará no disponible brevemente durante la actualización"
     },
     "errors": {
+      "healthcheck": "La versión nueva no respondió tras el reinicio y se restauró la anterior.",
+      "download": "No se pudo descargar la versión nueva.",
+      "checksum": "El fichero descargado no coincide con su checksum y no se instaló.",
+      "restartTimeout": "El servicio no se reinició a tiempo y no se instaló nada.",
+      "interrupted": "El servicio se reinició antes de confirmar la actualización.",
       "exitRestart": "El servidor se reinició para aplicar la actualización (el paso final normal). Si en unos minutos la versión no ha cambiado, vuelve a comprobar actualizaciones.",
       "exitCode": "El proceso de actualización terminó con el código {{code}}. Revisa el registro para más detalle.",
       "noTarget": "No se conoce la versión objetivo: comprueba actualizaciones antes de aplicar.",

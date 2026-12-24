@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -108,6 +109,44 @@ func (u *Updater) markInterruptedAsSuccess(to string) {
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
 		fmt.Printf("[netpulse] history: stable apply to %s recorded as successful\n", to)
+	}
+}
+
+// History es ListHistory con el fallo del helper root ya incorporado.
+func (u *Updater) History(limit int) ([]HistoryEntry, error) {
+	u.reconcileHelperError()
+	return ListHistory(u.db, limit)
+}
+
+// reconcileHelperError (#2535) pasa a la última entrada el motivo que dejó el
+// helper root. Se hace al consultar y no al arrancar porque, tras un rollback,
+// el helper lo escribe después de reiniciar el servicio. Corrige también un
+// "success": la versión nueva llegó a arrancar y a confirmarse antes de que el
+// helper la diera por mala. Solo cuenta si el fichero es posterior al apply y
+// la versión objetivo no es la que está corriendo.
+func (u *Updater) reconcileHelperError() {
+	if u.db == nil || u.mode != "stable" {
+		return
+	}
+	code, at := u.helperError()
+	if code == "" {
+		return
+	}
+	var id, ts int64
+	var to, prev sql.NullString
+	var status string
+	if err := u.db.QueryRow(
+		`SELECT id, ts, version_to, status, error FROM update_history
+		 WHERE channel = 'stable' ORDER BY ts DESC LIMIT 1`).Scan(&id, &ts, &to, &status, &prev); err != nil {
+		return
+	}
+	if status == "running" || prev.String == code || at.UnixMilli() < ts ||
+		strings.TrimPrefix(to.String, "v") == strings.TrimPrefix(u.version, "v") {
+		return
+	}
+	if _, err := u.db.Exec(
+		`UPDATE update_history SET status = 'failed', error = ? WHERE id = ?`, code, id); err != nil {
+		fmt.Printf("[netpulse] could not record the update failure reason: %v\n", err)
 	}
 }
 
