@@ -14,3 +14,21 @@ export function isWifiUnit(r: Pick<Router, 'disabled' | 'hasWifi'>): boolean {
   if (r.disabled) return false
   return r.hasWifi !== false
 }
+
+/**
+ * Orden de las unidades en los selectores: el gateway primero y el resto por
+ * nombre.
+ *
+ * #2517: el comparador anterior era `(a es Principal ? -1 : 1) || nombre`. La
+ * primera parte nunca vale 0, así que el nombre no llegaba a compararse y el
+ * comparador ni siquiera era consistente: con 50-100 APs la lista salía en un
+ * orden sin criterio. `numeric` pone "AP-2" antes de "AP-10" y `base` no
+ * distingue mayúsculas, que es lo que se espera al buscar un AP con la vista.
+ */
+export function compareUnits(
+  a: Pick<Router, 'roleBadge' | 'name'>,
+  b: Pick<Router, 'roleBadge' | 'name'>,
+): number {
+  const gw = Number(b.roleBadge === 'Principal') - Number(a.roleBadge === 'Principal')
+  return gw || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+}

@@ -6,7 +6,7 @@ import { AlertCircle, ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Radar, Refr
 import { cn } from '@/lib/utils'
 import { CurrentChannels } from '@/components/channels/CurrentChannels'
 import { ssidColor } from '@/lib/ssidColor'
-import { isWifiUnit } from '@/lib/wifiUnits'
+import { compareUnits, isWifiUnit } from '@/lib/wifiUnits'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/SegmentedControl'
 import {
@@ -217,7 +217,7 @@ export default function ChannelPlan() {
     // #2517: por radios (hasWifi), no por clientes; ver isWifiUnit.
     return [...routers]
       .filter(isWifiUnit)
-      .sort((a, b) => (a.roleBadge === 'Principal' ? -1 : 1) || a.name.localeCompare(b.name))
+      .sort(compareUnits)
   }, [routers])
 
   useEffect(() => {

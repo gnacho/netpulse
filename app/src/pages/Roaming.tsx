@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { motion, useReducedMotion } from 'framer-motion'
 import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, ChevronRight, Filter, GitFork, History, RefreshCw, Wifi, X, XCircle } from 'lucide-react'
 import { cn, fetchJson } from '@/lib/utils'
-import { isWifiUnit } from '@/lib/wifiUnits'
+import { compareUnits, isWifiUnit } from '@/lib/wifiUnits'
 import { useNetPulse, redirectLogin } from '@/data/DataProvider'
 import { useWeakSignalDbm } from '@/hooks/useWeakSignalDbm'
 import {
@@ -1257,6 +1257,7 @@ function EventsPanel({
             allLabel={t('roaming.events.filterApAll')}
             options={routers
               .filter(isWifiUnit)
+              .sort(compareUnits)
               .map((r) => ({ value: r.id, label: r.name }))}
             selected={routerFilter}
             onToggle={(v) =>

@@ -21,6 +21,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Switch } from '@/components/ui/switch'
+import { compareUnits } from '@/lib/wifiUnits'
 
 interface FirmwareUpgrade {
   id: number
@@ -209,7 +210,7 @@ export default function FirmwareUpgrades() {
   const [recTime, setRecTime] = useState('04:00')
 
   const sortedRouters = useMemo(() => {
-    return [...routers].sort((a, b) => (a.roleBadge === 'Principal' ? -1 : 1) || a.name.localeCompare(b.name))
+    return [...routers].sort(compareUnits)
   }, [routers])
 
   // Solo dispositivos con OpenWrt vanilla: son los únicos actualizables
