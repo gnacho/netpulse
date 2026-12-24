@@ -87,7 +87,7 @@ func (s *server) registerUpdateRoutes(mux *http.ServeMux, u *updater.Updater) {
 	// Historial de updates (issue #159): los últimos N registros, por ahora
 	// sin paginar (cota de 200 en ListHistory).
 	mux.Handle("GET /api/updates/history", auth.RequireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		history, err := updater.ListHistory(s.db.DB, 50)
+		history, err := u.History(50)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "history_error")
 			return

@@ -35,6 +35,7 @@ import { cn, copyToClipboard, exitDemo } from '@/lib/utils'
 import { useTempUnit } from '@/lib/temperature'
 import { notifyBanner } from '@/lib/update-check'
 import { PALETTES, type PaletteId, type ThemeMode } from '@/lib/theme-boot'
+import { updateErrorText } from '@/lib/updateErrors'
 import TelegramCard from '@/components/TelegramCard'
 import { EnrollCodeBox, type EnrollCodeData } from '@/components/routers/EnrollCodeBox'
 import NtfyCard from '@/components/NtfyCard'
@@ -5574,7 +5575,7 @@ function UpdateHistoryCard() {
 
   const downloadLog = () => {
     if (!rows) return
-    const lines = ['# NetPulse — historial de actualizaciones', '# exportado ' + new Date().toISOString(), '', 'fecha\tdesde\thasta\tiniciado_por\tduracion\testado', ...rows.map((r) => [new Date(r.ts).toISOString(), r.versionFrom ?? '', r.versionTo ?? '', r.initiatedBy ?? '', r.durationMs != null ? (r.durationMs / 1000).toFixed(1) + 's' : '', r.status].join('\t'))]
+    const lines = ['# NetPulse - historial de actualizaciones', '# exportado ' + new Date().toISOString(), '', 'fecha\tdesde\thasta\tiniciado_por\tduracion\testado\terror', ...rows.map((r) => [new Date(r.ts).toISOString(), r.versionFrom ?? '', r.versionTo ?? '', r.initiatedBy ?? '', r.durationMs != null ? (r.durationMs / 1000).toFixed(1) + 's' : '', r.status, r.status === 'failed' ? (r.error ?? '') : ''].join('\t'))]
     const blob = new Blob([lines.join('\n')], { type: 'text/plain' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
@@ -5662,7 +5663,13 @@ function UpdateHistoryCard() {
                       <td className="py-2 pr-3 text-text-secondary">
                         {r.durationMs != null ? `${(r.durationMs / 1000).toFixed(1)} s` : '—'}
                       </td>
-                      <td className={cn('py-2 font-semibold', statusCls(r.status))}>{statusLabel(r.status)}</td>
+                      <td className="py-2">
+                        <span className={cn('font-semibold', statusCls(r.status))}>{statusLabel(r.status)}</span>
+                        {/* Solo en los fallos: un éxito también guarda un código ahí (restarted_by_update). */}
+                        {r.status === 'failed' && r.error && (
+                          <p className="mt-0.5 max-w-xs text-text-muted" title={r.error}>{updateErrorText(t, r.error)}</p>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

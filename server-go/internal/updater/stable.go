@@ -30,6 +30,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -44,7 +45,7 @@ const (
 	// issue #444).
 	stableAppliedName = ".update-applied"
 	// stableErrorName: código de fallo del helper (verificación, swap o
-	// healthcheck con rollback). Informativo; el historial manda.
+	// healthcheck con rollback). Pasa al historial con reconcileHelperError.
 	stableErrorName = ".stable-update.error"
 	// stableBinName: nombre del binario dentro del tarball de release y
 	// base del nombre de asset (ver stableAssetName).
@@ -244,13 +245,49 @@ func (u *Updater) applyStable(historyID int64, tag string, startedAt time.Time) 
 	// En producción el helper reinicia el servicio y el proceso muere aquí
 	// con el binario nuevo. En tests, Stop() desbloquea sin marcar nada
 	// (el éxito se confirma en el "arranque siguiente", ver loadPendingApply).
-	select {
-	case <-u.stopCh:
-		return
-	case <-time.After(stableRestartWait):
-		_ = os.Remove(marker)
-		fail("stable_restart_timeout")
+	// Si el helper falla antes de reiniciar, deja el motivo en su fichero.
+	deadline := time.After(stableRestartWait)
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-u.stopCh:
+			return
+		case <-tick.C:
+			if code, _ := u.helperError(); code != "" {
+				fail(code)
+				return
+			}
+		case <-deadline:
+			_ = os.Remove(marker)
+			fail("stable_restart_timeout")
+			return
+		}
 	}
+}
+
+var helperCodeRe = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+
+// helperError lee el código de fallo del helper root y cuándo lo escribió.
+// Vacío si no hay fichero o no contiene un código.
+func (u *Updater) helperError() (code string, at time.Time) {
+	if u.dataDir == "" {
+		return "", time.Time{}
+	}
+	path := filepath.Join(u.dataDir, stableErrorName)
+	st, err := os.Stat(path)
+	if err != nil || st.Size() > 256 {
+		return "", time.Time{}
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", time.Time{}
+	}
+	code = strings.TrimSpace(string(raw))
+	if !helperCodeRe.MatchString(code) {
+		return "", time.Time{}
+	}
+	return code, st.ModTime()
 }
 
 func downloadToFile(url, dst string) error {

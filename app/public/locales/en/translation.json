@@ -2923,6 +2923,11 @@
       "ack": "I understand the service will be briefly unavailable during the update"
     },
     "errors": {
+      "healthcheck": "The new version did not answer after the restart, so the previous one was restored.",
+      "download": "The new version could not be downloaded.",
+      "checksum": "The downloaded file does not match its checksum, so it was not installed.",
+      "restartTimeout": "The service was not restarted in time, so nothing was installed.",
+      "interrupted": "The service restarted before the update was confirmed.",
       "exitRestart": "The server restarted itself to apply the update (the normal final step). If the version has not changed in a few minutes, check for updates again.",
       "exitCode": "The update process exited with code {{code}}. Check the update log for details.",
       "noTarget": "No target version known: check for updates before applying.",
