@@ -1424,8 +1424,7 @@ func (l *Live) metricsHistory(routerID, rang string) []histPoint {
 // wanDayStats rellena los campos del resumen WAN que solo el modo demo
 // calculaba (issue #169): pico de hoy (Mbps + hora), media de bajada y total
 // de 24 h, todo desde la tabla raw de métricas del gateway. La hora del pico
-// usa el ts de la fila del máximo; el total estima bytes como
-// SUM(rx_bps) × Δt (Δt = 86400/N s entre muestras, luego /8 bits→bytes).
+// usa el ts de la fila del máximo; media y total salen de wanRangeStat.
 // Sin BD, sin gateway o sin datos devuelve los valores cero/"—" de partida.
 type wanDayStatsResult struct {
 	peakMbps   float64
@@ -1444,7 +1443,7 @@ func (l *Live) wanDayStats(gwID string) wanDayStatsResult {
 		now = l.now()
 	}
 	startOfDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).UnixMilli()
-	start24h := now.Add(-24 * time.Hour).UnixMilli()
+	start24h := now.Add(-24 * time.Hour)
 
 	// #2410: el techo del enlace deja fuera las muestras imposibles, que de
 	// lo contrario serían siempre "el pico de hoy".
@@ -1461,17 +1460,10 @@ func (l *Live) wanDayStats(gwID string) wanDayStatsResult {
 		out.peakTime = time.UnixMilli(peakTs).Local().Format("15:04")
 	}
 
-	// Media 24h + total: AVG(rx_bps) y bytes estimados con el Δt medio.
-	row = l.db.QueryRow(
-		`SELECT AVG(rx_bps), SUM(rx_bps), COUNT(rx_bps) FROM metrics
-		 WHERE router_id = ? AND ts >= ? AND rx_bps IS NOT NULL
-		 AND rx_bps <= ?`, gwID, start24h, capBps)
-	var avg, sum sql.NullFloat64
-	var n sql.NullInt64
-	if err := row.Scan(&avg, &sum, &n); err == nil && avg.Valid && sum.Valid && n.Valid && n.Int64 > 0 {
-		out.avgMbps = math.Round(avg.Float64/1e6*10) / 10
-		dt := float64(86400) / float64(n.Int64) // s entre muestras
-		out.totalBytes = sum.Float64 * dt / 8
+	// Media y total de 24 h: los mismos del resumen por rango (#2532).
+	if st, ok := l.wanRangeStat(gwID, start24h, 24*time.Hour, capBps); ok {
+		out.avgMbps = st.AvgMbps
+		out.totalBytes = st.TotalBytes
 	}
 	return out
 }
@@ -1491,6 +1483,10 @@ var wanRangeSpans = []struct {
 // wanRawRetention: los samples crudos de metrics se purgan a los 7 días, así
 // que por encima de eso el resumen sale de metrics_buckets.
 const wanRawRetention = 7 * 24 * time.Hour
+
+// wanMaxSampleGap: tiempo máximo que representa una muestra. Un hueco mayor es
+// el servidor parado o la unidad sin responder, no tráfico a esa velocidad.
+const wanMaxSampleGap = 10 * time.Minute
 
 // wanRangeStats resume el tráfico de bajada del gateway en cada rango (#2047).
 // Sale de las muestras, no de los puntos del gráfico: los puntos ya vienen
@@ -1546,18 +1542,19 @@ func (l *Live) wanRangeStat(gwID string, from time.Time, span time.Duration, cap
 		return st, true
 	}
 
-	// Corto plazo: muestras crudas. El intervalo real entre muestras sale de
-	// los timestamps, no de suponer que cubren el rango entero (un router
-	// instalado hace una hora no ha transferido 24 h de tráfico).
+	// Corto plazo: muestras crudas. Cada una vale por el tiempo desde la
+	// anterior, con tope: ni un router instalado hace una hora ha transferido
+	// 24 h de tráfico, ni lo hubo mientras el servidor estaba parado (#2532).
 	row := l.db.QueryRow(
-		`SELECT MAX(rx_bps), AVG(rx_bps), SUM(rx_bps), COUNT(rx_bps), MIN(ts), MAX(ts)
-		 FROM metrics
-		 WHERE router_id = ? AND ts >= ? AND rx_bps IS NOT NULL
-		   AND rx_bps <= ?`,
-		gwID, from.UnixMilli(), capBps)
-	var peak, avg, sum sql.NullFloat64
-	var n, minTs, maxTs sql.NullInt64
-	if err := row.Scan(&peak, &avg, &sum, &n, &minTs, &maxTs); err != nil || !n.Valid || n.Int64 == 0 {
+		`SELECT MAX(rx), AVG(rx), COUNT(rx), SUM(rx * MIN(ts - prev, ?))
+		 FROM (SELECT rx_bps AS rx, ts, LAG(ts) OVER (ORDER BY ts) AS prev
+		       FROM metrics
+		       WHERE router_id = ? AND ts >= ? AND rx_bps IS NOT NULL
+		         AND rx_bps <= ?)`,
+		wanMaxSampleGap.Milliseconds(), gwID, from.UnixMilli(), capBps)
+	var peak, avg, bitMs sql.NullFloat64
+	var n sql.NullInt64
+	if err := row.Scan(&peak, &avg, &n, &bitMs); err != nil || !n.Valid || n.Int64 == 0 {
 		return WANRangeStat{}, false
 	}
 	st := WANRangeStat{Samples: n.Int64}
@@ -1567,11 +1564,8 @@ func (l *Live) wanRangeStat(gwID string, from time.Time, span time.Duration, cap
 	if avg.Valid {
 		st.AvgMbps = math.Round(avg.Float64/1e6*10) / 10
 	}
-	if sum.Valid && minTs.Valid && maxTs.Valid && n.Int64 > 1 {
-		dt := float64(maxTs.Int64-minTs.Int64) / 1000 / float64(n.Int64-1)
-		if dt > 0 {
-			st.TotalBytes = sum.Float64 * dt / 8
-		}
+	if bitMs.Valid {
+		st.TotalBytes = bitMs.Float64 / 1000 / 8
 	}
 	return st, true
 }

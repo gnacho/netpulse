@@ -34,10 +34,10 @@ func TestWanRangeStatsOneHour(t *testing.T) {
 	if st.AvgMbps != 60 {
 		t.Fatalf("avgMbps=%v, esperaba 60", st.AvgMbps)
 	}
-	// dt real entre muestras = (21:00-20:10)/2 = 1500 s.
-	// (30+60+90)e6 × 1500 / 8 = 3.375e10 bytes.
-	if st.TotalBytes != 3.375e10 {
-		t.Fatalf("totalBytes=%v, esperaba 3.375e10", st.TotalBytes)
+	// Huecos de 30 y 20 min, los dos por encima del tope de 10 min:
+	// (60+90)e6 × 600 / 8 = 1.125e10 bytes.
+	if st.TotalBytes != 1.125e10 {
+		t.Fatalf("totalBytes=%v, esperaba 1.125e10", st.TotalBytes)
 	}
 	if st.LossPct != nil {
 		t.Fatal("lossPct no debe rellenarse sin serie histórica de pérdida")
