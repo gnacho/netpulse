@@ -518,12 +518,28 @@ fi
 PORT=""
 [ -f "$STATE_DIR/.env" ] && PORT=$(sed -n 's/^PORT=//p' "$STATE_DIR/.env" | head -1)
 PORT="${PORT:-3000}"
+# NETPULSE_BIND with a LAN address leaves nothing on loopback: checking only
+# 127.0.0.1 would roll back a good update (#2534).
+BIND=""
+[ -f "$STATE_DIR/.env" ] && BIND=$(sed -n 's/^NETPULSE_BIND=//p' "$STATE_DIR/.env" | head -1 | tr -d "\"' \r")
+case "$BIND" in
+    ''|0.0.0.0|::|localhost) HOST=127.0.0.1 ;;
+    *:*) HOST="[$BIND]" ;;
+    *) HOST="$BIND" ;;
+esac
+# 426: HTTPS-only mode answers /api/health over plain HTTP to loopback alone.
+# The server is up, which is what this check is about.
+healthy() {
+    code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 "http://$HOST:$PORT/api/health" 2>/dev/null)
+    case "$code" in 2??|3??|426) return 0 ;; esac
+    return 1
+}
 # Budget generoso: el stop del servicio puede tardar hasta TimeoutStopSec
 # (90 s) si un tick del poller queda atascado en SNMP lentos (#481), más el
 # arranque con primer poll en curso.
 i=0
 while [ "$i" -lt 70 ]; do
-    if curl -fsS --max-time 3 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+    if healthy; then
         log "healthcheck OK tras actualizar a $target"
         rm -f "$ERRFILE"
         exit 0
@@ -558,9 +574,17 @@ if [ "$DRY_RUN" -eq 0 ]; then
     fi
     ok "service $SERVICE_NAME active"
     if command -v curl >/dev/null 2>&1; then
-        curl -fsS --max-time 5 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 \
-            && ok "HTTP health check OK on :$PORT" \
-            || warn "service is up but http://127.0.0.1:$PORT didn't answer yet (give it a few seconds)"
+        # Same address and accepted answers as the update helper (#2534).
+        HEALTH_HOST=$($SUDO sed -n 's/^NETPULSE_BIND=//p' "$STATE_DIR/.env" 2>/dev/null | head -1 | tr -d "\"' \r" || true)
+        case "$HEALTH_HOST" in
+            ''|0.0.0.0|::|localhost) HEALTH_HOST=127.0.0.1 ;;
+            *:*) HEALTH_HOST="[$HEALTH_HOST]" ;;
+        esac
+        HEALTH_CODE=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "http://$HEALTH_HOST:$PORT/api/health" 2>/dev/null || true)
+        case "$HEALTH_CODE" in
+            2??|3??|426) ok "HTTP health check OK on $HEALTH_HOST:$PORT" ;;
+            *) warn "service is up but http://$HEALTH_HOST:$PORT didn't answer yet (give it a few seconds)" ;;
+        esac
     fi
 fi
 
