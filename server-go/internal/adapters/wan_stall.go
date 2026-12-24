@@ -196,6 +196,8 @@ func (l *Live) emitWanDirectionRestored(cfg *RouterConfig, w *wanStallWatch, now
 	if w.dir == "up" {
 		result = "uploadRestored"
 	}
+	// Resolves solo enlaza el cierre con su aviso: quien lo cierra es Resolve.
+	l.engine.Resolve(wanStallAlertID(cfg.ID, w.dir))
 	l.engine.EmitOrUpdate(AlertEvent{
 		ID:       wanStallAlertID(cfg.ID, w.dir) + "-ok",
 		Category: alerts.CatInternet, Urgent: false, Severity: "ok",

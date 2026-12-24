@@ -813,6 +813,7 @@ func NewLive(cfg *config.Config, d *db.DB, initial []RouterConfig, pool *SSHPool
 			l.impostorEnabled = enRaw != "0"
 		}
 	}
+	l.restoreOpenEpisodes()
 	// #1441: peers marcados como urgentes (persistidos en kv).
 	l.loadWGUrgent()
 	l.SetRouters(initial)
@@ -1945,8 +1946,11 @@ func (l *Live) evalFirmwareUnknownTarget(routerID, name, target string) {
 	if target == "" {
 		_, active := l.fwUnknownTarget[routerID]
 		delete(l.fwUnknownTarget, routerID)
+		// Con la lista de releases aún vacía todo target pasa por conocido:
+		// no prueba que el aviso de antes del reinicio esté resuelto (#2529).
+		known := len(l.fwReleases) > 0
 		l.mu.Unlock()
-		if active {
+		if active || (known && l.engine.Has(id)) {
 			l.engine.Resolve(id)
 		}
 		return
@@ -2075,7 +2079,7 @@ func (l *Live) evalFirmwareSeriesEOL(routerID, name, firmware string) string {
 		prev, active := l.fwSeriesEOL[routerID]
 		delete(l.fwSeriesEOL, routerID)
 		l.mu.Unlock()
-		if active && prev != "" {
+		if (active && prev != "") || l.engine.Has(id) { // Has: episodio de antes de un reinicio (#2529)
 			l.engine.Resolve(id)
 		}
 		return ""
@@ -2137,7 +2141,10 @@ func (l *Live) evalMemHeadroom(routerID, name string, headroomPct int, known boo
 	if !known || headroomPct >= memHeadroomWarnPct {
 		delete(l.memHeadroomAlert, routerID)
 		l.mu.Unlock()
-		if active {
+		// Tras un reinicio el episodio solo está en el registro (#2529). Sin
+		// dato (known=false) no se toca: cerrarlo lo volvería a notificar en
+		// cuanto el agente reporte.
+		if active || (known && l.engine.Has(id)) {
 			l.engine.Resolve(id)
 		}
 		return

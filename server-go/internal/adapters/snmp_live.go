@@ -414,9 +414,9 @@ func (l *Live) recordSnmpSuccess(cfg RouterConfig) {
 	s.failingOpen = false
 	l.mu.Unlock()
 
-	if wasOpen {
+	failID := fmt.Sprintf("alert-snmp-failing-%s", cfg.ID)
+	if wasOpen || l.engine.Has(failID) { // Has: incidente de antes de un reinicio (#2529)
 		log.Printf("[netpulse] SNMP recovered %s", cfg.LogLabel())
-		failID := fmt.Sprintf("alert-snmp-failing-%s", cfg.ID)
 		l.engine.Resolve(failID)
 		l.engine.Emit(AlertEvent{
 			ID:       fmt.Sprintf("alert-snmp-recovered-%s-%d", cfg.ID, now),
