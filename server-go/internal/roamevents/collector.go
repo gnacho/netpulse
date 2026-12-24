@@ -49,8 +49,10 @@ type Event struct {
 // RouterHost resuelve router_id → host para que el Collector haga SSH.
 // Se inyecta desde Live para no acoplar roamevents al adapter.
 type RouterHost struct {
-	ID        string
-	Host      string
+	ID   string
+	Host string
+	// Addr: host:puerto SSH de la unidad. Vacío = Host en el 22.
+	Addr      string
 	Name      string
 	AgentOnly bool
 	// Type distingue las unidades que corren logread (OpenWrt y GL.iNet) de
@@ -154,7 +156,11 @@ func (c *Collector) collectRouter(h RouterHost) {
 	// "IEEE 802.11: (dis)associated" cubre el formato de wpad-mbedtls que
 	// no emite AP-STA-CONNECTED/DISCONNECTED (#1038).
 	cmd := "logread 2>/dev/null | grep -E 'AP-STA-CONNECTED|AP-STA-DISCONNECTED|IEEE 802\\.11: associated|IEEE 802\\.11: disassociated|dawn:|usteer:' | tail -100"
-	out, err := c.runner.Run(h.Host, cmd, 8*time.Second)
+	addr := h.Addr
+	if addr == "" {
+		addr = h.Host
+	}
+	out, err := c.runner.Run(addr, cmd, 8*time.Second)
 	if err != nil {
 		return
 	}

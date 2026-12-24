@@ -49,14 +49,14 @@ func TestReanchorUsteer(t *testing.T) {
 
 	runner := &reanchorRunner{
 		responses: map[string]string{
-			"192.168.1.1|ubus call usteer local_info":        local1,
-			"192.168.1.1|ubus call usteer remote_info":       "{}",
-			"192.168.1.1|ubus call usteer connected_clients": connected1,
-			"192.168.1.1|ubus call usteer get_clients":       hearing1,
-			"192.168.1.2|ubus call usteer local_info":        local2,
-			"192.168.1.2|ubus call usteer remote_info":       remote2,
-			"192.168.1.2|ubus call usteer connected_clients": "{}",
-			"192.168.1.2|ubus call usteer get_clients":       "{}",
+			"192.168.1.1:22|ubus call usteer local_info":        local1,
+			"192.168.1.1:22|ubus call usteer remote_info":       "{}",
+			"192.168.1.1:22|ubus call usteer connected_clients": connected1,
+			"192.168.1.1:22|ubus call usteer get_clients":       hearing1,
+			"192.168.1.2:22|ubus call usteer local_info":        local2,
+			"192.168.1.2:22|ubus call usteer remote_info":       remote2,
+			"192.168.1.2:22|ubus call usteer connected_clients": "{}",
+			"192.168.1.2:22|ubus call usteer get_clients":       "{}",
 		},
 	}
 	routers := []RouterConfig{
@@ -81,8 +81,8 @@ func TestReanchorUsteer(t *testing.T) {
 	if r.DeltaDbm != 25 {
 		t.Errorf("delta = %d, want 25", r.DeltaDbm)
 	}
-	if r.CurrentHost != "192.168.1.1" {
-		t.Errorf("current host = %q, want 192.168.1.1", r.CurrentHost)
+	if r.CurrentHost != "192.168.1.1:22" {
+		t.Errorf("current host = %q, want 192.168.1.1:22", r.CurrentHost)
 	}
 }
 
@@ -103,10 +103,10 @@ func TestReanchorUsteerNoRecommendation(t *testing.T) {
 	)
 	runner := &reanchorRunner{
 		responses: map[string]string{
-			"192.168.1.1|ubus call usteer local_info":        local1,
-			"192.168.1.1|ubus call usteer remote_info":       "{}",
-			"192.168.1.1|ubus call usteer connected_clients": connected1,
-			"192.168.1.1|ubus call usteer get_clients":       hearing1,
+			"192.168.1.1:22|ubus call usteer local_info":        local1,
+			"192.168.1.1:22|ubus call usteer remote_info":       "{}",
+			"192.168.1.1:22|ubus call usteer connected_clients": connected1,
+			"192.168.1.1:22|ubus call usteer get_clients":       hearing1,
 		},
 	}
 	routers := []RouterConfig{{ID: "rt1", Name: "rt1", Host: "192.168.1.1"}}
@@ -147,12 +147,12 @@ func TestReanchorUsteerFallsBackToDawn(t *testing.T) {
 	)
 	runner := &reanchorRunner{
 		responses: map[string]string{
-			"192.168.1.1|ubus call usteer local_info":    "{}",
-			"192.168.1.1|ubus call dawn get_network":     network,
-			"192.168.1.1|ubus call dawn get_hearing_map": hearing,
+			"192.168.1.1:2233|ubus call usteer local_info":    "{}",
+			"192.168.1.1:2233|ubus call dawn get_network":     network,
+			"192.168.1.1:2233|ubus call dawn get_hearing_map": hearing,
 		},
 	}
-	routers := []RouterConfig{{ID: "rt1", Name: "rt1", Host: "192.168.1.1"}}
+	routers := []RouterConfig{{ID: "rt1", Name: "rt1", Host: "192.168.1.1", SSHPort: 2233}}
 
 	recs, ok := dawnReanchor(context.Background(), routers, ReanchorConfig{MinRecommendedSignal: -65, MinDeltaDbm: 10}, runner)
 	if !ok {
@@ -161,13 +161,17 @@ func TestReanchorUsteerFallsBackToDawn(t *testing.T) {
 	if len(recs) != 1 {
 		t.Fatalf("expected 1 recommendation, got %d", len(recs))
 	}
+	// El kick va al puerto SSH de la unidad, no al 22.
+	if recs[0].CurrentHost != "192.168.1.1:2233" {
+		t.Fatalf("current host = %q, want 192.168.1.1:2233", recs[0].CurrentHost)
+	}
 }
 
 func TestReanchorNone(t *testing.T) {
 	runner := &reanchorRunner{
 		responses: map[string]string{
-			"192.168.1.1|ubus call usteer local_info": "{}",
-			"192.168.1.1|ubus call dawn get_network":  "{}",
+			"192.168.1.1:22|ubus call usteer local_info": "{}",
+			"192.168.1.1:22|ubus call dawn get_network":  "{}",
 		},
 	}
 	routers := []RouterConfig{{ID: "rt1", Name: "rt1", Host: "192.168.1.1"}}
