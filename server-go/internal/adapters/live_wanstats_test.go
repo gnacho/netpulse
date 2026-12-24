@@ -64,11 +64,37 @@ func TestWanDayStats(t *testing.T) {
 	if res.avgMbps != 47.5 {
 		t.Fatalf("avgMbps=%v, esperaba 47.5", res.avgMbps)
 	}
-	// Total 24h: SUM(rx_bps)×dt/8 con dt = 86400/4 = 21600s.
-	// (20+30+90+50)e6 × 21600 / 8 = 190e6×21600/8 = 5.13e11 bytes (513 GB).
+	// Total: cada muestra vale por el tiempo desde la anterior, con tope de
+	// 10 min porque aquí van separadas horas. La primera no tiene anterior:
+	// (30+90+50)e6 × 600 / 8 = 1.275e10 bytes.
 	// #899: bytes crudos; el formateo con locale vive en el cliente.
-	if res.totalBytes != 5.13e11 {
-		t.Fatalf("totalBytes=%v, esperaba 5.13e11", res.totalBytes)
+	if res.totalBytes != 1.275e10 {
+		t.Fatalf("totalBytes=%v, esperaba 1.275e10", res.totalBytes)
+	}
+}
+
+// #2532: una hora a 8 Mbps son 3,6 GB, no 86,4. Ni recién instalado ni con el
+// servidor parado casi todo el día se rellena el tiempo sin muestras.
+func TestWanDayStatsTotalWithGaps(t *testing.T) {
+	hour := func(d *db.DB, end time.Time) {
+		for i := 0; i <= 360; i++ {
+			insertMetric(t, d, "gw", end.Add(-time.Duration(i)*10*time.Second), 8e6)
+		}
+	}
+	d := openLiveTestDB(t)
+	l := &Live{db: d, now: fixedNow}
+	hour(d, fixedNow())
+	if got := l.wanDayStats("gw").totalBytes; got != 3.6e9 {
+		t.Fatalf("instalación nueva: %v bytes, esperaba 3.6e9", got)
+	}
+	// Otra hora 20 h antes: 7,2 GB más el tope de un hueco (0,6 GB).
+	hour(d, fixedNow().Add(-20*time.Hour))
+	got := l.wanDayStats("gw")
+	if got.totalBytes != 7.8e9 {
+		t.Fatalf("tras un corte: %v bytes, esperaba 7.8e9", got.totalBytes)
+	}
+	if st := l.wanRangeStats("gw")["24h"]; st.TotalBytes != got.totalBytes || st.AvgMbps != got.avgMbps {
+		t.Fatalf("dos cifras para las mismas 24 h: %+v y %+v", st, got)
 	}
 }
 
