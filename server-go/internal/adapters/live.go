@@ -6865,7 +6865,7 @@ func kickUsteerClient(target macaddr.MAC, routers []RouterConfig, runner sshRunn
 		if cfg.AgentOnly {
 			continue
 		}
-		out, err := runner.Run(cfg.Host, "ubus call usteer connected_clients", 0)
+		out, err := runner.Run(cfg.SSHAddr(), "ubus call usteer connected_clients", 0)
 		if err != nil {
 			continue
 		}
@@ -6885,7 +6885,7 @@ func kickUsteerClient(target macaddr.MAC, routers []RouterConfig, runner sshRunn
 				continue
 			}
 			cmd := fmt.Sprintf("ubus call %s del_client '{\"addr\":\"%s\",\"reason\":5,\"deauth\":true,\"ban_time\":120000}'", iface, target)
-			if _, err := runner.Run(cfg.Host, cmd, 0); err != nil {
+			if _, err := runner.Run(cfg.SSHAddr(), cmd, 0); err != nil {
 				name := cfg.Name
 				if name == "" {
 					name = cfg.Host
