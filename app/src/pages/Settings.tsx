@@ -41,6 +41,7 @@ import NtfyCard from '@/components/NtfyCard'
 import MqttCard from '@/components/MqttCard'
 import HttpsCard from '@/components/HttpsCard'
 import pkg from '../../package.json'
+import { useServerVersion } from '@/hooks/useServerVersion'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -5875,6 +5876,10 @@ export default function Settings() {
   const reduce = useReducedMotion() ?? false
   const { devices, wan, isDemo, refresh: refreshOverview } = useNetPulse()
   const auth = useAuth()
+  // La cabecera de "Acerca de" muestra la versión que corre el server, como el
+  // sello del sidebar. package.json no se versiona en cada release y se había
+  // quedado en 2.50.0 (#2516): solo vale de respaldo si /api/health no contesta.
+  const serverVersion = useServerVersion()
   const [adminPanel, setAdminPanel] = useState<'users' | 'backups' | 'autoupdate' | null>(null)
   const [logoutError, setLogoutError] = useState<string | null>(null)
 
@@ -7258,7 +7263,7 @@ export default function Settings() {
                   <div>
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className="font-display text-h2 font-bold text-text-primary">NetPulse</span>
-                      <span className="font-mono text-caption text-text-muted">v{pkg.version}</span>
+                      <span className="font-mono text-caption text-text-muted">v{serverVersion || pkg.version}</span>
                     </div>
                     <p className="mt-1.5 text-sm leading-relaxed text-text-secondary">
                       {t('settings.about.desc')}
