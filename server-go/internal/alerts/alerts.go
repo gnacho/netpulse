@@ -1286,6 +1286,21 @@ func (e *Engine) Has(id string) bool {
 	return false
 }
 
+// OpenWithPrefix devuelve copia de las alertas sin resolver cuyo ID empieza por
+// prefix, de más reciente a más antigua. A diferencia de List no aplica el
+// nivel de la categoría: sirve para recuperar episodios al arrancar (#2529).
+func (e *Engine) OpenWithPrefix(prefix string) []AlertEvent {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []AlertEvent
+	for _, ev := range e.list {
+		if ev.ResolvedTs == 0 && strings.HasPrefix(ev.ID, prefix) {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
 // Resolve elimina una alerta cuya condición dejó de cumplirse (issue #833:
 // agent-outdated desaparece del feed cuando el agente se actualiza). A
 // diferencia de Dismiss NO guarda el ID en dismissed: si la condición vuelve,
