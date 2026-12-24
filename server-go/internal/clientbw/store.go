@@ -315,11 +315,26 @@ func (s *Store) queryDaily(mac macaddr.MAC, routerID string, from, to time.Time)
 	return out, rows.Err()
 }
 
+// firstWholeBucket devuelve el inicio del primer bucket de 5 min que cae entero
+// después de sinceMS. El raw anterior ya se está purgando: agregar el bucket a
+// medias del límite sustituiría al completo ya guardado (#2528).
+func firstWholeBucket(sinceMS int64) int64 {
+	return (sinceMS + BucketMS - 1) / BucketMS * BucketMS
+}
+
+// utcDayStart devuelve la medianoche UTC del día de sinceMS. Las filas diarias
+// van por fecha UTC y se sustituyen enteras, así que la ventana tiene que
+// empezar en un límite de día (#2528).
+func utcDayStart(sinceMS int64) int64 {
+	const dayMS = 24 * 60 * 60 * 1000
+	return sinceMS / dayMS * dayMS
+}
+
 func (s *Store) RollupRawTo5m(window time.Duration) error {
 	if s.db == nil {
 		return nil
 	}
-	since := time.Now().Add(-window).UnixMilli()
+	since := firstWholeBucket(time.Now().Add(-window).UnixMilli())
 	_, err := s.db.Exec(`
 		INSERT OR REPLACE INTO client_bw_5m
 			(mac, router_id, bucket_ts, n, rx_bytes, tx_bytes,
@@ -340,7 +355,7 @@ func (s *Store) Rollup5mToDaily(window time.Duration) error {
 	if s.db == nil {
 		return nil
 	}
-	since := time.Now().Add(-window).UnixMilli()
+	since := utcDayStart(time.Now().Add(-window).UnixMilli())
 	_, err := s.db.Exec(`
 		INSERT OR REPLACE INTO client_bw_daily
 			(mac, router_id, date, n, rx_bytes, tx_bytes, rx_bps_avg, tx_bps_avg)
