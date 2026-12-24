@@ -28,8 +28,8 @@ func (f *fakeKickRunner) Run(host, cmd string, timeout time.Duration) (string, e
 func TestKickUsteerClient_Success(t *testing.T) {
 	runner := &fakeKickRunner{
 		responses: map[string]string{
-			"192.168.1.2|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"38:c6:ce:2f:06:5a":{"signal":-50}}}`,
-			fmt.Sprintf("192.168.1.2|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"38:C6:CE:2F:06:5A","reason":5,"deauth":true,"ban_time":120000}`): "",
+			"192.168.1.2:22|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"38:c6:ce:2f:06:5a":{"signal":-50}}}`,
+			fmt.Sprintf("192.168.1.2:22|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"38:C6:CE:2F:06:5A","reason":5,"deauth":true,"ban_time":120000}`): "",
 		},
 	}
 	routers := []RouterConfig{{ID: "rt2", Name: "rt2", Host: "192.168.1.2"}}
@@ -44,7 +44,7 @@ func TestKickUsteerClient_Success(t *testing.T) {
 func TestKickUsteerClient_ClientNotFound(t *testing.T) {
 	runner := &fakeKickRunner{
 		responses: map[string]string{
-			"192.168.1.2|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{}}`,
+			"192.168.1.2:22|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{}}`,
 		},
 	}
 	routers := []RouterConfig{{ID: "rt2", Name: "rt2", Host: "192.168.1.2"}}
@@ -57,12 +57,12 @@ func TestKickUsteerClient_ClientNotFound(t *testing.T) {
 func TestKickUsteerClient_ContinuesAfterFailure(t *testing.T) {
 	runner := &fakeKickRunner{
 		responses: map[string]string{
-			"192.168.1.2|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"38:c6:ce:2f:06:5a":{"signal":-50}}}`,
-			"192.168.1.3|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"38:c6:ce:2f:06:5a":{"signal":-60}}}`,
-			fmt.Sprintf("192.168.1.3|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"38:C6:CE:2F:06:5A","reason":5,"deauth":true,"ban_time":120000}`): "",
+			"192.168.1.2:22|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"38:c6:ce:2f:06:5a":{"signal":-50}}}`,
+			"192.168.1.3:22|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"38:c6:ce:2f:06:5a":{"signal":-60}}}`,
+			fmt.Sprintf("192.168.1.3:22|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"38:C6:CE:2F:06:5A","reason":5,"deauth":true,"ban_time":120000}`): "",
 		},
 		errors: map[string]error{
-			fmt.Sprintf("192.168.1.2|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"38:C6:CE:2F:06:5A","reason":5,"deauth":true,"ban_time":120000}`): errors.New("boom"),
+			fmt.Sprintf("192.168.1.2:22|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"38:C6:CE:2F:06:5A","reason":5,"deauth":true,"ban_time":120000}`): errors.New("boom"),
 		},
 	}
 	routers := []RouterConfig{
@@ -80,10 +80,10 @@ func TestKickUsteerClient_ContinuesAfterFailure(t *testing.T) {
 func TestKickUsteerClient_AllRoutersFail(t *testing.T) {
 	runner := &fakeKickRunner{
 		responses: map[string]string{
-			"192.168.1.2|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"38:c6:ce:2f:06:5a":{"signal":-50}}}`,
+			"192.168.1.2:22|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"38:c6:ce:2f:06:5a":{"signal":-50}}}`,
 		},
 		errors: map[string]error{
-			fmt.Sprintf("192.168.1.2|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"38:C6:CE:2F:06:5A","reason":5,"deauth":true,"ban_time":120000}`): errors.New("boom"),
+			fmt.Sprintf("192.168.1.2:22|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"38:C6:CE:2F:06:5A","reason":5,"deauth":true,"ban_time":120000}`): errors.New("boom"),
 		},
 	}
 	routers := []RouterConfig{{ID: "rt2", Name: "rt2", Host: "192.168.1.2"}}
@@ -100,11 +100,11 @@ func TestKickUsteerClient_AllRoutersFail(t *testing.T) {
 func TestKickUsteerClient_ConnectedClientsFails(t *testing.T) {
 	runner := &fakeKickRunner{
 		responses: map[string]string{
-			"192.168.1.3|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"38:c6:ce:2f:06:5a":{"signal":-50}}}`,
-			fmt.Sprintf("192.168.1.3|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"38:C6:CE:2F:06:5A","reason":5,"deauth":true,"ban_time":120000}`): "",
+			"192.168.1.3:22|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"38:c6:ce:2f:06:5a":{"signal":-50}}}`,
+			fmt.Sprintf("192.168.1.3:22|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"38:C6:CE:2F:06:5A","reason":5,"deauth":true,"ban_time":120000}`): "",
 		},
 		errors: map[string]error{
-			"192.168.1.2|ubus call usteer connected_clients": errors.New("ssh timeout"),
+			"192.168.1.2:22|ubus call usteer connected_clients": errors.New("ssh timeout"),
 		},
 	}
 	routers := []RouterConfig{
@@ -123,8 +123,8 @@ func TestKickUsteerClient_HyphenatedAndBareMAC(t *testing.T) {
 	t.Run("MAC con guiones encuentra al cliente conectado", func(t *testing.T) {
 		runner := &fakeKickRunner{
 			responses: map[string]string{
-				"192.0.2.2|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"02:00:00:00:00:aa":{"signal":-52}}}`,
-				fmt.Sprintf("192.0.2.2|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"02:00:00:00:00:AA","reason":5,"deauth":true,"ban_time":120000}`): "",
+				"192.0.2.2:22|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"02:00:00:00:00:aa":{"signal":-52}}}`,
+				fmt.Sprintf("192.0.2.2:22|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"02:00:00:00:00:AA","reason":5,"deauth":true,"ban_time":120000}`): "",
 			},
 		}
 		routers := []RouterConfig{{ID: "ap1", Name: "ap1", Host: "192.0.2.2"}}
@@ -136,8 +136,8 @@ func TestKickUsteerClient_HyphenatedAndBareMAC(t *testing.T) {
 	t.Run("MAC de 12 hex sin separador encuentra al cliente conectado", func(t *testing.T) {
 		runner := &fakeKickRunner{
 			responses: map[string]string{
-				"192.0.2.2|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"02:00:00:00:00:aa":{"signal":-52}}}`,
-				fmt.Sprintf("192.0.2.2|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"02:00:00:00:00:AA","reason":5,"deauth":true,"ban_time":120000}`): "",
+				"192.0.2.2:22|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"02:00:00:00:00:aa":{"signal":-52}}}`,
+				fmt.Sprintf("192.0.2.2:22|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"02:00:00:00:00:AA","reason":5,"deauth":true,"ban_time":120000}`): "",
 			},
 		}
 		routers := []RouterConfig{{ID: "ap1", Name: "ap1", Host: "192.0.2.2"}}
@@ -153,4 +153,29 @@ func TestKickUsteerClient_HyphenatedAndBareMAC(t *testing.T) {
 			t.Fatalf("KickUsteerClient rechazó MAC de 12 hex sin separador con %q", err)
 		}
 	})
+}
+
+// TestKickUsteerClient_UsesConfiguredSSHPort: el kick debe dialar el destino
+// host:puerto configurado (#605), no el host plano en 22. Con dropbear en un
+// puerto no estándar (p. ej. 2233 en un gateway iStoreOS), el host plano
+// producía "connection refused" en cada intento y el cliente nunca se expulsaba.
+func TestKickUsteerClient_UsesConfiguredSSHPort(t *testing.T) {
+	runner := &fakeKickRunner{
+		responses: map[string]string{
+			"192.0.2.1:2233|ubus call usteer connected_clients": `{"hostapd.phy1-ap0":{"38:c6:ce:2f:06:5a":{"signal":-50}}}`,
+			fmt.Sprintf("192.0.2.1:2233|ubus call hostapd.phy1-ap0 del_client '%s'", `{"addr":"38:C6:CE:2F:06:5A","reason":5,"deauth":true,"ban_time":120000}`): "",
+		},
+	}
+	routers := []RouterConfig{{ID: "gw", Name: "gw", Host: "192.0.2.1", SSHPort: 2233}}
+	if err := kickUsteerClient(macaddr.MustParse("38:C6:CE:2F:06:5A"), routers, runner); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(runner.calls) != 2 {
+		t.Fatalf("expected 2 calls, got %d", len(runner.calls))
+	}
+	for _, c := range runner.calls {
+		if c.host != "192.0.2.1:2233" {
+			t.Fatalf("kick dialled %q, want the configured SSH address 192.0.2.1:2233", c.host)
+		}
+	}
 }
