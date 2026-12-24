@@ -1,5 +1,8 @@
 {
   "share": {
+    "invalidTitle": "This link is no longer valid",
+    "invalidBody": "The shared link has expired or was revoked. Ask for a new one, or sign in if you have an account.",
+    "invalidCta": "Go to sign in",
     "unitReadOnly": "Read only",
     "unitError": "Could not load the unit. The link may have expired.",
     "ip": "IP",
