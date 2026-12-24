@@ -234,6 +234,30 @@ func NewSession(cfg Config) (*gosnmp.GoSNMP, error) {
 	return s, nil
 }
 
+// probeTimeout: espera de cada pregunta de Probe. Variable para los tests.
+var probeTimeout = 3 * time.Second
+
+// Probe comprueba que el equipo contesta antes de recorrer sus tablas (#2546).
+// Cada operación sin respuesta cuesta 10 s y un sondeo encadena decenas, con
+// toda la flota esperando. Pregunta por sysUpTime y, si no llega, por la tabla
+// de interfaces: hay agentes que descartan en silencio lo que no está en su
+// vista. Si falla, deja la sesión con una espera mínima para que las lecturas
+// que queden acaben enseguida.
+func Probe(s *gosnmp.GoSNMP) error {
+	timeout := s.Timeout
+	s.Timeout = probeTimeout
+	_, err := s.Get([]string{OidSysUpTime})
+	if err != nil {
+		_, err = s.GetNext([]string{OidIfIndex})
+	}
+	if err != nil {
+		s.Timeout, s.Retries = time.Millisecond, 0
+		return fmt.Errorf("snmp %s: no answer: %w", s.Target, err)
+	}
+	s.Timeout = timeout
+	return nil
+}
+
 func CloseSession(s *gosnmp.GoSNMP) {
 	if s == nil {
 		return

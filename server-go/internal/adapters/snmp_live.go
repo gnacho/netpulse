@@ -68,6 +68,8 @@ func (l *Live) pollRouterSNMP(cfg RouterConfig) (*routerPolled, error) {
 	}
 	defer npsnmp.CloseSession(session)
 
+	// #2546: un equipo mudo no puede frenar la ronda de toda la flota.
+	probeErr := npsnmp.Probe(session)
 	sysInfo, sysErr := npsnmp.PollSystem(session)
 	if sysErr != nil {
 		log.Printf("[netpulse] SNMP system %s: %v", cfg.LogLabel(), sysErr)
@@ -94,7 +96,7 @@ func (l *Live) pollRouterSNMP(cfg RouterConfig) (*routerPolled, error) {
 	// (hostResourcesKnown), porque hay agentes que descartan el árbol en
 	// silencio y cada operación así cuesta DefaultTimeout×(Retries+1)=10 s.
 	hrCpu, hasHrCpu, hrRam, hasHrRam := 0, false, 0, false
-	if l.hostResourcesKnown(cfg.ID, func() bool { return npsnmp.HostResourcesPresent(session) }) {
+	if probeErr == nil && l.hostResourcesKnown(cfg.ID, func() bool { return npsnmp.HostResourcesPresent(session) }) {
 		hrCpu, hasHrCpu, hrRam, hasHrRam = npsnmp.PollHostResourcesVitals(session)
 	}
 	// #1036: MAC propia del switch (dot1dBaseBridgeAddress). Sin ella el
@@ -158,7 +160,10 @@ func (l *Live) pollRouterSNMP(cfg RouterConfig) (*routerPolled, error) {
 	// puede estar vivo: es la comunidad/el puerto lo que falla); el error se
 	// refleja en los contadores y, al 3.er fallo, en el ping de respaldo.
 	if len(ports) == 0 {
-		pollErr := ifErr
+		pollErr := probeErr
+		if pollErr == nil {
+			pollErr = ifErr
+		}
 		if pollErr == nil {
 			if sysErr != nil {
 				pollErr = sysErr

@@ -18,6 +18,11 @@ type snmpSurfaceEntry struct {
 	ok      bool
 }
 
+// snmpSurfaceRetry: cada cuánto se reintenta una unidad que ya acumula tres
+// fallos (#2546). Aquí SNMP solo completa lo que manda el agente: insistir cada
+// minuto retrasa a las demás sin ganar nada.
+const snmpSurfaceRetry = 5 * time.Minute
+
 // mergeSNMPSurface completa con SNMP un sondeo que ya llegó por pusher
 // (#1726). Una unidad puede tener snmp_enabled y a la vez estar alimentada
 // por un agente: hasta ahora el poller devolvía en cuanto había payload
@@ -37,8 +42,13 @@ func (l *Live) mergeSNMPSurface(cfg RouterConfig, p *routerPolled) {
 	now := l.now()
 	l.mu.Lock()
 	entry, has := l.snmpSurface[cfg.ID]
+	failing := l.snmpStat(cfg.ID).ConsecFail >= 3
 	l.mu.Unlock()
-	if !has || now.Sub(entry.at) >= time.Duration(interval)*time.Second {
+	wait := time.Duration(interval) * time.Second
+	if failing && wait < snmpSurfaceRetry {
+		wait = snmpSurfaceRetry
+	}
+	if !has || now.Sub(entry.at) >= wait {
 		entry = l.pollSNMPSurface(cfg, now)
 		l.mu.Lock()
 		if l.snmpSurface == nil {
@@ -67,6 +77,10 @@ func (l *Live) pollSNMPSurface(cfg RouterConfig, now time.Time) snmpSurfaceEntry
 	}
 	defer npsnmp.CloseSession(session)
 
+	if err := npsnmp.Probe(session); err != nil {
+		l.recordSnmpFailure(cfg, err)
+		return entry
+	}
 	ports, ifErr := npsnmp.PollIfTable(session)
 	if ifErr != nil || len(ports) == 0 {
 		pollErr := ifErr
