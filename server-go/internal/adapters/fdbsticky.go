@@ -14,6 +14,7 @@ package adapters
 
 import (
 	"maps"
+	"sort"
 	"time"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
@@ -100,12 +101,34 @@ func (l *Live) updateFdbMemo(polled map[string]*routerPolled, nowMs int64) map[m
 			}
 		}
 	}
-	for routerID, p := range polled {
+	// Misma prioridad que la lista de clientes (#2533): satélites en orden fijo
+	// y el gateway al final. Gana el primero que la ve en este sondeo.
+	gwID := ""
+	if l.gatewayCfg != nil {
+		gwID = l.gatewayCfg.ID
+	}
+	ids := make([]string, 0, len(polled))
+	for routerID := range polled {
+		ids = append(ids, routerID)
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		if (ids[i] == gwID) != (ids[j] == gwID) {
+			return ids[j] == gwID
+		}
+		return ids[i] < ids[j]
+	})
+	noted := map[macaddr.MAC]bool{}
+	for _, routerID := range ids {
+		p := polled[routerID]
 		infraPorts := l.uplinkPortsLocked(routerID, p.fdb, brMacs)
 		for mac, port := range p.fdb {
 			if infraPorts[port] {
 				continue // tránsito por el uplink: no es dónde va el cable
 			}
+			if noted[mac] {
+				continue
+			}
+			noted[mac] = true
 			l.fdbMemo[mac] = fdbPortMemo{routerID: routerID, port: port, ts: nowMs}
 		}
 	}

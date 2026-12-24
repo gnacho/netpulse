@@ -4709,10 +4709,17 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			brMacByRouter[pr.brMac] = true
 		}
 	}
-	for routerID, p := range polled {
-		if routerID == gwID {
-			continue
+	// Orden fijo (#2533): si dos satélites ven la misma MAC en una boca local,
+	// el orden del mapa la movía de una unidad a otra en cada sondeo.
+	satIDs := make([]string, 0, len(polled))
+	for routerID := range polled {
+		if routerID != gwID {
+			satIDs = append(satIDs, routerID)
 		}
+	}
+	sort.Strings(satIDs)
+	for _, routerID := range satIDs {
+		p := polled[routerID]
 		infraPorts := l.uplinkPortsFor(routerID, p.fdb, brMacByRouter)
 		for mac, port := range p.fdb {
 			if infraPorts[port] {
