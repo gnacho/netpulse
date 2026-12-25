@@ -469,6 +469,7 @@
     "routers": "Flota"
   },
   "common": {
+    "loadError": "No se pudieron cargar los datos.",
     "ago": {
       "s": "hace {{n}} s",
       "min": "hace {{n}} min",
