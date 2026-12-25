@@ -3,6 +3,7 @@ import { CollectorCharts } from '@/components/CollectorCharts'
 import { WiFiSLECard } from '@/components/WiFiSLECard'
 import { AdGuardCard, WireGuardCard } from '@/sections/GatewayServices'
 import { HeroStrip } from '@/sections/HeroStrip'
+import { InternetHealth } from '@/sections/InternetHealth'
 import { RecentAlerts } from '@/sections/RecentAlerts'
 import { RoutersRow } from '@/sections/RoutersRow'
 import { TopDevices } from '@/sections/TopDevices'
@@ -42,6 +43,10 @@ export default function Home() {
       {/* ② Tráfico WAN a todo lo ancho (la gráfica de velocidad vive aquí) */}
       <div className="lg:col-span-12">
         <WanTraffic />
+      </div>
+      {/* Salud de Internet (#335): empty:hidden porque apagada no pinta nada */}
+      <div className="empty:hidden lg:col-span-12">
+        <InternetHealth />
       </div>
       {/* ③ Tu flota */}
       <div className="lg:col-span-12">

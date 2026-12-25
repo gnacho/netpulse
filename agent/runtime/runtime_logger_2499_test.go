@@ -14,14 +14,14 @@ func TestProberOptionsCarriesTheLogger(t *testing.T) {
 	var buf bytes.Buffer
 	propio := slog.New(slog.NewTextHandler(&buf, nil))
 
-	got := proberOptions(Options{Logger: propio}, nil)
+	got := proberOptions(Options{Logger: propio}, nil, nil)
 	if got.Logger != propio {
 		t.Fatalf("el logger del embebedor no llega a la sonda: %v", got.Logger)
 	}
 
 	// Sin logger en Options, la sonda recibe el default resuelto y no un nil
 	// que la obligue a resolverlo por su cuenta cada vez.
-	if got := proberOptions(Options{}, nil); got.Logger == nil {
+	if got := proberOptions(Options{}, nil, nil); got.Logger == nil {
 		t.Fatal("la sonda se queda sin logger cuando el embebedor no pasa uno")
 	}
 }

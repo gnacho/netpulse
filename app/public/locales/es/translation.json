@@ -946,7 +946,37 @@
     "greetingName": ", {{name}}",
     "noImportantAlerts": "Tu red está perfecta",
     "importantAlerts_one": "{{count}} alerta importante",
-    "importantAlerts_other": "{{count}} alertas importantes"
+    "importantAlerts_other": "{{count}} alertas importantes",
+    "internet": {
+      "title": "Salud de Internet",
+      "subtitle": "Ping desde el router principal, una vez por minuto.",
+      "range": "Periodo",
+      "chartAria": "Latencia a cada objetivo, con los cortes marcados",
+      "noAnswer": "sin respuesta",
+      "loss": "{{pct}} % de pérdida",
+      "outages": "Cortes",
+      "downtime": "{{time}} en total",
+      "noOutages": "Sin cortes en este periodo.",
+      "ongoing": "en curso",
+      "underMinute": "menos de 1 min",
+      "showAll": "Ver los {{n}}",
+      "showLess": "Ver menos",
+      "state": {
+        "up": "Con conexión",
+        "down": "Caída",
+        "stale": "Sin datos recientes",
+        "filtered": "Sin respuesta",
+        "waiting": "Esperando datos",
+        "noAgent": "Sin agente",
+        "off": "Apagada"
+      },
+      "note": {
+        "stale": "Sin lecturas desde {{ago}}. El agente del router principal no está informando.",
+        "filtered": "Ningún objetivo ha contestado nunca. Puede que tu operador o un cortafuegos bloquee el ping.",
+        "waiting": "Esperando la primera lectura. El router principal necesita un agente que incluya esta comprobación: actualízalo si es más antiguo.",
+        "noAgent": "Esto lo mide el agente del router principal, y ese equipo todavía no lo tiene."
+      }
+    }
   },
   "login": {
     "enter": "Entrar",
@@ -2863,6 +2893,15 @@
       "down": "Bajar",
       "loadError": "No se pudo cargar el orden.",
       "saveError": "No se pudo guardar el orden."
+    },
+    "internetHealth": {
+      "title": "Salud de Internet",
+      "hint": "El router principal hace ping a estas direcciones una vez por minuto. Cuenta como corte que ninguna conteste dos veces seguidas.",
+      "caption": "Guarda la latencia y los cortes de tu línea.",
+      "enable": "Comprobar la conexión",
+      "targets": "Direcciones a las que hacer ping (hasta 4)",
+      "badTargets": "Escribe entre 1 y 4 direcciones IP.",
+      "loadError": "No se han podido cargar los ajustes actuales."
     }
   },
   "statcard": {

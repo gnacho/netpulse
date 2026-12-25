@@ -51,6 +51,8 @@ type Client struct {
 	dropped uint64
 
 	droppedStale uint64
+
+	onAnswer func([]byte)
 }
 
 // New crea el cliente contra serverURL (p. ej. "https://192.168.8.1:3000")
@@ -76,6 +78,10 @@ func (c *Client) SetBufferCap(n int) { c.bufCap = n }
 
 // SetLogger enchufa el log (stderr en producción).
 func (c *Client) SetLogger(f func(string, ...any)) { c.logf = f }
+
+// SetOnAnswer recibe el cuerpo de cada respuesta 2xx: es por donde el servidor
+// le dice al agente qué medir (#335). Fijarlo antes del primer Push.
+func (c *Client) SetOnAnswer(f func(body []byte)) { c.onAnswer = f }
 
 // Dropped: payloads descartados por buffer lleno (drop-oldest).
 func (c *Client) Dropped() uint64 {
@@ -233,9 +239,12 @@ func (c *Client) post(ctx context.Context, p *probe.Payload) error {
 		return err
 	}
 	defer res.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
+	answer, _ := io.ReadAll(io.LimitReader(res.Body, 1<<16))
 	if res.StatusCode < 200 || res.StatusCode > 299 {
 		return fmt.Errorf("ingest HTTP %d", res.StatusCode)
+	}
+	if c.onAnswer != nil {
+		c.onAnswer(answer)
 	}
 	return nil
 }

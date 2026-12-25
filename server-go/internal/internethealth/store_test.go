@@ -1,101 +1,155 @@
 package internethealth
 
 import (
+	"database/sql"
+	"path/filepath"
 	"testing"
+	"time"
 
-	"github.com/gnacho/netpulse/server-go/internal/db"
+	_ "modernc.org/sqlite"
+
+	"github.com/gnacho/netpulse/agent/probe"
 )
 
-func TestRecordProbeAndSummary(t *testing.T) {
-	d, err := db.Open(t.TempDir())
-	if err != nil {
-		t.Fatalf("db: %v", err)
-	}
-	defer d.Close()
+const base = int64(1_800_000_000)
 
+func open(t *testing.T) (*sql.DB, *Store) {
+	t.Helper()
+	d, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.SetMaxOpenConns(1)
+	t.Cleanup(func() { d.Close() })
+	return d, reopen(t, d, 60)
+}
+
+// reopen builds the store again, with the clock `min` minutes after base.
+func reopen(t *testing.T, d *sql.DB, min int64) *Store {
+	t.Helper()
 	s, err := NewStore(d)
 	if err != nil {
-		t.Fatalf("store: %v", err)
+		t.Fatal(err)
 	}
+	s.now = func() time.Time { return time.Unix(base+min*60, 0) }
+	return s
+}
 
-	s.RecordProbe(ProbeResult{Ts: 1000, Target: "8.8.8.8", LatencyMs: 10, LossPct: 0, Success: true})
-	s.RecordProbe(ProbeResult{Ts: 2000, Target: "1.1.1.1", LatencyMs: 15, LossPct: 0, Success: true})
-
-	sum := s.Summary()
-	if sum.LastProbe == nil || sum.LastProbe.Target != "1.1.1.1" {
-		t.Fatalf("last probe: %+v", sum.LastProbe)
+// round at minute m; each value is a latency, or a negative for no answer.
+func round(m int64, a, b float64) probe.InternetRound {
+	res := func(ip string, v float64) probe.InternetResult {
+		if v < 0 {
+			return probe.InternetResult{Target: ip, LossPct: 100}
+		}
+		return probe.InternetResult{Target: ip, LatencyMs: &v}
 	}
-	if sum.CurrentOutage != nil {
-		t.Fatal("should have no outage")
+	return probe.InternetRound{Ts: base + m*60, Results: []probe.InternetResult{res("1.1.1.1", a), res("8.8.8.8", b)}}
+}
+
+func report(t *testing.T, s *Store) Report {
+	t.Helper()
+	r, err := s.Report(24 * time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func record(t *testing.T, s *Store, rounds ...probe.InternetRound) {
+	t.Helper()
+	if err := s.Record(rounds); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestOutageDetection(t *testing.T) {
-	d, err := db.Open(t.TempDir())
-	if err != nil {
-		t.Fatalf("db: %v", err)
+func TestOutageNeedsEveryTargetTwice(t *testing.T) {
+	_, s := open(t)
+	record(t, s, round(0, 10, 20), round(1, -1, 20), round(2, -1, 20), round(3, -1, 20))
+	if r := report(t, s); len(r.Outages) != 0 {
+		t.Fatalf("one target down is not an outage: %+v", r.Outages)
 	}
-	defer d.Close()
-
-	s, err := NewStore(d)
-	if err != nil {
-		t.Fatalf("store: %v", err)
+	record(t, s, round(4, -1, -1), round(5, 10, 20))
+	if r := report(t, s); len(r.Outages) != 0 {
+		t.Fatalf("one lost round is not an outage: %+v", r.Outages)
 	}
-
-	s.RecordProbe(ProbeResult{Ts: 1000, Target: "8.8.8.8", LatencyMs: 0, LossPct: 100, Success: false})
-	sum := s.Summary()
-	if sum.CurrentOutage == nil {
-		t.Fatal("expected active outage after failed probe")
+	record(t, s, round(6, -1, -1), round(7, -1, -1), round(8, -1, -1), round(9, 10, -1))
+	r := report(t, s)
+	if len(r.Outages) != 1 || r.Outages[0].StartedAt != (base+6*60)*1000 ||
+		r.Outages[0].EndedAt == nil || *r.Outages[0].EndedAt != (base+9*60)*1000 || r.DowntimeS != 180 || r.Down {
+		t.Fatalf("outage %+v", r)
 	}
-
-	s.RecordProbe(ProbeResult{Ts: 5000, Target: "8.8.8.8", LatencyMs: 10, LossPct: 0, Success: true})
-	sum = s.Summary()
-	if sum.CurrentOutage != nil {
-		t.Fatal("outage should be resolved")
-	}
-
-	outages := s.RecentOutages(10)
-	if len(outages) != 1 {
-		t.Fatalf("expected 1 outage, got %d", len(outages))
-	}
-	if outages[0].DurationS == nil || *outages[0].DurationS != 4000 {
-		t.Fatalf("duration: %v", outages[0].DurationS)
+	if len(r.Targets) != 2 || *r.Targets[1].LatencyMs != 20 || len(r.Targets[0].Points) == 0 {
+		t.Fatalf("targets %+v", r.Targets)
 	}
 }
 
-func TestRecentProbes(t *testing.T) {
-	d, err := db.Open(t.TempDir())
-	if err != nil {
-		t.Fatalf("db: %v", err)
-	}
-	defer d.Close()
-
-	s, err := NewStore(d)
-	if err != nil {
-		t.Fatalf("store: %v", err)
-	}
-
-	for i := 0; i < 5; i++ {
-		s.RecordProbe(ProbeResult{Ts: int64(i * 1000), Target: "8.8.8.8", LatencyMs: 10, LossPct: 0, Success: true})
-	}
-
-	probes := s.RecentProbes(3)
-	if len(probes) != 3 {
-		t.Fatalf("expected 3 probes, got %d", len(probes))
-	}
-	if probes[0].Ts != 4000 {
-		t.Fatalf("most recent first: %d", probes[0].Ts)
+func TestResentRoundsCountOnce(t *testing.T) {
+	d, s := open(t)
+	rounds := []probe.InternetRound{round(0, 10, 20), round(1, -1, -1)}
+	record(t, s, rounds...)
+	record(t, s, rounds...)
+	var n int
+	_ = d.QueryRow("SELECT COUNT(*) FROM internet_probes").Scan(&n)
+	if n != 4 || len(report(t, s).Outages) != 0 {
+		t.Fatalf("rows %d", n)
 	}
 }
 
-func TestNilDB(t *testing.T) {
-	s, err := NewStore(nil)
-	if err != nil {
-		t.Fatalf("store: %v", err)
+func TestOpenOutageSurvivesRestart(t *testing.T) {
+	d, s := open(t)
+	record(t, s, round(50, 10, 20), round(51, -1, -1), round(52, -1, -1))
+	s = reopen(t, d, 55)
+	if r := report(t, s); !r.Down || r.DowntimeS != 240 || r.Outages[0].EndedAt != nil {
+		t.Fatalf("still down: %+v", r)
 	}
-	s.RecordProbe(ProbeResult{Ts: 1000, Target: "8.8.8.8", LatencyMs: 10, LossPct: 0, Success: true})
-	sum := s.Summary()
-	if sum.LastProbe != nil {
-		t.Fatal("nil DB should return empty summary")
+	record(t, s, round(54, 10, 20))
+	if r := report(t, s); r.Down || r.DowntimeS != 180 {
+		t.Fatalf("closed: %+v", r)
+	}
+}
+
+// A router switched off during an outage was measuring nothing: the hours
+// until it came back are not downtime.
+func TestGapClosesOutageWhereItWasLastSeen(t *testing.T) {
+	d, s := open(t)
+	record(t, s, round(0, 10, 20), round(1, -1, -1), round(2, -1, -1))
+	if r := report(t, s); r.Down || r.DowntimeS != 60 {
+		t.Fatalf("stale: %+v", r)
+	}
+	s = reopen(t, d, 600)
+	record(t, s, round(599, 10, 20))
+	if r := report(t, s); r.DowntimeS != 60 || len(r.Outages) != 1 {
+		t.Fatalf("gap: %+v", r)
+	}
+}
+
+func TestPingFilteredIsNotAnOutage(t *testing.T) {
+	_, s := open(t)
+	record(t, s, round(57, -1, -1), round(58, -1, -1), round(59, -1, -1))
+	if r := report(t, s); !r.NeverUp || r.Down || len(r.Outages) != 0 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestRejectsImpossibleTimesAndTargets(t *testing.T) {
+	d, s := open(t)
+	bad := probe.InternetRound{Ts: base + 60, Results: []probe.InternetResult{{Target: "x'; --", LossPct: 0}}}
+	record(t, s, round(-60*72, 1, 1), bad, round(60*24, 1, 1))
+	var n int
+	_ = d.QueryRow("SELECT COUNT(*) FROM internet_probes").Scan(&n)
+	if n != 0 {
+		t.Fatalf("rows %d", n)
+	}
+}
+
+func TestNightlyPurge(t *testing.T) {
+	d, s := open(t)
+	record(t, s, round(0, 10, 20), round(1, -1, -1), round(2, -1, -1), round(3, 10, 20))
+	s = reopen(t, d, 31*24*60)
+	s.NightlyJob()
+	var probes, outages int
+	_ = d.QueryRow("SELECT (SELECT COUNT(*) FROM internet_probes), (SELECT COUNT(*) FROM internet_outages)").Scan(&probes, &outages)
+	if probes != 0 || outages != 1 {
+		t.Fatalf("probes %d outages %d", probes, outages)
 	}
 }

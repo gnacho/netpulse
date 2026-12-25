@@ -370,8 +370,9 @@ func (s *server) handleIngestAgent(w http.ResponseWriter, r *http.Request) {
 	// Un pusher externo puede mandar MAC en minúsculas o con guiones y el resto
 	// del servidor compara las claves de forma exacta: se normaliza una vez aquí.
 	normalizePayloadMACs(&p)
+	internetPlan := s.takeInternetRounds(&p)
 	if !s.acceptAgentPush(&p) {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "stale": true})
+		writeJSON(w, http.StatusOK, ingestAnswer(internetPlan, map[string]any{"ok": true, "stale": true}))
 		return
 	}
 	// FORK: which agents still report over plain HTTP (Settings > HTTPS).
@@ -418,7 +419,7 @@ func (s *server) handleIngestAgent(w http.ResponseWriter, r *http.Request) {
 	// Fase 8.2 (R8): persistir el último push en kv (agent.state.<slug>) para
 	// que lastSeen/versión/payload sobrevivan a un reinicio del servidor.
 	s.persistAgentState(p.Router, s.agents.Snapshot(p.Router))
-	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true})
+	writeJSON(w, http.StatusAccepted, ingestAnswer(internetPlan, map[string]any{"ok": true}))
 }
 
 // ---------------------------------------------------------------------------
