@@ -25,7 +25,7 @@ func TestProberOptionsCableaLaConfiguracion(t *testing.T) {
 		ScanInterval:  17 * time.Minute,
 		ModemInterval: 11 * time.Minute,
 	}
-	got := proberOptions(opts, func() string { return "wan2" })
+	got := proberOptions(opts, func() string { return "wan2" }, nil)
 
 	if got.ModemInterval != opts.ModemInterval {
 		t.Errorf("ModemInterval: %v, se esperaba %v", got.ModemInterval, opts.ModemInterval)
@@ -42,7 +42,7 @@ func TestProberOptionsCableaLaConfiguracion(t *testing.T) {
 
 	// Y la sonda apagada tiene que viajar como tal, no convertirse en cero por
 	// el camino.
-	apagada := proberOptions(Options{ModemInterval: probe.ModemDisabled}, nil)
+	apagada := proberOptions(Options{ModemInterval: probe.ModemDisabled}, nil, nil)
 	if apagada.ModemInterval != probe.ModemDisabled {
 		t.Errorf("sonda apagada: %v", apagada.ModemInterval)
 	}
@@ -76,6 +76,20 @@ func TestLoadConfigModemIntervalFormats(t *testing.T) {
 		}
 		if opts.ModemInterval != c.quiero {
 			t.Errorf("%s (%q): %v, se esperaba %v", c.nombre, c.linea, opts.ModemInterval, c.quiero)
+		}
+	}
+}
+
+// The plan of the internet probe (#335) comes in the answer to a push, and an
+// answer without one, or that is not JSON, means no probing.
+func TestInternetPlanFromAnswer(t *testing.T) {
+	p := internetPlan([]byte(`{"ok":true,"internet":{"targets":["1.1.1.1"],"intervalS":60}}`))
+	if p == nil || len(p.Targets) != 1 || p.IntervalS != 60 {
+		t.Fatalf("plan %+v", p)
+	}
+	for _, body := range []string{`{"ok":true}`, ``, `<html>`} {
+		if internetPlan([]byte(body)) != nil {
+			t.Fatalf("%q gave a plan", body)
 		}
 	}
 }

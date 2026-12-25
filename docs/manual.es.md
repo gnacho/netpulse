@@ -621,7 +621,7 @@ NetPulse se ejecuta en tu servidor y guarda todo en `netpulse.db`, en el directo
 | Topología y rack | `topology_overrides`, `racks`, `rack_mounts`, `rack_cables`, `device_rack_profile` | Posiciones, cables y perfiles que has dibujado | Hasta que los borres |
 | Auditoría y firmware | `orchestr_audit`, `firmware_upgrades`, `update_history` | Acciones aplicadas y su actor, versiones y resultados | Sin purga automática |
 | Red WiFi | `wifi_scans` | SSID, BSSID, canal, banda y señal de los APs vecinos | 48 horas (`pruneWifiScans`) |
-| Cortes de Internet | `internet_outages` | Objetivo, inicio, fin y resultado de cada caída | 30 días (`internethealth.retentionDays`) |
+| Salud de Internet | `internet_probes`, `internet_outages` | Latencia y pérdida por dirección, inicio y fin de cada corte | 30 días las lecturas (`internethealth.Retention`) y 365 días los cortes (`internethealth.OutageRetention`) |
 | Rutas | `path_results` | Saltos, IPs y latencias de las trazas | Sin purga automática |
 | Ajustes y credenciales | `kv` | Ajustes, orden de nombres, baselines y credenciales de AdGuard, MQTT, Telegram, ntfy y webhook | Hasta que los cambies o los borres |
 
@@ -629,7 +629,7 @@ NetPulse se ejecuta en tu servidor y guarda todo en `netpulse.db`, en el directo
 
 **Copias, borrado y VACUUM.** Las copias de la base de datos que hagas tú y las que el actualizador guarda antes de una actualización contienen lo mismo y siguen la retención de esas copias. El journal de systemd guarda los logs del servicio con la retención que tenga el sistema. Borrar filas no reescribe de inmediato los bloques de SQLite. El VACUUM nocturno reorganiza la base y el cifrado de disco es la única garantía de que un bloque liberado no se pueda leer.
 
-**Salidas a Internet.** No hay una nube de NetPulse. El servidor sale a Internet solo para comprobar actualizaciones (GitHub), ejecutar un test de velocidad (M-Lab u otro proveedor), descargar firmware (downloads.openwrt.org), sondear los objetivos de Internet que configures, entregar notificaciones (tu SMTP, Telegram, ntfy o webhook) y publicar en tu broker MQTT. En todas, el proveedor ve la IP del servidor. Las notificaciones, MQTT y el push del navegador entregan el contenido que tú has configurado, que puede incluir el nombre del router, una MAC o un dominio. En el push, el payload va cifrado para el navegador. Nada de esto pasa por un servidor de NetPulse.
+**Salidas a Internet.** No hay una nube de NetPulse. El servidor sale a Internet solo para comprobar actualizaciones (GitHub), ejecutar un test de velocidad (M-Lab u otro proveedor), descargar firmware (downloads.openwrt.org), entregar notificaciones (tu SMTP, Telegram, ntfy o webhook) y publicar en tu broker MQTT. En todas, el proveedor ve la IP del servidor. Aparte, el agente del router principal hace ping a `1.1.1.1` (Cloudflare) y `8.8.8.8` (Google) una vez por minuto para saber si hay Internet. En Ajustes puedes cambiar las direcciones o apagarlo. Las notificaciones, MQTT y el push del navegador entregan el contenido que tú has configurado, que puede incluir el nombre del router, una MAC o un dominio. En el push, el payload va cifrado para el navegador. Nada de esto pasa por un servidor de NetPulse.
 
 **Quién responde.** Si despliegas NetPulse para otras personas, tú eres el responsable del tratamiento. La retención de presencia y del log de alertas se cambia en Ajustes, y el interruptor de historial permite desactivar la poda.
 

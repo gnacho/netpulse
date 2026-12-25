@@ -946,7 +946,37 @@
     "greetingName": ", {{name}}",
     "noImportantAlerts": "Your network looks great",
     "importantAlerts_one": "{{count}} important alert",
-    "importantAlerts_other": "{{count}} important alerts"
+    "importantAlerts_other": "{{count}} important alerts",
+    "internet": {
+      "title": "Internet health",
+      "subtitle": "Ping from the main router, once a minute.",
+      "range": "Time range",
+      "chartAria": "Latency to each target, with the outages marked",
+      "noAnswer": "no answer",
+      "loss": "{{pct}}% loss",
+      "outages": "Outages",
+      "downtime": "{{time}} in total",
+      "noOutages": "No outages in this period.",
+      "ongoing": "ongoing",
+      "underMinute": "under 1 min",
+      "showAll": "Show all {{n}}",
+      "showLess": "Show fewer",
+      "state": {
+        "up": "Online",
+        "down": "Down",
+        "stale": "No recent data",
+        "filtered": "No answer",
+        "waiting": "Waiting for data",
+        "noAgent": "No agent",
+        "off": "Off"
+      },
+      "note": {
+        "stale": "No reading since {{ago}}. The main router's agent is not reporting.",
+        "filtered": "None of the targets has ever answered. Your provider or a firewall may be blocking ping.",
+        "waiting": "Waiting for the first reading. The main router needs an agent that includes this check, so update it if it is older.",
+        "noAgent": "This is measured by the agent on the main router, and that unit has none yet."
+      }
+    }
   },
   "login": {
     "enter": "Sign in",
@@ -2863,6 +2893,15 @@
       "down": "Move down",
       "loadError": "Could not load the order.",
       "saveError": "Could not save the order."
+    },
+    "internetHealth": {
+      "title": "Internet health",
+      "hint": "The main router pings these addresses once a minute. It counts as an outage when none of them answers twice in a row.",
+      "caption": "Records the latency and the outages of your line.",
+      "enable": "Check the connection",
+      "targets": "Addresses to ping (up to 4)",
+      "badTargets": "Enter between 1 and 4 IP addresses.",
+      "loadError": "The current settings could not be loaded."
     }
   },
   "statcard": {

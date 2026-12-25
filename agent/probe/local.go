@@ -77,6 +77,9 @@ type Options struct {
 	WanPingTarget string
 	// GwPingTarget: si no está vacío, ping corto al gateway (latencia) — AP.
 	GwPingTarget string
+	// Internet: monitor de varios objetivos (#335). Sin WanPingTarget, la
+	// latencia y la pérdida de la WAN salen de su última ronda.
+	Internet *InternetMonitor
 	// ScanInterval: mínimo entre scans de vecinos (#591/#699). 0 = usar
 	// DefaultScanInterval; negativo (ScanDisabled) = sin scans periódicos,
 	// solo on-demand vía ForceScan (env NETPULSE_SCAN_INTERVAL).
@@ -639,6 +642,9 @@ func (p *Prober) probeSystem(ctx context.Context) *SystemData {
 	if p.opts.WanPingTarget != "" {
 		out := p.runBest(ctx, fmt.Sprintf(CmdPingWan, p.opts.WanPingTarget), 10*time.Second)
 		sd.LatencyMs, sd.LossPct = ParsePingSummary(out)
+		any = true
+	} else if lat, loss, ok := p.opts.Internet.lineOrNone(); ok {
+		sd.LatencyMs, sd.LossPct = lat, loss
 		any = true
 	} else if p.opts.GwPingTarget != "" {
 		out := p.runBest(ctx, fmt.Sprintf(CmdPingGateway, p.opts.GwPingTarget), 10*time.Second)

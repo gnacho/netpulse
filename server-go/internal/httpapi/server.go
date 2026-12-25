@@ -39,7 +39,6 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/db"
 	"github.com/gnacho/netpulse/server-go/internal/enroll"
 	"github.com/gnacho/netpulse/server-go/internal/firmware"
-	"github.com/gnacho/netpulse/server-go/internal/internethealth"
 	"github.com/gnacho/netpulse/server-go/internal/mcp"
 	"github.com/gnacho/netpulse/server-go/internal/mqttpub"
 	"github.com/gnacho/netpulse/server-go/internal/orchestr"
@@ -119,8 +118,6 @@ type Deps struct {
 	CollectorReader *collectorreader.Reader
 	// Baselines: EWMA+sigma por franja horaria (#333). nil → sin baselines.
 	Baselines *baselines.Store
-	// InternetHealth: sonda multi-target + outage log (#335). nil → sin sondas.
-	InternetHealth *internethealth.Store
 	// Presence: personas y presencia (#336). nil → sin presencia.
 	Presence *presence.Store
 	// WiFiSLE: WiFi Service Level Expectations (#342). nil → sin SLEs.
@@ -294,9 +291,6 @@ type server struct {
 	// Baselines EWMA+sigma por franja horaria (#333). nil = sin baselines.
 	baselines *baselines.Store
 
-	// Internet Health: sonda multi-target + outage log (#335). nil = sin sondas.
-	internetHealth *internethealth.Store
-
 	// Presence: personas y presencia (#336). nil = sin presencia.
 	presence *presence.Store
 
@@ -352,7 +346,6 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 		mcp:             d.MCP,
 		collectorReader: d.CollectorReader,
 		baselines:       d.Baselines,
-		internetHealth:  d.InternetHealth,
 		presence:        d.Presence,
 		wifiSLE:         d.WiFiSLE,
 		channelPlan:     d.ChannelPlan,
@@ -534,7 +527,6 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	mux.Handle("PUT /api/alerts/exceptions/{id}", auth.RequireAdmin(http.HandlerFunc(s.handleAlertExceptionsUpdate)))
 	mux.Handle("DELETE /api/alerts/exceptions/{id}", auth.RequireAdmin(http.HandlerFunc(s.handleAlertExceptionsDelete)))
 	mux.HandleFunc("GET /api/baselines", s.handleBaselines)
-	mux.HandleFunc("GET /api/internet-health", s.handleInternetHealth)
 	mux.HandleFunc("GET /api/presence", s.handlePresenceStatus)
 	mux.HandleFunc("GET /api/presence/people", s.handlePresencePeople)
 	mux.HandleFunc("GET /api/wifi-sles", s.handleWiFiSLESummary)
@@ -559,6 +551,7 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	mux.HandleFunc("GET /api/adguard/clients", s.handleAdguardClients)
 	mux.HandleFunc("GET /api/routers/{id}/ports/{portId}/series", s.handlePortSeries)
 	mux.HandleFunc("GET /api/routers/{id}/modems/{modem}/series", s.handleModemSeries)
+	s.registerInternetHealthRoutes(mux)
 	mux.Handle("POST /api/routers/{id}/accept-host-key", auth.RequireAdmin(http.HandlerFunc(s.handleAcceptHostKey)))
 	mux.HandleFunc("GET /api/devices/{mac}/traffic", s.handleDeviceTraffic)
 	mux.HandleFunc("GET /api/system/info", s.handleSystemInfo)

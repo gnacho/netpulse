@@ -22,6 +22,7 @@ import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { InfoTip } from '@/components/InfoTip'
+import { InternetHealthSettings } from '@/components/InternetHealthSettings'
 import { useNetPulse } from '@/data/DataProvider'
 import type { DiscoveryOverrides } from '@/data/types'
 import { fmtEs } from '@/data/mock'
@@ -6621,6 +6622,9 @@ export default function Settings() {
 
               {/* Identidad de la conexión WAN (issue #2371): ISP + tipo */}
               <WanIdentityCard onSaved={notify} disabled={isDemo} />
+
+              {/* Salud de Internet (issue #335): qué sondea el router principal */}
+              <InternetHealthSettings onSaved={notify} disabled={isDemo} />
             </div>
           </Card>
         </div>

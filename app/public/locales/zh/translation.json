@@ -258,7 +258,37 @@
     "greetingName": "，{{name}}",
     "noImportantAlerts": "你的网络状态良好",
     "importantAlerts_one": "{{count}} 条重要告警",
-    "importantAlerts_other": "{{count}} 条重要告警"
+    "importantAlerts_other": "{{count}} 条重要告警",
+    "internet": {
+      "title": "互联网状况",
+      "subtitle": "由主路由器每分钟 ping 一次。",
+      "range": "时间范围",
+      "chartAria": "到每个目标的延迟，并标出中断",
+      "noAnswer": "无响应",
+      "loss": "丢包 {{pct}}%",
+      "outages": "中断",
+      "downtime": "共 {{time}}",
+      "noOutages": "此期间没有中断。",
+      "ongoing": "进行中",
+      "underMinute": "不到 1 分钟",
+      "showAll": "显示全部 {{n}} 条",
+      "showLess": "收起",
+      "state": {
+        "up": "在线",
+        "down": "中断",
+        "stale": "无最新数据",
+        "filtered": "无响应",
+        "waiting": "等待数据",
+        "noAgent": "无代理",
+        "off": "已关闭"
+      },
+      "note": {
+        "stale": "上次读数：{{ago}}。主路由器的代理没有上报。",
+        "filtered": "所有目标从未响应。您的运营商或防火墙可能屏蔽了 ping。",
+        "waiting": "正在等待首次读数。主路由器需要包含此检查的代理，如果版本较旧请更新。",
+        "noAgent": "此项由主路由器上的代理测量，而该设备尚未安装代理。"
+      }
+    }
   },
   "topology": {
     "animateFlow": "动画显示数据包流动",
@@ -2524,6 +2554,15 @@
       "down": "下移",
       "loadError": "无法加载顺序。",
       "saveError": "无法保存顺序。"
+    },
+    "internetHealth": {
+      "title": "互联网状况",
+      "hint": "主路由器每分钟 ping 一次这些地址。所有地址连续两次无响应即视为中断。",
+      "caption": "记录线路的延迟和中断。",
+      "enable": "检查连接",
+      "targets": "要 ping 的地址（最多 4 个）",
+      "badTargets": "请输入 1 到 4 个 IP 地址。",
+      "loadError": "无法加载当前设置。"
     }
   },
   "command": {

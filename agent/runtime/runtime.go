@@ -8,6 +8,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -135,13 +136,14 @@ func withMeta(payload *probe.Payload, opts Options) {
 // funcion aparte y no un literal dentro de Run porque un campo que se parsea
 // bien y no se cablea es un fallo mudo: el intervalo del modem (#2408) quedaria
 // en cero y la sonda leeria en cada push, que es justo lo que se queria evitar.
-func proberOptions(opts Options, activeUplink func() string) probe.Options {
+func proberOptions(opts Options, activeUplink func() string, internet *probe.InternetMonitor) probe.Options {
 	return probe.Options{
 		WanPingTarget: opts.WanTarget,
 		GwPingTarget:  opts.GwTarget,
 		ScanInterval:  opts.ScanInterval,
 		ModemInterval: opts.ModemInterval,
 		ActiveUplink:  activeUplink,
+		Internet:      internet,
 		Logger:        opts.logger(),
 	}
 }
@@ -183,7 +185,12 @@ func Run(ctx context.Context, opts Options) error {
 		return probe.ActiveUplinkName(lastMultiWan)
 	}
 
-	prober := probe.NewProber(probe.ShellRunner{}, proberOptions(opts, activeUplink))
+	// #335: what to ping arrives in the answer to each push.
+	internet := probe.NewInternetMonitor(probe.ShellRunner{})
+	client.SetOnAnswer(func(body []byte) { internet.SetPlan(internetPlan(body)) })
+	go internet.Run(ctx)
+
+	prober := probe.NewProber(probe.ShellRunner{}, proberOptions(opts, activeUplink, internet))
 
 	a := &agent{opts: opts, log: log, client: client}
 	hbFile := opts.HeartbeatFile
@@ -327,7 +334,16 @@ func Run(ctx context.Context, opts Options) error {
 		withMeta(payload, opts)
 		payload.PanelPort = opts.PanelPort
 		payload.Data.MultiWan = mw
-		a.pushOnce(ctx, payload)
+		// With pushes already waiting, this one may end up waiting too, and
+		// the same rounds would pile up in every copy.
+		if client.Buffered() == 0 {
+			payload.Data.Internet = internet.Pending()
+		}
+		if a.pushOnce(ctx, payload) {
+			if n := len(payload.Data.Internet); n > 0 {
+				internet.Ack(payload.Data.Internet[n-1].Ts)
+			}
+		}
 		select {
 		case <-ctx.Done():
 			log.Info("[netpulse-agent] saliendo")
@@ -357,17 +373,31 @@ type agent struct {
 	status Status
 }
 
-// pushOnce envía el payload, toca el heartbeat y actualiza el estado.
-func (a *agent) pushOnce(ctx context.Context, payload *probe.Payload) {
+// pushOnce envía el payload, toca el heartbeat y actualiza el estado. Devuelve
+// si el servidor lo ha recibido.
+func (a *agent) pushOnce(ctx context.Context, payload *probe.Payload) bool {
 	if err := a.client.Push(ctx, payload); err != nil {
 		a.log.Warn("[netpulse-agent] push failed", "err", err, "buffered", a.client.Buffered(), "dropped", a.client.Dropped())
 		a.setPush(false, err.Error())
-		return
+		return false
 	}
 	if err := heartbeat.Touch(a.hbFile, time.Now()); err != nil {
 		a.log.Warn("[netpulse-agent] heartbeat error", "err", err)
 	}
 	a.setPush(true, "")
+	return true
+}
+
+// internetPlan reads what the server wants measured from the answer to a push.
+// An older server says nothing, and nothing is measured.
+func internetPlan(body []byte) *probe.InternetPlan {
+	var answer struct {
+		Internet *probe.InternetPlan `json:"internet"`
+	}
+	if json.Unmarshal(body, &answer) != nil {
+		return nil
+	}
+	return answer.Internet
 }
 
 func (a *agent) setRunning(running bool) {

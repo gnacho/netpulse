@@ -621,7 +621,7 @@ NetPulse runs on your server and keeps everything in `netpulse.db`, in the data 
 | Topology and rack | `topology_overrides`, `racks`, `rack_mounts`, `rack_cables`, `device_rack_profile` | Positions, cables and profiles you have drawn | Until you delete them |
 | Audit and firmware | `orchestr_audit`, `firmware_upgrades`, `update_history` | Applied actions and their actor, versions and results | No automatic purge |
 | WiFi network | `wifi_scans` | SSID, BSSID, channel, band and signal of neighbouring APs | 48 hours (`pruneWifiScans`) |
-| Internet outages | `internet_outages` | Target, start, end and result of each outage | 30 days (`internethealth.retentionDays`) |
+| Internet health | `internet_probes`, `internet_outages` | Latency and loss per address, start and end of each outage | 30 days for the readings (`internethealth.Retention`) and 365 days for the outages (`internethealth.OutageRetention`) |
 | Path traces | `path_results` | Hops, IPs and latencies of the traces | No automatic purge |
 | Settings and credentials | `kv` | Settings, name order, baselines and credentials for AdGuard, MQTT, Telegram, ntfy and webhook | Until you change or delete them |
 
@@ -629,7 +629,7 @@ NetPulse runs on your server and keeps everything in `netpulse.db`, in the data 
 
 **Copies, deletion and VACUUM.** The database copies you make and the ones the updater keeps before an update contain the same data and follow the retention of those copies. The systemd journal keeps the service logs with the retention the system has. Deleting rows does not rewrite SQLite blocks immediately. The nightly VACUUM reorganises the database and disk encryption is the only guarantee that a freed block cannot be read.
 
-**Internet egress.** There is no NetPulse cloud. The server goes to the Internet only to check for updates (GitHub), run a speed test (M-Lab or another provider), download firmware (downloads.openwrt.org), probe the Internet targets you configure, deliver notifications (your SMTP, Telegram, ntfy or webhook) and publish to your MQTT broker. In all of them, the provider sees the server's IP. Notifications, MQTT and browser push deliver the content you configured, which may include the router name, a MAC or a domain. In push, the payload is encrypted for the browser. None of this goes through a NetPulse server.
+**Internet egress.** There is no NetPulse cloud. The server goes to the Internet only to check for updates (GitHub), run a speed test (M-Lab or another provider), download firmware (downloads.openwrt.org), deliver notifications (your SMTP, Telegram, ntfy or webhook) and publish to your MQTT broker. In all of them, the provider sees the server's IP. Separately, the agent on the main router pings `1.1.1.1` (Cloudflare) and `8.8.8.8` (Google) once a minute to know whether the Internet is up. You can change the addresses or turn it off in Settings. Notifications, MQTT and browser push deliver the content you configured, which may include the router name, a MAC or a domain. In push, the payload is encrypted for the browser. None of this goes through a NetPulse server.
 
 **Who is responsible.** If you deploy NetPulse for other people, you are the data controller. Presence and alert-log retention are changed in Settings, and the history switch lets you disable pruning.
 

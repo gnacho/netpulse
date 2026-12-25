@@ -29,10 +29,13 @@ type Payload struct {
 // sonda fallida en este push (el servidor conserva el último dato bueno,
 // mismo anti-parpadeo que el pipeline SSH).
 type PayloadData struct {
-	System   *SystemData   `json:"system,omitempty"`
-	Wireless *WirelessData `json:"wireless,omitempty"`
-	DHCP     *DHCPData     `json:"dhcp,omitempty"`
-	FDB      *FDBData      `json:"fdb,omitempty"`
+	// Internet: rondas de la sonda de Internet sin entregar todavía (#335).
+	// Solo las manda el router principal, y solo si el servidor las pide.
+	Internet []InternetRound `json:"internet,omitempty"`
+	System   *SystemData     `json:"system,omitempty"`
+	Wireless *WirelessData   `json:"wireless,omitempty"`
+	DHCP     *DHCPData       `json:"dhcp,omitempty"`
+	FDB      *FDBData        `json:"fdb,omitempty"`
 	// Arp: MAC → dirección del equipo, leída de `ip neigh` (v4) o de /proc/net/arp
 	// (#377). Resuelve IPs donde el DHCP no está en el equipo sondeado (APs
 	// tontos con el dnsmasq en otro router): cualquier router de la flota que
