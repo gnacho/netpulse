@@ -24,6 +24,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - About shows the version the server is running (#2521), without a double `v` (#2523).
 - The expired share link page shows its texts (#2536).
 - The port traffic history, the AdGuard client list and the update history show an error with a retry instead of an empty state when the request fails (#2537).
+- The spectrum chart in Channels draws each network over the channels it uses, and the occupancy strip matches it (#2527).
 - Access point selectors are sorted by name with the gateway first (#2526).
 - The collector installer upgrades an existing unit in place and lets the server read its database (#2525).
 
