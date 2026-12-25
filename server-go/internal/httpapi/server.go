@@ -558,6 +558,7 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	mux.HandleFunc("GET /api/device-events", s.handleDeviceEvents)
 	mux.HandleFunc("GET /api/adguard/clients", s.handleAdguardClients)
 	mux.HandleFunc("GET /api/routers/{id}/ports/{portId}/series", s.handlePortSeries)
+	mux.HandleFunc("GET /api/routers/{id}/modems/{modem}/series", s.handleModemSeries)
 	mux.Handle("POST /api/routers/{id}/accept-host-key", auth.RequireAdmin(http.HandlerFunc(s.handleAcceptHostKey)))
 	mux.HandleFunc("GET /api/devices/{mac}/traffic", s.handleDeviceTraffic)
 	mux.HandleFunc("GET /api/system/info", s.handleSystemInfo)

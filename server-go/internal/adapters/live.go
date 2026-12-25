@@ -251,6 +251,9 @@ type routerPolled struct {
 	// data only: these never become clients or graph nodes. nil = never
 	// reported.
 	workloads *WorkloadsInfo
+	// modems (#2408): mobile modems as last read, and when (epoch ms).
+	modems   []probe.Modem
+	modemsAt int64
 	// discovery: mDNS services + randomized MACs (#338). nil = sin datos
 	// (umdns no instalado o sonda fallida).
 	discovery *discoverySnapshot
@@ -306,6 +309,9 @@ type extrasSnapshot struct {
 	// rule as multiWan: it only ever arrives in a full push, and an
 	// event-driven push without it must not empty the panel.
 	workloads *WorkloadsInfo
+	// modems: last modem reading and its time (see routerPolled.modems).
+	modems   []probe.Modem
+	modemsAt int64
 	// system (#441): última sección system BUENA del payload del agente.
 	// Los pushes event-driven (wireless-only) van sin ella; sin este cache
 	// las vitales del router parpadeaban a 0 entre pushes completos.
@@ -6517,6 +6523,9 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 		Clients: clients, Extras: extras, Vlans: vlans, Networks: networks, MultiWan: multiWan,
 		Discovery: buildDiscoveryIfaces(p),
 		Workloads: workloads,
+	}
+	if p != nil && len(p.modems) > 0 {
+		detail.Modems, detail.ModemsAt = p.modems, p.modemsAt
 	}
 	// #2314: CVEs que aplican al kernel de la unidad (lista vacía/ausente
 	// cuando no hay ninguna o el kernel se desconoce).

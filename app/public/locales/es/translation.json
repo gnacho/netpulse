@@ -1500,6 +1500,40 @@
       "planPct": "{{pct}} % del plan",
       "speedtestServer": "servidor {{name}}"
     },
+    "modem": {
+      "title": "Conexión móvil",
+      "connected": "Conectada",
+      "disconnected": "Sin conexión",
+      "roaming": "Itinerancia",
+      "readAt": "leído {{ago}}",
+      "stale": "Estos datos son de {{ago}}. Desde entonces no se ha leído el módem.",
+      "simBlocked": "La SIM está bloqueada: {{reason}}",
+      "thermal": "El módem se está frenando porque está caliente.",
+      "noSignal": "El módem no informa de ninguna celda ahora mismo.",
+      "quality": {
+        "excellent": "Excelente",
+        "good": "Buena",
+        "fair": "Regular",
+        "weak": "Débil"
+      },
+      "carriers": "Portadoras",
+      "primary": "principal",
+      "inactive": "en reposo",
+      "metric": "Medida",
+      "range": "Periodo",
+      "width": "Ancho de banda",
+      "metricHint": {
+        "rsrpDbm": "Fuerza de la señal. Cuanto más cerca de cero, mejor.",
+        "sinrDb": "Lo limpia que llega la señal. Cuanto más alto, mejor.",
+        "rsrqDb": "Calidad de la señal, que baja cuando la celda está cargada. Cuanto más cerca de cero, mejor.",
+        "rssiDbm": "Toda la potencia recibida en el canal, ruido incluido.",
+        "widthMhz": "Suma del ancho de las portadoras activas."
+      },
+      "noHistory": "Aún no hay historial. Se llena a medida que la unidad lee el módem.",
+      "historyAria": "Historial de señal de la conexión móvil",
+      "model": "Módem",
+      "temperature": "Temperatura"
+    },
     "multiWan": {
       "title": "Conexiones a Internet",
       "modeOff": "Sin gestionar",

@@ -22,6 +22,7 @@ import (
 
 	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/clientbw"
+	"github.com/gnacho/netpulse/server-go/internal/modemseries"
 	"github.com/gnacho/netpulse/server-go/internal/portseries"
 	"github.com/gnacho/netpulse/server-go/internal/wgseries"
 )
@@ -587,6 +588,8 @@ type DB struct {
 	PortSeries *portseries.Store
 	// WGSeries: contadores por peer de WireGuard con ventana real (#2019).
 	WGSeries *wgseries.Store
+	// ModemSeries: señal de los módems móviles (#2408).
+	ModemSeries *modemseries.Store
 	// ClientBW: per-client bandwidth store (issue #337/#551). Wiring añadido
 	// en el #551: la ingesta escribe samples delta por (mac, router).
 	ClientBW *clientbw.Store
@@ -864,6 +867,12 @@ func Open(dir string, opts ...OpenOption) (*DB, error) {
 		return nil, fmt.Errorf("wg_peer_series store: %w", err)
 	}
 	d.WGSeries = wg
+	ms, err := modemseries.NewStore(sqldb)
+	if err != nil {
+		sqldb.Close()
+		return nil, fmt.Errorf("modem_series store: %w", err)
+	}
+	d.ModemSeries = ms
 	cb, err := clientbw.NewStore(sqldb)
 	if err != nil {
 		sqldb.Close()
@@ -1266,6 +1275,11 @@ func (d *DB) NightlyJob() {
 	// Per-peer WireGuard counters (#2019).
 	if d.WGSeries != nil {
 		d.WGSeries.NightlyJob()
+	}
+
+	// Mobile modem signal (#2408).
+	if d.ModemSeries != nil {
+		d.ModemSeries.NightlyJob()
 	}
 }
 
