@@ -347,6 +347,10 @@
         "description": "{{router}} ha pasado el tráfico de {{from}} a {{to}}",
         "descriptionMetered": "{{router}} ha pasado el tráfico de {{from}} a {{to}}, que es de pago por uso"
       },
+      "wan-restored": {
+        "title": "Internet ha vuelto",
+        "description": "{{router}} vuelve a alcanzar internet tras {{duration}}"
+      },
       "wan-down": {
         "title": "Internet caído",
         "description": "{{router}} responde pero no alcanza internet (100 % de pérdida)"

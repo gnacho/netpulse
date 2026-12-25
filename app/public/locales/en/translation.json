@@ -347,6 +347,10 @@
         "description": "{{router}} moved the traffic from {{from}} to {{to}}",
         "descriptionMetered": "{{router}} moved the traffic from {{from}} to {{to}}, a pay-per-use connection"
       },
+      "wan-restored": {
+        "title": "Internet is back",
+        "description": "{{router}} reaches the internet again after {{duration}}"
+      },
       "wan-down": {
         "title": "Internet down",
         "description": "{{router}} responds but cannot reach the internet (100% packet loss)"
