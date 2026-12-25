@@ -300,7 +300,10 @@ export default function ChannelPlan() {
     radios.find((r) => radioKey(r) === activeRadio) ??
     (bandPref ? radios.find((r) => r.name === bandPref) : undefined) ??
     radios[0]
-  const routerName = sortedRouters.find((r) => r.id === routerId)?.name ?? routerId
+  const selectedRouter = sortedRouters.find((r) => r.id === routerId)
+  const routerName = selectedRouter?.name ?? routerId
+  // What an offline unit shows is its last known data, not the current one.
+  const offlineMark = (r?: { status: string }) => (r?.status === 'offline' ? ` · ${t('common.status.offline')}` : '')
 
   // Vecinos de la radio activa: por banda; si el iface del radio casa con
   // iface de scan, se estrece a lo visto por esa interfaz (dos radios en la
@@ -517,7 +520,7 @@ export default function ChannelPlan() {
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface p-4">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <FleetMenuTrigger label={t('channelPlan.router')} value={routerName} />
+            <FleetMenuTrigger label={t('channelPlan.router')} value={routerName + offlineMark(selectedRouter)} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56">
             <DropdownMenuLabel>{t('channelPlan.router')}</DropdownMenuLabel>
@@ -528,6 +531,7 @@ export default function ChannelPlan() {
                   <span className="flex-1">
                     {r.name}
                     {r.roleBadge === 'Principal' ? ` ${t('channelPlan.gateway')}` : ''}
+                    {offlineMark(r) && <span className="text-text-muted">{offlineMark(r)}</span>}
                   </span>
                 </DropdownMenuRadioItem>
               ))}
