@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -15,7 +17,7 @@ func NetgripTestSetFetch(f func() string) {
 	defer netgripLatestMu.Unlock()
 	netgripLatestFetch = f
 	netgripLatestVer = ""
-	netgripLatestAt = time.Time{}
+	netgripLatestNext = time.Time{}
 }
 
 func TestNetgripLatestCacheAndCmp(t *testing.T) {
@@ -24,7 +26,7 @@ func TestNetgripLatestCacheAndCmp(t *testing.T) {
 		netgripLatestMu.Lock()
 		netgripLatestFetch = orig
 		netgripLatestVer = ""
-		netgripLatestAt = time.Time{}
+		netgripLatestNext = time.Time{}
 		netgripLatestMu.Unlock()
 	})
 
@@ -68,7 +70,7 @@ func TestNetgripLatestFetchFailVacia(t *testing.T) {
 	netgripLatestMu.Lock()
 	netgripLatestFetch = func() string { return "" }
 	netgripLatestVer = ""
-	netgripLatestAt = time.Time{}
+	netgripLatestNext = time.Time{}
 	netgripLatestMu.Unlock()
 	if v := netgripLatest(); v != "" {
 		t.Fatalf("fetch roto debe dar vacío, got %q", v)
@@ -76,5 +78,104 @@ func TestNetgripLatestFetchFailVacia(t *testing.T) {
 	// Sin latest conocida, cmpSemver da 0 → updateAvailable false (sin botón).
 	if cmpSemver(netgripLatest(), "0.23.0") > 0 {
 		t.Fatal("latest vacía no debe marcar updateAvailable")
+	}
+}
+
+func resetNetgripLatest(t *testing.T) {
+	t.Helper()
+	orig, origURL := netgripLatestFetch, netgripLatestURL
+	reset := func() {
+		netgripLatestMu.Lock()
+		netgripLatestFetch, netgripLatestURL = orig, origURL
+		netgripLatestVer, netgripLatestNext = "", time.Time{}
+		netgripLatestMu.Unlock()
+	}
+	reset()
+	t.Cleanup(reset)
+}
+
+// #2561: un fallo tambien se cachea; si no, cada llamada volvia a preguntar
+// y con la cuota agotada NetPulse la mantenia agotada.
+func TestNetgripLatestFailureIsNotRetriedAtOnce(t *testing.T) {
+	resetNetgripLatest(t)
+	calls := 0
+	netgripLatestFetch = func() string { calls++; return "" }
+	for i := 0; i < 50; i++ {
+		netgripLatest()
+	}
+	if calls != 1 {
+		t.Fatalf("50 llamadas tras un fallo hicieron %d consultas, want 1", calls)
+	}
+	// Pasada la espera vuelve a intentarlo.
+	netgripLatestMu.Lock()
+	netgripLatestNext = time.Now().Add(-time.Second)
+	netgripLatestMu.Unlock()
+	netgripLatest()
+	if calls != 2 {
+		t.Fatalf("tras la espera calls = %d, want 2", calls)
+	}
+}
+
+func TestNetgripLatestKeepsTheLastGoodVersionAfterAFailure(t *testing.T) {
+	resetNetgripLatest(t)
+	netgripLatestFetch = func() string { return "0.92.3" }
+	netgripLatest()
+	netgripLatestMu.Lock()
+	netgripLatestNext = time.Now().Add(-time.Second)
+	netgripLatestFetch = func() string { return "" }
+	netgripLatestMu.Unlock()
+	if v := netgripLatest(); v != "0.92.3" {
+		t.Fatalf("tras un fallo = %q, want la ultima buena 0.92.3", v)
+	}
+}
+
+// #2561: la version sale de la redireccion web, no de api.github.com.
+func TestFetchNetgripLatestReadsTheWebRedirect(t *testing.T) {
+	resetNetgripLatest(t)
+	var gotMethod, gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		if r.URL.Path == "/gnacho/netgrip/releases/latest" {
+			http.Redirect(w, r, "https://github.com/gnacho/netgrip/releases/tag/v0.92.3", http.StatusFound)
+			return
+		}
+		t.Errorf("no debe seguir la redireccion: %s", r.URL.Path)
+	}))
+	defer srv.Close()
+	netgripLatestURL = srv.URL + "/gnacho/netgrip/releases/latest"
+	if v := fetchNetgripLatestVersion(); v != "0.92.3" {
+		t.Fatalf("version = %q, want 0.92.3", v)
+	}
+	if gotMethod != http.MethodHead || gotPath != "/gnacho/netgrip/releases/latest" {
+		t.Fatalf("peticion = %s %s", gotMethod, gotPath)
+	}
+}
+
+func TestFetchNetgripLatestWithoutARedirectIsEmpty(t *testing.T) {
+	resetNetgripLatest(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	netgripLatestURL = srv.URL + "/x"
+	if v := fetchNetgripLatestVersion(); v != "" {
+		t.Fatalf("429 dio %q, want vacio", v)
+	}
+}
+
+func TestTagFromReleaseURL(t *testing.T) {
+	cases := map[string]string{
+		"https://github.com/gnacho/netgrip/releases/tag/v0.92.3":           "0.92.3",
+		"https://github.com/gnacho/netgrip/releases/tag/0.92.4-preview5":   "0.92.4-preview5",
+		"https://github.com/gnacho/netgrip/releases/tag/v0.92.3?x=1":       "0.92.3",
+		"https://github.com/gnacho/netgrip/releases":                       "",
+		"https://github.com/gnacho/netgrip/releases/tag/latest":            "",
+		"https://github.com/gnacho/netgrip/releases/tag/v1.2.3/../../evil": "",
+		"": "",
+	}
+	for in, want := range cases {
+		if got := tagFromReleaseURL(in); got != want {
+			t.Errorf("tagFromReleaseURL(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
