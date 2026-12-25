@@ -876,6 +876,11 @@ func Open(dir string, opts ...OpenOption) (*DB, error) {
 		return nil, fmt.Errorf("modem_series store: %w", err)
 	}
 	d.ModemSeries = ms
+	// Tablas de dos funciones que nunca llegaron a escribir nada (#342, #343).
+	if _, err := sqldb.Exec("DROP TABLE IF EXISTS wifi_sles; DROP TABLE IF EXISTS path_results"); err != nil {
+		sqldb.Close()
+		return nil, fmt.Errorf("drop unused tables: %w", err)
+	}
 	ih, err := internethealth.NewStore(sqldb)
 	if err != nil {
 		sqldb.Close()

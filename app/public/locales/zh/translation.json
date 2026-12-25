@@ -2603,12 +2603,6 @@
     "suppressedBy": "被 {{router}} 抑制",
     "suppressedHint": "此告警被抑制，因为父路由器离线。"
   },
-  "wifiSle": {
-    "title": "WiFi SLE",
-    "connectTime": "连接",
-    "dhcpSuccess": "DHCP",
-    "dnsLatency": "DNS"
-  },
   "announcement": {
     "link": "查看更多",
     "dismiss": "忽略公告",
