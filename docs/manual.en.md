@@ -613,6 +613,7 @@ NetPulse runs on your server and keeps everything in `netpulse.db`, in the data 
 | Alerts | `alert_log` | Type, title, description, router and variables (MAC, domain, name), state and resolution | 30 days by default (`alerts.DefaultRetentionDays`), up to 365 (`maxRetentionDays`) |
 | Unit metrics | `metrics`, `metrics_buckets`, `metrics_daily` | CPU, RAM, temperature, latency, traffic and health per unit | 7 days for raw (`db.RetentionMS`), 1 year for buckets (`db.BucketsRetentionMS`) and daily with no purge |
 | WireGuard | `wg_peer_series_raw`, `wg_peer_series_daily` | Peer public key, upload and download bytes | 7 days for raw (`wgseries.RawRetentionMS`) and daily with no purge |
+| Mobile modem signal | `modem_series_raw`, `modem_series_daily` | RSRP, RSRQ, SINR, RSSI and bandwidth, for LTE and 5G. No SIM or device identifier | 30 days of detail (`modemseries.RawRetention`) and one daily average, never purged |
 | Speed test | `speedtest_results` | Provider, server, download, upload, ping and date | 365 days (`speedtest.RawRetention`) |
 | Configuration snapshots | `config_snapshots` | Router UCI. It may include WiFi keys, WireGuard keys and service credentials | The last 30 per router (`configbackup.maxPerRouter`) |
 | Access and users | `users`, `sessions`, `api_tokens`, `login_attempts` | User, password hash and role, session and user agent, hashed tokens, IP and login attempts | Users and tokens until you delete or revoke them, sessions 30 days (`auth.SessionTTLMS`), attempts the rate-limit counter |
