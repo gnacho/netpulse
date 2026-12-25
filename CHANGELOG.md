@@ -13,10 +13,12 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - Each Internet outage says how far the connection got: the router had no connection to the provider, the first hop after the router did not answer, or the route stopped after a given hop. The main router traces the route when an outage is confirmed and compares it with the usual one, which it refreshes every 6 hours (#343).
 - An "Internet is back" alert, with how long the outage lasted. It also closes the "Internet down" alert, which used to stay open forever (#335).
 - Channels marks the access points that are offline, since what it shows for them is their last known data (#2517).
+- Telegram alerts can go to a topic of a group, and through a proxy (HTTP or SOCKS5) in networks that block Telegram. Both are optional fields in the Telegram settings (#2556).
 
 ### Fixed
 - The "Internet down" alert and the WAN latency work without configuring anything. They depended on a ping that the agent only did when `NETPULSE_WAN_TARGET` was set by hand, which the installer never does. They now come from the internet health check (#335).
 - The Telegram bot token no longer shows up in the log or in the settings page when Telegram cannot be reached. The same applies to the webhook URL, which carries the secret in services like Slack and Discord.
+- Changing the Telegram settings no longer asks for the bot token again, and Telegram no longer shows as not configured when it is (#2556).
 
 ### Removed
 - The WiFi SLE card and its `/api/wifi-sles` endpoints. Nothing ever measured those values, so the card never had data to show (#342).

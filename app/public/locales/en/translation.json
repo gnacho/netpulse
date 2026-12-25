@@ -2306,6 +2306,11 @@
       "testGeneric": "The test could not be sent."
     },
     "telegram": {
+      "threadId": "Topic ID (optional)",
+      "threadIdHint": "Only for groups with topics: the number of the topic where alerts go. Leave it empty for the main chat.",
+      "threadInvalid": "The topic ID must be a number",
+      "proxyUrl": "Proxy (optional)",
+      "proxyUrlHint": "Only if your network blocks Telegram. Accepts http://, https://, socks5:// and socks5h://, with user:password@ if it needs them. Only Telegram uses it.",
       "title": "Telegram notifications",
       "description": "Receive alerts directly in Telegram. Create a bot with @BotFather and add it to a chat. Only urgent alerts are sent.",
       "enabled": "Enable Telegram notifications",

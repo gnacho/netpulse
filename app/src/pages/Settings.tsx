@@ -4801,6 +4801,7 @@ function NotifChannels({ onSaved, disabled = false }: { onSaved: () => void; dis
   // #1017: estado de configuración por canal para el chip "activado pero sin
   // configurar" (ntfy sin topic; Telegram sin token o chat).
   const [configured, setConfigured] = useState<{ ntfy: boolean; telegram: boolean } | null>(null)
+  // Se relee al abrir y cerrar cada ventana, que es donde cambia.
   useEffect(() => {
     let alive = true
     void Promise.all([
@@ -4816,7 +4817,7 @@ function NotifChannels({ onSaved, disabled = false }: { onSaved: () => void; dis
     return () => {
       alive = false
     }
-  }, [])
+  }, [dialog])
   const rows: { key: 'ntfy' | 'telegram'; label: string; caption: string }[] = [
     { key: 'ntfy', label: 'ntfy', caption: t('settings.notif.ntfyCaption') },
     { key: 'telegram', label: 'Telegram', caption: t('settings.notif.telegramCaption') },
@@ -4863,7 +4864,7 @@ function NotifChannels({ onSaved, disabled = false }: { onSaved: () => void; dis
           <DialogHeader>
             <DialogTitle className="sr-only">{t('settings.telegram.title')}</DialogTitle>
           </DialogHeader>
-          <TelegramCard onSaved={() => { onSaved(); setDialog(null) }} bare />
+          <TelegramCard onSaved={() => { onSaved(); setDialog(null) }} />
         </DialogContent>
       </Dialog>
     </div>
