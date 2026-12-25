@@ -51,13 +51,15 @@ RUN scripts/build-agents.sh "$AGENT_VERSION" out/agents
 
 # ---- Server: frontend + agents embedded, release ldflags --------------------
 # Also builder-native: the server binary is cross-compiled with GOOS/GOARCH
-# from the buildx target (defaults keep plain `docker build` working).
+# from the buildx target. TARGETOS and TARGETARCH must not get a default here:
+# it would replace the value BuildKit sets, and the arm64 image shipped an
+# amd64 binary (#2550). The fallback lives in the build command instead.
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION} AS server
 ARG AGENT_VERSION=0.0.0-docker
 ARG VERSION=0.0.0-docker
 ARG BUILD_COMMIT=unknown
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /src
 COPY agent/ agent/
 COPY server-go/ server-go/
@@ -67,7 +69,7 @@ WORKDIR server-go
 # Same ldflags as the netpulse build in .goreleaser.yaml.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
+    CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-$(go env GOARCH)} go build -trimpath \
       -ldflags "-s -w \
         -X github.com/gnacho/netpulse/server-go/internal/updater.BuildCommit=${BUILD_COMMIT} \
         -X github.com/gnacho/netpulse/server-go/internal/agentbin.EmbeddedAgentVersion=${AGENT_VERSION} \
@@ -108,6 +110,13 @@ ENV PORT=3000 \
 VOLUME /data
 EXPOSE 3000
 COPY --from=server /out/netpulse /usr/local/bin/netpulse
+# The binary must match the image: compare its ELF machine field with the one
+# of the base image. Running it proves nothing, the build host can execute its
+# own architecture (#2550).
+RUN machine() { od -An -tx1 -j18 -N2 "$1"; }; \
+    [ -n "$(machine /bin/busybox)" ] \
+ && [ "$(machine /usr/local/bin/netpulse)" = "$(machine /bin/busybox)" ] \
+ || { echo "netpulse was built for another architecture" >&2; exit 1; }
 USER netpulse
 WORKDIR /data
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
