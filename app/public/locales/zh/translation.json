@@ -1951,6 +1951,11 @@
       "testGeneric": "测试无法发送。"
     },
     "telegram": {
+      "threadId": "话题 ID（可选）",
+      "threadIdHint": "仅适用于启用话题的群组：接收告警的话题编号。留空则发送到主聊天。",
+      "threadInvalid": "话题 ID 必须是数字",
+      "proxyUrl": "代理（可选）",
+      "proxyUrlHint": "仅在你的网络屏蔽 Telegram 时使用。支持 http://、https://、socks5:// 和 socks5h://，需要时可加 user:password@。仅用于 Telegram。",
       "title": "Telegram 通知",
       "description": "直接在 Telegram 接收告警。用 @BotFather 创建一个机器人并把它加入一个聊天。只发送紧急告警。",
       "enabled": "启用 Telegram 通知",

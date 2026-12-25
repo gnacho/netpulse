@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,8 @@ const (
 	kvKeyBotToken = "telegram.bot_token"
 	kvKeyChatID   = "telegram.chat_id"
 	kvKeyEnabled  = "telegram.enabled"
+	kvKeyThreadID = "telegram.thread_id"
+	kvKeyProxyURL = "telegram.proxy_url"
 
 	apiBase     = "https://api.telegram.org"
 	queueCap    = 64
@@ -40,6 +43,11 @@ type Config struct {
 	BotToken string `json:"botToken"`
 	ChatID   string `json:"chatId"`
 	Enabled  bool   `json:"enabled"`
+	// ThreadID is the topic of a group with topics. 0 is the main chat.
+	ThreadID int64 `json:"threadId"`
+	// ProxyURL is for networks that block Telegram (#2556). It may carry a
+	// password, so it never leaves the server as is: see RedactProxy.
+	ProxyURL string `json:"proxyUrl"`
 }
 
 type Notifier struct {
@@ -61,6 +69,12 @@ func LoadConfig(kv kvStore) Config {
 	if v, ok := kv.Get(kvKeyEnabled); ok {
 		cfg.Enabled = v == "true"
 	}
+	if v, ok := kv.Get(kvKeyThreadID); ok {
+		cfg.ThreadID, _ = strconv.ParseInt(v, 10, 64)
+	}
+	if v, ok := kv.Get(kvKeyProxyURL); ok {
+		cfg.ProxyURL = v
+	}
 	return cfg
 }
 
@@ -78,7 +92,73 @@ func SaveConfig(kv kvStore, cfg Config) error {
 	if err := kv.Set(kvKeyEnabled, enabled); err != nil {
 		return fmt.Errorf("save enabled: %w", err)
 	}
+	thread := ""
+	if cfg.ThreadID != 0 {
+		thread = strconv.FormatInt(cfg.ThreadID, 10)
+	}
+	if err := kv.Set(kvKeyThreadID, thread); err != nil {
+		return fmt.Errorf("save thread_id: %w", err)
+	}
+	if err := kv.Set(kvKeyProxyURL, cfg.ProxyURL); err != nil {
+		return fmt.Errorf("save proxy_url: %w", err)
+	}
 	return nil
+}
+
+// parseProxy never quotes the address back: it may carry a password.
+func parseProxy(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return nil, errors.New("invalid proxy address, expected something like socks5://host:1080")
+	}
+	switch u.Scheme {
+	case "http", "https", "socks5", "socks5h":
+		return u, nil
+	}
+	return nil, errors.New("invalid proxy address, it must start with http://, https://, socks5:// or socks5h://")
+}
+
+// RedactProxy hides the password of a proxy address.
+func RedactProxy(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Redacted()
+}
+
+// MergeProxy decides what to store when the settings page sends an address
+// back. The untouched one arrives redacted and means "no change". A redacted
+// password in a different address is refused, it would be saved as if real.
+func MergeProxy(current, sent string) (string, error) {
+	sent = strings.TrimSpace(sent)
+	if sent == "" {
+		return "", nil
+	}
+	if current != "" && sent == RedactProxy(current) {
+		return current, nil
+	}
+	u, err := parseProxy(sent)
+	if err != nil {
+		return "", err
+	}
+	if pw, ok := u.User.Password(); ok && pw == "xxxxx" {
+		return "", errors.New("enter the proxy password again")
+	}
+	return sent, nil
+}
+
+// proxyClient is made for each use: alerts are few, and this way a change in
+// the settings applies at once and leaves no connection open.
+func proxyClient(raw string) (*http.Client, error) {
+	u, err := parseProxy(raw)
+	if err != nil {
+		return nil, err
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = http.ProxyURL(u)
+	tr.DisableKeepAlives = true
+	return &http.Client{Timeout: sendTimeout, Transport: tr}, nil
 }
 
 func NewNotifier(kv kvStore) *Notifier {
@@ -139,7 +219,14 @@ func (n *Notifier) sendWithRetry(cfg Config, text string, urgent bool) error {
 				return fmt.Errorf("shutdown during retry")
 			}
 		}
-		if err := n.sendMessage(cfg, text, urgent); err != nil {
+		err := n.sendMessage(cfg, text, urgent)
+		if err != nil && cfg.ThreadID != 0 && strings.Contains(err.Error(), "message thread not found") {
+			// A deleted topic must not cost the alert.
+			slog.Warn("telegram: topic not found, sending to the main chat", "thread", cfg.ThreadID)
+			cfg.ThreadID = 0
+			err = n.sendMessage(cfg, text, urgent)
+		}
+		if err != nil {
 			lastErr = err
 			if !isRetryable(err) {
 				return err
@@ -153,6 +240,7 @@ func (n *Notifier) sendWithRetry(cfg Config, text string, urgent bool) error {
 
 type sendPayload struct {
 	ChatID              string `json:"chat_id"`
+	MessageThreadID     int64  `json:"message_thread_id,omitempty"`
 	Text                string `json:"text"`
 	ParseMode           string `json:"parse_mode"`
 	DisableNotification bool   `json:"disable_notification,omitempty"`
@@ -173,6 +261,7 @@ type apiParameters struct {
 func (n *Notifier) sendMessage(cfg Config, text string, urgent bool) error {
 	payload := sendPayload{
 		ChatID:              cfg.ChatID,
+		MessageThreadID:     cfg.ThreadID,
 		Text:                text,
 		ParseMode:           parseMode,
 		DisableNotification: !urgent,
@@ -192,7 +281,13 @@ func (n *Notifier) sendMessage(cfg Config, text string, urgent bool) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := n.client.Do(req)
+	client := n.client
+	if cfg.ProxyURL != "" {
+		if client, err = proxyClient(cfg.ProxyURL); err != nil {
+			return err
+		}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("http do: %w", withoutURL(err))
 	}
@@ -340,8 +435,14 @@ func SendTest(kv kvStore) error {
 	return n.sendMessage(cfg, text, true)
 }
 
-func ValidateConfig(botToken, chatID string) (botName string, chatTitle string, err error) {
+func ValidateConfig(cfg Config) (botName string, chatTitle string, err error) {
+	botToken, chatID := cfg.BotToken, cfg.ChatID
 	client := &http.Client{Timeout: sendTimeout}
+	if cfg.ProxyURL != "" {
+		if client, err = proxyClient(cfg.ProxyURL); err != nil {
+			return "", "", err
+		}
+	}
 
 	// Validate bot token via getMe
 	meURL := fmt.Sprintf("%s/bot%s/getMe", apiBase, botToken)
@@ -372,7 +473,7 @@ func ValidateConfig(botToken, chatID string) (botName string, chatTitle string, 
 	}
 
 	// Validate chat ID via getChat
-	chatURL := fmt.Sprintf("%s/bot%s/getChat?chat_id=%s", apiBase, botToken, chatID)
+	chatURL := fmt.Sprintf("%s/bot%s/getChat?chat_id=%s", apiBase, botToken, url.QueryEscape(chatID))
 	resp2, err := client.Get(chatURL)
 	if err != nil {
 		return botName, "", fmt.Errorf("getChat request failed: %w", withoutURL(err))
