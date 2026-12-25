@@ -16,11 +16,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"math/rand"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -177,17 +179,28 @@ func (e *httpStatusError) Error() string {
 	return fmt.Sprintf("webhook status %d: %s", e.status, e.body)
 }
 
+// withoutURL drops the address that net/http puts in its errors. Services
+// like Slack or Discord put the secret in it, and
+// these errors reach the log and webhook_events.
+func withoutURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
+}
+
 func (n *Notifier) sendOnce(ctx context.Context, eventID string, body []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.cfg.URL, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return withoutURL(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "NetPulse-Webhook/2.0")
 	req.Header.Set("X-Webhook-Signature", sign(body, n.cfg.Secret))
 	resp, err := n.client.Do(req)
 	if err != nil {
-		return err
+		return withoutURL(err)
 	}
 	defer resp.Body.Close()
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxBodyCap))

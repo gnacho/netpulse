@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -180,19 +182,19 @@ func (n *Notifier) sendMessage(cfg Config, text string, urgent bool) error {
 		return fmt.Errorf("marshal: %w", err)
 	}
 
-	url := fmt.Sprintf("%s/bot%s/sendMessage", apiBase, cfg.BotToken)
+	endpoint := fmt.Sprintf("%s/bot%s/sendMessage", apiBase, cfg.BotToken)
 	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("new request: %w", err)
+		return fmt.Errorf("new request: %w", withoutURL(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := n.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("http do: %w", err)
+		return fmt.Errorf("http do: %w", withoutURL(err))
 	}
 	defer resp.Body.Close()
 
@@ -214,6 +216,17 @@ func (n *Notifier) sendMessage(cfg Config, text string, urgent bool) error {
 		return fmt.Errorf("%s", errMsg)
 	}
 	return nil
+}
+
+// withoutURL drops the address that net/http puts in its errors. It carries
+// the bot token, and
+// these errors reach the log and the settings page.
+func withoutURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
 }
 
 func isRetryable(err error) bool {
@@ -334,7 +347,7 @@ func ValidateConfig(botToken, chatID string) (botName string, chatTitle string, 
 	meURL := fmt.Sprintf("%s/bot%s/getMe", apiBase, botToken)
 	resp, err := client.Get(meURL)
 	if err != nil {
-		return "", "", fmt.Errorf("getMe request failed: %w", err)
+		return "", "", fmt.Errorf("getMe request failed: %w", withoutURL(err))
 	}
 	defer resp.Body.Close()
 
@@ -362,7 +375,7 @@ func ValidateConfig(botToken, chatID string) (botName string, chatTitle string, 
 	chatURL := fmt.Sprintf("%s/bot%s/getChat?chat_id=%s", apiBase, botToken, chatID)
 	resp2, err := client.Get(chatURL)
 	if err != nil {
-		return botName, "", fmt.Errorf("getChat request failed: %w", err)
+		return botName, "", fmt.Errorf("getChat request failed: %w", withoutURL(err))
 	}
 	defer resp2.Body.Close()
 

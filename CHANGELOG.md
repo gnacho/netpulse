@@ -15,6 +15,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ### Fixed
 - The "Internet down" alert and the WAN latency work without configuring anything. They depended on a ping that the agent only did when `NETPULSE_WAN_TARGET` was set by hand, which the installer never does. They now come from the internet health check (#335).
+- The Telegram bot token no longer shows up in the log or in the settings page when Telegram cannot be reached. The same applies to the webhook URL, which carries the secret in services like Slack and Discord.
 
 ### Removed
 - The WiFi SLE card and its `/api/wifi-sles` endpoints. Nothing ever measured those values, so the card never had data to show (#342).
