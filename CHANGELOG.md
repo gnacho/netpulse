@@ -7,6 +7,25 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+## [2.61.1] - 2026-12-25
+
+### Fixed
+- The arm64 Docker image now carries an arm64 binary. A default value in the Dockerfile replaced the target architecture, so the container could not start. The image build fails if the two do not match (#2550).
+- A unit with SNMP enabled that does not answer no longer holds the polling round of the whole network for 240 s. NetPulse asks once before walking the tables (#2546).
+- Kicking a Wi-Fi client, the re-anchor recommendations and the roaming events reader use the SSH port of each unit instead of always 22 (#2545, #2548).
+- A wired client seen by two satellites stays on the same unit (#2533).
+- Daily history keeps the whole day when it leaves the rollup window. The days already truncated are rebuilt during the first nightly maintenance (#2528).
+- The WAN 24 h total no longer fills the gaps between samples (#2532).
+- Alerts that were open before a server restart close when the problem ends (#2529).
+- The firmware alert reported by an agent is raised once per version (#2514).
+- The updater waits for the files of a release before offering it, and asks for the right file on 32-bit ARM (#2530).
+- The update check uses the address set in `NETPULSE_BIND`. The installer has to be run once more to get it (#2534).
+- The update history shows why an update failed, and a rolled back update no longer counts as successful (#2535).
+- About shows the version the server is running (#2521), without a double `v` (#2523).
+- The expired share link page shows its texts (#2536).
+- Access point selectors are sorted by name with the gateway first (#2526).
+- The collector installer upgrades an existing unit in place and lets the server read its database (#2525).
+
 ## [2.61.0] - 2026-12-24
 
 ### Added
