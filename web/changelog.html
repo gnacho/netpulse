@@ -72,6 +72,27 @@
       <p class="caption text-muted" data-i18n="changelogPage.note" style="margin-bottom:1.5rem;">Las notas de release están escritas en inglés. La página está traducida.</p>
       <div class="changelog">
         <details class="changelog-entry" open>
+  <summary><span class="changelog-tag">v2.61.1</span><span class="changelog-arrow" aria-hidden="true">▾</span></summary>
+  <div class="changelog-body">
+<h3>NetPulse 2.61.1</h3>
+<p>This release fixes bugs found in a review of 2.61.0. There are no new features.</p>
+<h4>Updates</h4>
+<ul><li>NetPulse no longer offers a version whose files are still being uploaded. 2.60.0 and 2.61.0 were announced a few minutes before their binaries were ready (#2530).</li><li>Updating from the app now works on 32-bit ARM. It asked for a file that does not exist (#2530).</li><li>With <code>NETPULSE_BIND</code> set to a LAN address, a good update was rolled back because the check only looked at <code>127.0.0.1</code> (#2534).</li><li>The update history now says why an update failed, and an update that was rolled back is no longer listed as successful (#2535).</li><li>About shows the version the server is running (#2521), and the version no longer appears with a double <code>v</code> (#2523).</li></ul>
+<p><strong>If you use <code>NETPULSE_BIND</code>, run <code>install.sh</code> once more.</strong> The fix is in a helper that only the installer can replace.</p>
+<h4>Docker</h4>
+<ul><li>The arm64 image now starts. It carried an amd64 binary, at least in 2.60.0 and 2.61.0 (#2550).</li></ul>
+<h4>Polling</h4>
+<ul><li>A unit with SNMP enabled that does not answer no longer slows down the whole network. It held every polling round for four minutes (#2546).</li><li>Moving a Wi-Fi client to another access point, and reading roaming events, now use the SSH port set for each unit instead of always 22 (#2545).</li><li>A wired client seen by two satellites no longer jumps between them (#2533).</li></ul>
+<h4>History and alerts</h4>
+<ul><li>Daily history lost part of each day once it was 35 days old. NetPulse now keeps the whole day, and rebuilds the affected days during the first nightly maintenance after the update (#2528).</li><li>The WAN 24 h total no longer counts time without data. One hour at 8 Mbps could show as 86.4 GB instead of 3.6 GB (#2532).</li><li>Alerts that were open when the server restarted now close when the problem ends (#2529).</li></ul>
+<h4>Also fixed</h4>
+<ul><li>The firmware alert reported by an agent no longer repeats every five minutes (#2514).</li><li>An expired share link shows its message instead of raw text keys (#2536).</li><li>The port traffic history, the AdGuard client list and the update history show an error with a retry button when they cannot load. They looked empty before (#2537).</li><li>The spectrum chart in Channels draws each network over the channels it really uses. Wide 5 GHz networks were off position and 2.4 GHz ones looked too narrow (#2527).</li><li>The access point order in Channels stays the same between refreshes (#2526).</li><li>Fixes in the collector installer (#2525).</li></ul>
+<h4>Thanks</h4>
+<ul><li><strong>@Bann-DEV</strong> for finding and fixing the SSH port problem in #2545.</li><li><strong>@abhaykrishnan44</strong> for reporting the broken arm64 image in #2550 and finding its cause.</li></ul>
+<p>The complete list of changes is in the <a href="https://netpulse.cloudless.club/changelog">changelog</a>.</p>
+  </div>
+</details>
+<details class="changelog-entry">
   <summary><span class="changelog-tag">v2.61.0</span><span class="changelog-arrow" aria-hidden="true">▾</span></summary>
   <div class="changelog-body">
 <h3>NetPulse 2.61.0</h3>
