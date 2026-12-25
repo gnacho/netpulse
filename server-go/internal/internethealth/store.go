@@ -98,8 +98,6 @@ CREATE TABLE IF NOT EXISTS internet_traces (
   up INTEGER NOT NULL,
   trace TEXT NOT NULL
 );
--- De un análisis de ruta que nunca llegó a escribir nada (#343).
-DROP TABLE IF EXISTS path_results;
 `
 
 // NewStore crea el store, aplica el esquema y retoma el corte abierto.

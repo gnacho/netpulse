@@ -71,7 +71,6 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/tlsmode"
 	"github.com/gnacho/netpulse/server-go/internal/updater"
 	"github.com/gnacho/netpulse/server-go/internal/webhook"
-	"github.com/gnacho/netpulse/server-go/internal/wifisle"
 )
 
 // Timeouts de http.Server (issue #210): ReadTimeout/WriteTimeout acotan una
@@ -290,10 +289,6 @@ func run() error {
 		// con 397.230 buckets escritos que nada leía.
 		log.Printf("[netpulse] no collector sidecar configured (COLLECTOR_DB unset): collector series will not be served")
 	}
-	if err := wifisle.EnsureSchema(dbHandle); err != nil {
-		return fmt.Errorf("wifi sle schema: %w", err)
-	}
-	wifiSLE := wifisle.NewStore(dbHandle)
 	// Baselines por hora de la semana (#333/#2291): el poller las alimenta y
 	// GET /api/baselines las publica. Sin consumidor de alertas todavía.
 	baseStore := baselines.NewStore(dbHandle)
@@ -886,7 +881,6 @@ func run() error {
 		EnrollStore:      enrollStore,
 		CollectorReader:  collReader,
 		Baselines:        baseStore,
-		WiFiSLE:          wifiSLE,
 		ConfigBackup:     cfgBackup,
 		Firmware:         fwStore,
 		FirmwareReleases: fwReleases,

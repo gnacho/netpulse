@@ -3513,12 +3513,6 @@
     "suppressedBy": "Suprimida por {{router}}",
     "suppressedHint": "Esta alerta está suprimida porque un router padre está offline."
   },
-  "wifiSle": {
-    "title": "WiFi SLE",
-    "connectTime": "Conexion",
-    "dhcpSuccess": "DHCP",
-    "dnsLatency": "DNS"
-  },
   "help": {
     "title": "Guía rápida",
     "subtitle": "Los recorridos de las tareas que necesita un admin el primer día, citando los botones tal y como están en la app.",

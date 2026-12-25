@@ -52,7 +52,6 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/staticspa"
 	"github.com/gnacho/netpulse/server-go/internal/tlsmode"
 	"github.com/gnacho/netpulse/server-go/internal/updater"
-	"github.com/gnacho/netpulse/server-go/internal/wifisle"
 )
 
 // Version es la versión del backend (app.js:18). Es una var (no const) para
@@ -119,8 +118,6 @@ type Deps struct {
 	Baselines *baselines.Store
 	// Presence: personas y presencia (#336). nil → sin presencia.
 	Presence *presence.Store
-	// WiFiSLE: WiFi Service Level Expectations (#342). nil → sin SLEs.
-	WiFiSLE *wifisle.Store
 	// ChannelPlan: scans pasivos y recomendaciones de canal (#452).
 	ChannelPlan *channelplan.Store
 	// ConfigBackup: snapshots UCI de NetGrip (#34). nil → sin backup.
@@ -291,8 +288,6 @@ type server struct {
 	// Presence: personas y presencia (#336). nil = sin presencia.
 	presence *presence.Store
 
-	// WiFiSLE: WiFi Service Level Expectations (#342). nil = sin SLEs.
-	wifiSLE *wifisle.Store
 	// ChannelPlan: scans pasivos y recomendaciones de canal (#452).
 	channelPlan *channelplan.Store
 
@@ -342,7 +337,6 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 		collectorReader: d.CollectorReader,
 		baselines:       d.Baselines,
 		presence:        d.Presence,
-		wifiSLE:         d.WiFiSLE,
 		channelPlan:     d.ChannelPlan,
 		configBackup:    d.ConfigBackup,
 		firmware:        d.Firmware,
@@ -523,8 +517,6 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	mux.HandleFunc("GET /api/baselines", s.handleBaselines)
 	mux.HandleFunc("GET /api/presence", s.handlePresenceStatus)
 	mux.HandleFunc("GET /api/presence/people", s.handlePresencePeople)
-	mux.HandleFunc("GET /api/wifi-sles", s.handleWiFiSLESummary)
-	mux.HandleFunc("GET /api/wifi-sles/series", s.handleWiFiSLESeries)
 	s.registerChannelPlanRoutes(mux)
 	s.registerFirmwareRoutes(mux)
 	s.registerSwitchFirmwareRoutes(mux) // #2354

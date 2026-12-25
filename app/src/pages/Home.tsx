@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { CollectorCharts } from '@/components/CollectorCharts'
-import { WiFiSLECard } from '@/components/WiFiSLECard'
 import { AdGuardCard, WireGuardCard } from '@/sections/GatewayServices'
 import { HeroStrip } from '@/sections/HeroStrip'
 import { InternetHealth } from '@/sections/InternetHealth'
@@ -12,7 +11,7 @@ import { useNetPulse } from '@/data/DataProvider'
 import { useServicesVisibility } from '@/hooks/useServicesVisibility'
 
 /** Página Resumen `/` (home.md). Layout #965: hero compacto + alertas 50/50,
- *  tráfico WAN a todo lo ancho, flota, collector, SLEs y los servicios del
+ *  tráfico WAN a todo lo ancho, flota, collector y los servicios del
  *  gateway (AdGuard/WireGuard) AL FINAL. */
 export default function Home() {
   const { isDemo, adguard, wireguard } = useNetPulse()
@@ -58,13 +57,7 @@ export default function Home() {
           <CollectorCharts />
         </div>
       )}
-      {/* ⑤ WiFi SLEs (#342): Service Level Expectations por router */}
-      {!isDemo && (
-        <div className="lg:col-span-12">
-          <WiFiSLECard />
-        </div>
-      )}
-      {/* ⑥ Servicios del gateway (AdGuard/WireGuard) AL FINAL, span 6/12
+      {/* ⑤ Servicios del gateway (AdGuard/WireGuard) AL FINAL, span 6/12
           según cuántos sean visibles */}
       {serviceCards.map((c) => (
         <div key={c.id} className={serviceSpan}>
