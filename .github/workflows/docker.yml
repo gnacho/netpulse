@@ -1,8 +1,8 @@
 name: docker
 
 # Docker image pipeline (optional install path, docs/docker.md).
-#  - pull_request: builds the server image on amd64 to keep the Dockerfile
-#    honest; publishes nothing.
+#  - pull_request: builds the server image on both platforms to keep the
+#    Dockerfile honest; publishes nothing.
 #  - v* tag: builds linux/amd64 + linux/arm64 and pushes to GHCR, tagged
 #    semver + latest. The workflow is identical on forks and upstream:
 #    images land under ghcr.io/<owner>/<repo> from github.repository, and
@@ -75,7 +75,7 @@ jobs:
             } >> "$GITHUB_OUTPUT"
           else
             echo "version=0.0.0-pr" >> "$GITHUB_OUTPUT"
-            echo "platforms=linux/amd64" >> "$GITHUB_OUTPUT"
+            echo "platforms=linux/amd64,linux/arm64" >> "$GITHUB_OUTPUT"
             echo "push=false" >> "$GITHUB_OUTPUT"
             echo "tags=$IMAGE:pr-validation" >> "$GITHUB_OUTPUT"
           fi
