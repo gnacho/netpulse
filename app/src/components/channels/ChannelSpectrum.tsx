@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
+import { SKIRT_REACH, coveredSlots, netSpan, spanAmp } from './spectrumGeometry'
 
 // ChannelSpectrum (#1070): cascada de ocupación por canal dibujada en canvas
 // (campanas gaussianas con degradado, réplica del channel analysis de LuCI
 // pero con los tokens de NetPulse y eje de frecuencia real). Incluye la
-// franja de calor de ocupación bajo el gráfico. Las campanas usan SIEMPRE
-// frecuencias reales (channelFreq); el ancho es el real de la red propia y
-// 20 MHz para vecinas (el scan no reporta ancho, follow-up de #1070).
+// franja de calor de ocupación bajo el gráfico. Qué canales ocupa cada red
+// lo decide spectrumGeometry.ts, para el dibujo, el ratón y la franja (#2527).
 
 export interface SpectrumNet {
   key: string // bssid + canal (id estable)
@@ -131,7 +131,7 @@ export function ChannelSpectrum({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const heatRef = useRef<HTMLCanvasElement>(null)
-  const geomRef = useRef<{ x: (ch: number) => number; y: (d: number) => number; topDbm: number; botDbm: number } | null>(null)
+  const geomRef = useRef<{ x: (n: SpectrumNet) => number; y: (d: number) => number; topDbm: number; botDbm: number } | null>(null)
   // Red bajo el cursor (#1214): sombreada al pasar por encima; draw se
   // invoca a mano cuando cambia para que el brillo siga al raton.
   const hoverKeyRef = useRef<string | null>(null)
@@ -179,6 +179,12 @@ export function ChannelSpectrum({
         if (i < 0) return PAD.l
         return PAD.l + slotW * (i + 0.5)
       }
+      const spanOf = (n: SpectrumNet) => netSpan(band, bandChs, n.channel, n.widthMhz)
+      // Centro de lo que ocupa la red, que no siempre es su canal principal.
+      const xnet = (n: SpectrumNet) => {
+        const sp = spanOf(n)
+        return sp ? PAD.l + (slotW * (sp.from + sp.to)) / 2 : xch(n.channel)
+      }
       // #1214: eje Y ADAPTATIVO. Con la escala fija -25..-95 y un entorno
       // real de -50..-95, media gráfica era espacio muerto y las débiles
       // quedaban aplastadas en el suelo. La escala ahora se ajusta a lo que
@@ -197,7 +203,7 @@ export function ChannelSpectrum({
         if (topDbm - botDbm < 30) botDbm = Math.max(-105, topDbm - 30)
       }
       const y = (dbm: number) => PAD.t + ((topDbm - dbm) / (topDbm - botDbm)) * plotH
-      geomRef.current = { x: xch, y, topDbm, botDbm }
+      geomRef.current = { x: xnet, y, topDbm, botDbm }
       const baseline = y(botDbm)
       g.clearRect(0, 0, w, h)
       g.font = CANVAS_FONT
@@ -221,13 +227,12 @@ export function ChannelSpectrum({
       // Zona recomendada (bloque del canal sugerido): comparar contra el
       // canal REAL del radio, no contra una red propia cualquiera (#1214).
       if (suggested > 0 && suggested !== currentChannel && slotOf(suggested) >= 0) {
-        const halfSlots = Math.max((widthMhz > 0 ? widthMhz : 20) / 20, 1) / 2
-        const i = slotOf(suggested)
+        const zone = netSpan(band, bandChs, suggested, widthMhz)!
         g.fillStyle = 'rgba(52,211,153,0.08)'
-        g.fillRect(PAD.l + slotW * (i - halfSlots + 0.5), PAD.t, slotW * halfSlots * 2, plotH)
+        g.fillRect(PAD.l + slotW * zone.from, PAD.t, slotW * (zone.to - zone.from), plotH)
         g.fillStyle = colors.ok
         g.textAlign = 'center'
-        const lx = Math.min(Math.max(xch(suggested), PAD.l + 60), w - PAD.r - 60)
+        const lx = Math.min(Math.max(PAD.l + (slotW * (zone.from + zone.to)) / 2, PAD.l + 60), w - PAD.r - 60)
         g.fillText(`★ ${tSuggest} · ${suggested}`, lx, PAD.t - 8)
       }
 
@@ -265,38 +270,24 @@ export function ChannelSpectrum({
         g.fillText(String(c), PAD.l + slotW * (i + 0.5), h - 10)
       }
 
-      // Redes como campanas de techo plano (#1214): techo plano a su señal
-      // con subida y caída curvas (pelín de curva), huella visual acotada
-      // por slot. Las gaussianas 1.35x se fundían en una sopa y los
-      // trapecios afilados quedaban rígidos.
+      // Redes de techo plano a su señal con lados curvos (#1214). El techo
+      // cubre los canales que la red ocupa de verdad (#2527).
       const visible = nets.filter((n) => !hidden.has(n.key))
       for (const n of visible) {
-        if (n.channel <= 0 || slotOf(n.channel) < 0) continue
-        const xc = xch(n.channel)
-        // #1214, el diseño final pedido ("los valores de OpenWrt con un
-        // pelín de curva"): la geometría del análisis de canales de LuCI -
-        // techo plano que cubre el rango del canal (0.5 slot por lado a
-        // 20 MHz, escala con el ancho anunciado) y faldones de ~1.5 slots -
-        // pero con subida y caída curvas en vez de rectas. TODAS las redes
-        // a su altura real: las propias fuertes (-20/-54, la malla cercana)
-        // son capuchas en el techo como el "Local Interface" de LuCI, y las
-        // débiles (-80..-100) bultos visibles gracias al fondo en -100.
-        const topHalf = (0.5 * slotW * Math.max(n.widthMhz, 20)) / 20
-        const sigma = 0.75 * slotW
-        const reach = topHalf + 1.5 * slotW
+        const span = spanOf(n)
+        if (!span) continue
         // #1214: clamp a AMBOS lados. Sin el inferior, una red < -100
         // dBm ponía el pico bajo la línea base y la campana salía
         // INVERTIDA (borde en la base, centro colgando del canvas).
         const sig = Math.max(botDbm, Math.min(n.signal, topDbm))
         const peak = y(sig)
         g.beginPath()
-        for (let d = -reach; d <= reach; d += 1) {
-          const fall = Math.max(Math.abs(d) - topHalf, 0)
-          const amp = Math.exp(-(fall * fall) / (sigma * sigma))
-          const yy = baseline - (baseline - peak) * amp
-          if (d <= -reach) g.moveTo(xc + d, yy)
-          else g.lineTo(xc + d, yy)
-        }
+        const x0 = PAD.l + slotW * Math.max(span.from - SKIRT_REACH, span.segFrom)
+        const x1 = PAD.l + slotW * Math.min(span.to + SKIRT_REACH, span.segTo)
+        g.moveTo(x0, baseline)
+        for (let x = x0; x < x1; x += 1) g.lineTo(x, baseline - (baseline - peak) * spanAmp(span, (x - PAD.l) / slotW))
+        g.lineTo(x1, baseline - (baseline - peak) * spanAmp(span, (x1 - PAD.l) / slotW - 1e-9))
+        g.lineTo(x1, baseline)
         g.closePath()
         const dimmed = (selected && selected !== n.key) || (focus != null && n.channel !== focus)
         const hovered = hoverKeyRef.current === n.key
@@ -332,7 +323,7 @@ export function ChannelSpectrum({
           .sort((a, b) => Number(b.own ?? false) - Number(a.own ?? false) || b.signal - a.signal)
         const rows: { px: number; py: number }[][] = [[], []]
         for (const n of labelables) {
-          const px = Math.min(Math.max(xch(n.channel), PAD.l + 42), w - PAD.r - 42)
+          const px = Math.min(Math.max(xnet(n), PAD.l + 42), w - PAD.r - 42)
           const peakY = y(Math.max(botDbm, Math.min(n.signal, topDbm)))
           for (const rowIdx of [0, 1]) {
             const py = peakY - 8 - rowIdx * 13
@@ -362,7 +353,7 @@ export function ChannelSpectrum({
           if (n.channel <= 0 || labeled.has(n.key) || hidden.has(n.key)) continue
           const slot = slotOf(n.channel)
           if (slot < 0) continue
-          const px = Math.min(Math.max(xch(n.channel), PAD.l + 36), w - PAD.r - 36)
+          const px = Math.min(Math.max(xnet(n), PAD.l + 36), w - PAD.r - 36)
           const rowIdx = slot % 3
           if (floorRows[rowIdx]!.some((q) => Math.abs(q.px - px) < slotW * 0.9)) continue
           const py = baseline - 8 - rowIdx * 11
@@ -407,22 +398,23 @@ export function ChannelSpectrum({
           [0.62, '#f5c26b'],
           [1, '#ef6b5b'],
         ]
-        const barW = hw / Math.max(bandChs.length, 1)
-        // #1214: dos arreglos para entornos limpios. (1) El solapamiento es
-        // físico: una red de 20 MHz en el 6 tapa del 4 al 8, así que su
-        // potencia se reparte por todos los slots que cubre su ancho (no
-        // solo el canal sintonizado - antes la franja estaba a rayas).
+        // Misma rejilla que el gráfico de arriba.
+        const barW = (hw - PAD.l - PAD.r) / Math.max(bandChs.length, 1)
+        hg.beginPath()
+        hg.roundRect(PAD.l, 0, hw - PAD.l - PAD.r, hh, 6)
+        hg.clip()
+        // #1214: dos arreglos para entornos limpios. (1) La potencia de una
+        // red cuenta en todos los canales que ocupa, no solo en el suyo.
         // (2) Escala RELATIVA a la vista: la absoluta arrancaba en -92 dBm
         // y con vecinos a -85..-97 todo quedaba gris ("todos los canales
         // en gris"). La congestión absoluta ya la dice el chip del panel.
         const sums: number[] = bandChs.map(() => 0)
         for (const n of visible) {
           if (n.own) continue
-          const i = slotOf(n.channel)
-          if (i < 0) continue
-          const half = Math.max(1, Math.round((n.widthMhz > 0 ? n.widthMhz : 20) / 10))
+          const span = spanOf(n)
+          if (!span) continue
           const p = Math.pow(10, n.signal / 10)
-          for (let k = Math.max(0, i - half); k <= Math.min(bandChs.length - 1, i + half); k++) {
+          for (const k of coveredSlots(span)) {
             sums[k]! += p
           }
         }
@@ -456,7 +448,7 @@ export function ChannelSpectrum({
           } else {
             hg.fillStyle = mixHex(c1[1], c2[1], tt2)
           }
-          hg.fillRect(i * barW + 1, 0, barW - 2, hh)
+          hg.fillRect(PAD.l + i * barW + 1, 0, barW - 2, hh)
           hg.globalAlpha = 1
         }
       }
@@ -472,7 +464,7 @@ export function ChannelSpectrum({
       ro.disconnect()
       mo.disconnect()
     }
-  }, [band, nets, suggested, widthMhz, hidden, selected, focus, tSuggest, tDfs, tActual, tDbm])
+  }, [band, currentChannel, nets, suggested, widthMhz, hidden, selected, focus, tSuggest, tDfs, tActual, tDbm])
 
   const onMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const geom = geomRef.current
@@ -484,31 +476,24 @@ export function ChannelSpectrum({
     if (bandChs.length === 0) return
     const plotW = r.width - PAD.l - PAD.r
     const slotW = plotW / bandChs.length
-    const slotIdx = Math.min(Math.max(Math.floor((mx - PAD.l) / slotW), 0), bandChs.length - 1)
-    const ch = bandChs[slotIdx]!
+    const pos = Math.min(Math.max((mx - PAD.l) / slotW, 0), bandChs.length)
     // #1214: hit-test con la Y del cursor. Las campanas se anidan (una red
     // debil dentro de una grande en el mismo canal): el cursor cerca del
     // suelo esta DENTRO de la pequena y debe elegir a ella, no a la
     // dominante. Regla de graficos por capas: gana la campana mas interior
     // (curva mas baja) que contenga el punto; por encima de todas, la mas
-    // fuerte a igual distancia de canal.
+    // fuerte de las que ocupan ese canal.
     const baseline = geom.y(geom.botDbm)
     const my = Math.min(e.clientY - r.top, baseline)
     let best: SpectrumNet | null = null
     let bestV = -Infinity
     let fb: SpectrumNet | null = null
-    let fbD = Infinity
     for (const n of nets) {
       if (hidden.has(n.key)) continue
-      const i = bandChs.indexOf(n.channel)
-      if (i < 0) continue
-      const d = Math.abs(n.channel - ch)
-      if (d > 1) continue
-      const xc = PAD.l + slotW * (i + 0.5)
-      const topHalf = (0.5 * slotW * Math.max(n.widthMhz, 20)) / 20
-      const sigma = 0.75 * slotW
-      const fall = Math.max(Math.abs(mx - xc) - topHalf, 0)
-      const amp = Math.exp(-(fall * fall) / (sigma * sigma))
+      const span = netSpan(band, bandChs, n.channel, n.widthMhz)
+      if (!span) continue
+      const amp = spanAmp(span, pos)
+      if (amp < 0.05) continue
       const peak = geom.y(Math.max(geom.botDbm, Math.min(n.signal, geom.topDbm)))
       const v = baseline - (baseline - peak) * amp
       if (v <= my) {
@@ -518,15 +503,12 @@ export function ChannelSpectrum({
           bestV = v
           best = n
         }
-      } else if (fb == null || d < fbD || (d === fbD && n.signal > fb.signal)) {
-        // Fallback si el cursor esta por encima de todas: mas cercana, y a
-        // igual distancia la mas fuerte.
-        fbD = d
+      } else if (fb == null || n.signal > fb.signal) {
         fb = n
       }
     }
     if (best == null) best = fb
-    onHover(best, geom.x(best?.channel ?? ch), geom.y(best?.signal ?? DBM_BOTTOM))
+    onHover(best, best ? geom.x(best) : 0, best ? geom.y(best.signal) : 0)
     const hk = best?.key ?? null
     if (hk !== hoverKeyRef.current) {
       hoverKeyRef.current = hk
