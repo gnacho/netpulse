@@ -982,6 +982,12 @@ func (l *Live) polledFromAgent(cfg RouterConfig, p *probe.Payload) *routerPolled
 	if out.multiWan == nil && cached != nil {
 		out.multiWan = cached.multiWan
 	}
+	// Modems (#2408): the agent reads the modem on its own slower cadence, so
+	// most pushes carry no section and the last one is kept with its time.
+	out.modems, out.modemsAt = capModems(p.Data.Modems), p.Ts*1000
+	if out.modems == nil && cached != nil {
+		out.modems, out.modemsAt = cached.modems, cached.modemsAt
+	}
 	// Workloads (#2227): the nested guests a hypervisor-class pusher
 	// reports. Structural census data like multiWan, so the same
 	// anti-blink rule: a push without the section recycles the last good
@@ -1192,7 +1198,8 @@ func (l *Live) polledFromAgent(cfg RouterConfig, p *probe.Payload) *routerPolled
 	}
 	l.extrasCache[cfg.ID] = &extrasSnapshot{ports: out.ports, radios: out.radios,
 		wireless: out.wireless, fdb: out.fdb, fdbVlans: out.fdbVlans, networks: out.networks, netIfaces: out.netIfaces, wifiNet: out.wifiNet, wirelessSide: out.wirelessSide, luci: out.luci, system: sysSnap, systemKind: sysSnapKind, lldp: lldpSnap,
-		clientBw: out.clientBw, vlans: out.vlans, multiWan: out.multiWan, uplinkDevs: out.uplinkDevs, workloads: out.workloads}
+		clientBw: out.clientBw, vlans: out.vlans, multiWan: out.multiWan, uplinkDevs: out.uplinkDevs, workloads: out.workloads,
+		modems: out.modems, modemsAt: out.modemsAt}
 	l.mu.Unlock()
 
 	// Solo con un payload NUEVO alimentamos las series y el monitor de
@@ -1220,6 +1227,9 @@ func (l *Live) polledFromAgent(cfg RouterConfig, p *probe.Payload) *routerPolled
 		// delta sea el intervalo real entre pushes del agente.
 		if samples, source, ok := resolveClientBwSources(cfg.ID, out.wireless, out.clientBw); ok {
 			l.recordClientBwSamples(cfg.ID, time.Unix(p.Ts, 0), samples, source)
+		}
+		if len(p.Data.Modems) > 0 {
+			l.recordModemSamples(cfg.ID, out.modems, time.Unix(p.Ts, 0))
 		}
 		l.portMon.Observe(cfg.ID, linkPorts(out.ports), l.engine)
 	}

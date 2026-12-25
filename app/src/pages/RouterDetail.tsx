@@ -17,6 +17,7 @@ import { RouterClients } from '@/components/routers/RouterClients'
 import { RouterDetailHeader } from '@/components/routers/RouterDetailHeader'
 import { RouterInfo } from '@/components/routers/RouterInfo'
 import { RouterPerformance } from '@/components/routers/RouterPerformance'
+import { ModemPanel } from '@/components/routers/ModemPanel'
 import { MultiWanPanel } from '@/components/routers/MultiWanPanel'
 import { EnrollCodeBox, type EnrollCodeData } from '@/components/routers/EnrollCodeBox'
 import { WorkloadsPanel } from '@/components/routers/WorkloadsPanel'
@@ -402,6 +403,11 @@ export default function RouterDetail() {
       {(detail?.multiWan?.uplinks?.length ?? 0) >= 2 && detail?.multiWan && (
         <MultiWanPanel info={detail.multiWan} />
       )}
+
+      {/* #2408: la línea móvil, si la unidad lleva módem. */}
+      {detail?.modems?.map((m) => (
+        <ModemPanel key={m.name} routerId={router.id} modem={m} readAt={detail.modemsAt} />
+      ))}
 
       {/* Las cargas anidadas de un host clase hipervisor (#2227): el censo
           que su pusher empuja, en el detalle - nunca clientes del grafo. */}

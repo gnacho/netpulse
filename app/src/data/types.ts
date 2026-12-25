@@ -661,6 +661,61 @@ export interface MultiWanInfo {
   uplinks: MultiWanUplink[]
 }
 
+/** Signal of one technology of a mobile modem (#2408). A missing figure was
+ *  not reported: 0 dB of SINR is a real reading. */
+export interface ModemSignal {
+  /** Only in 5G: NSA (on top of LTE) or SA. */
+  mode?: string
+  band?: number
+  arfcn?: number
+  pci?: number
+  widthMhz?: number
+  rsrpDbm?: number
+  rsrqDb?: number
+  sinrDb?: number
+  rssiDbm?: number
+}
+
+export interface ModemCarrier {
+  rat?: string
+  /** PCC (the main one) or SCC. */
+  role?: string
+  arfcn?: number
+  pci?: number
+  widthMhz?: number
+  /** Granted by the operator but idle when false. */
+  active: boolean
+}
+
+export interface ModemInfo {
+  name: string
+  state?: string
+  /** As the modem names it: "LTE", "5G-NSA". */
+  rat?: string
+  manufacturer?: string
+  model?: string
+  firmware?: string
+  simName?: string
+  attached: boolean
+  apn?: string
+  pinEnabled: boolean
+  simBlocked?: string
+  tempC?: number
+  /** The modem slows itself down because it is hot. */
+  thermalMitigated: boolean
+  roaming: boolean
+  operator?: string
+  serving?: { lte?: ModemSignal; nr?: ModemSignal }
+  carriers?: ModemCarrier[]
+}
+
+/** One moment of the signal history. ts in epoch ms. */
+export interface ModemPoint {
+  ts: number
+  lte?: ModemSignal
+  nr?: ModemSignal
+}
+
 /** One nested guest of a hypervisor-class host (#2227). id is a stable
  *  workload UID - never a list index - so the row survives a reordering
  *  push. kind/state arrive normalized by the producer; unrecognized

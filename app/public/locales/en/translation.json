@@ -1500,6 +1500,40 @@
       "planPct": "{{pct}} % of plan",
       "speedtestServer": "server {{name}}"
     },
+    "modem": {
+      "title": "Mobile connection",
+      "connected": "Connected",
+      "disconnected": "No connection",
+      "roaming": "Roaming",
+      "readAt": "read {{ago}}",
+      "stale": "These figures are from {{ago}}. The modem has not been read since.",
+      "simBlocked": "The SIM is blocked: {{reason}}",
+      "thermal": "The modem is slowing itself down because it is hot.",
+      "noSignal": "The modem reports no cell right now.",
+      "quality": {
+        "excellent": "Excellent",
+        "good": "Good",
+        "fair": "Fair",
+        "weak": "Weak"
+      },
+      "carriers": "Carriers",
+      "primary": "main",
+      "inactive": "idle",
+      "metric": "Measure",
+      "range": "Time range",
+      "width": "Bandwidth",
+      "metricHint": {
+        "rsrpDbm": "Signal strength. The closer to zero, the better.",
+        "sinrDb": "How clean the signal is. The higher, the better.",
+        "rsrqDb": "Signal quality, which drops when the cell is busy. The closer to zero, the better.",
+        "rssiDbm": "All the power received on the channel, noise included.",
+        "widthMhz": "Bandwidth of the active carriers together."
+      },
+      "noHistory": "No history yet. It fills in as the unit reads the modem.",
+      "historyAria": "Signal history of the mobile connection",
+      "model": "Modem",
+      "temperature": "Temperature"
+    },
     "multiWan": {
       "title": "Internet connections",
       "modeOff": "Not managed",

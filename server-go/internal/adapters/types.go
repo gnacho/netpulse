@@ -977,6 +977,10 @@ type RouterDetail struct {
 	// Discovery: estado y override de descubrimiento de clientes por red lógica
 	// de OpenWrt (o dispositivo Linux de respaldo). nil si aún no hay sondeo.
 	Discovery []DiscoveryIface `json:"discovery,omitempty"`
+	// Modems (#2408): mobile modems of the unit, as last read at ModemsAt
+	// (epoch ms). Absent on a unit without one.
+	Modems   []ModemInfo `json:"modems,omitempty"`
+	ModemsAt int64       `json:"modemsAt,omitempty"`
 	// Workloads (#2227): the nested guests a hypervisor-class host runs,
 	// straight from its pusher's `workloads` section - census for the
 	// detail page, never clients or graph nodes. nil = the unit never

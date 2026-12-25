@@ -7,6 +7,9 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+### Added
+- Mobile connection panel on the detail page of a unit with a modem managed by `wwand`: signal of LTE and 5G apart (RSRP, SINR, RSRQ, RSSI), the carriers in use with their band and total bandwidth, and the history of each figure for up to a year. Readings are kept for 30 days and then as one average per day. No SIM or device identifier is read or stored (#2408).
+
 ## [2.61.0] - 2026-12-24
 
 ### Added

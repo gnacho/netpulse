@@ -1165,6 +1165,40 @@
       "planPct": "占套餐 {{pct}}%",
       "speedtestServer": "服务器 {{name}}"
     },
+    "modem": {
+      "title": "移动连接",
+      "connected": "已连接",
+      "disconnected": "未连接",
+      "roaming": "漫游",
+      "readAt": "读取于 {{ago}}",
+      "stale": "这些数据来自 {{ago}}，此后未再读取调制解调器。",
+      "simBlocked": "SIM 卡已锁定：{{reason}}",
+      "thermal": "调制解调器因过热正在降速。",
+      "noSignal": "调制解调器目前未报告任何小区。",
+      "quality": {
+        "excellent": "极好",
+        "good": "良好",
+        "fair": "一般",
+        "weak": "较弱"
+      },
+      "carriers": "载波",
+      "primary": "主载波",
+      "inactive": "空闲",
+      "metric": "指标",
+      "range": "时间范围",
+      "width": "带宽",
+      "metricHint": {
+        "rsrpDbm": "信号强度，越接近零越好。",
+        "sinrDb": "信号的纯净程度，越高越好。",
+        "rsrqDb": "信号质量，小区繁忙时会下降，越接近零越好。",
+        "rssiDbm": "信道上接收到的全部功率，包括噪声。",
+        "widthMhz": "所有活动载波的带宽总和。"
+      },
+      "noHistory": "暂无历史记录。设备读取调制解调器后会逐渐填充。",
+      "historyAria": "移动连接的信号历史",
+      "model": "调制解调器",
+      "temperature": "温度"
+    },
     "multiWan": {
       "title": "互联网连接",
       "modeOff": "未托管",
