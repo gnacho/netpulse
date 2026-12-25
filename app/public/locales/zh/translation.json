@@ -66,6 +66,7 @@
     "integrations": "集成"
   },
   "common": {
+    "loadError": "无法加载数据。",
     "ago": {
       "s": "{{n}} 秒前",
       "min": "{{n}} 分钟前",

@@ -6,6 +6,7 @@ import { BadgeCheck, CalendarClock, Check, ChevronDown, ChevronRight, ChevronUp,
 import type { LucideIcon } from 'lucide-react'
 import Integrations from './Integrations'
 import SnmpCommunityField from '@/components/routers/SnmpCommunityField'
+import { LoadError } from '@/components/LoadError'
 import { DeviceNameOrderCard } from '@/components/DeviceNameOrderCard'
 import { HealthRing } from '@/components/HealthRing'
 import { KnownMacsManager } from '@/components/KnownMacsManager'
@@ -5553,16 +5554,18 @@ interface UpdateHistoryRow {
 function UpdateHistoryCard() {
   const { t } = useTranslation()
   const [rows, setRows] = useState<UpdateHistoryRow[] | null>(null)
+  const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
 
   const load = useCallback(async () => {
+    setFailed(false)
     try {
       const res = await fetch('/api/updates/history')
-      if (!res.ok) return
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const json = (await res.json()) as { history?: UpdateHistoryRow[] }
       setRows(json.history ?? [])
     } catch {
-      /* sin historial: la tarjeta muestra el estado vacío */
+      setFailed(true)
     }
   }, [])
 
@@ -5602,7 +5605,7 @@ function UpdateHistoryCard() {
             <h3 className="text-sm font-semibold text-text-primary">{t('update.history.title')}</h3>
             <p className="text-xs text-text-muted">
               {rows === null
-                ? t('settings.about.checking')
+                ? t(failed ? 'common.loadError' : 'settings.about.checking')
                 : last
                   ? t('update.history.summary', { count, date: relTimeFromTs(last.ts) ?? new Date(last.ts).toLocaleString(), status: statusLabel(last.status) })
                   : t('update.history.empty')}
@@ -5634,7 +5637,9 @@ function UpdateHistoryCard() {
 
       {open && (
         <div className="mt-3" id="update-history-details">
-          {rows === null ? (
+          {failed ? (
+            <LoadError onRetry={() => void load()} />
+          ) : rows === null ? (
             <p className="text-xs text-text-muted">{t('settings.about.checking')}</p>
           ) : rows.length === 0 ? (
             <p className="text-xs text-text-secondary">{t('update.history.empty')}</p>

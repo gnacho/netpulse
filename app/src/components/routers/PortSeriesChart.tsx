@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
+import { LoadError } from '@/components/LoadError'
 import { SectionHeader } from '@/components/SectionHeader'
 import type { EthPort } from '@/components/routers/routerExtras'
 import { portPeerLabel } from '@/components/routers/routerExtras'
@@ -170,6 +171,10 @@ export function PortSeriesChart({
   const [portFilter, setPortFilter] = useState<PortFilter>('all')
   const [data, setData] = useState<PortPoint[]>([])
   const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  // Solo cuenta la última petición: al cambiar rápido de puerto o de rango, una
+  // respuesta atrasada pisaba a la buena.
+  const reqRef = useRef(0)
   // #1762: día de inicio del ciclo de facturación, recordado por navegador.
   const [cycleDay, setCycleDayState] = useState<number>(() => {
     const v = Number(localStorage.getItem(CYCLE_DAY_KEY))
@@ -217,23 +222,24 @@ export function PortSeriesChart({
 
   const fetchData = useCallback(async () => {
     if (!portId) return
+    const req = ++reqRef.current
     setLoading(true)
+    setFailed(false)
     try {
       const now = Math.floor(Date.now() / 1000)
       const from = now - rangeToSeconds(range)
       // #1762: explícito aunque el default ya saldría daily, por si cambia Resolution().
       const extra = range === '12m' ? '&resolution=daily' : ''
       const res = await fetch(`/api/routers/${encodeURIComponent(routerId)}/ports/${encodeURIComponent(portId)}/series?from=${from}&to=${now}${extra}`)
-      if (res.ok) {
-        const json: PortSeriesResponse = await res.json()
-        setData(json.points ?? [])
-      } else {
-        setData([])
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const json: PortSeriesResponse = await res.json()
+      if (req === reqRef.current) setData(json.points ?? [])
     } catch {
+      if (req !== reqRef.current) return
       setData([])
+      setFailed(true)
     } finally {
-      setLoading(false)
+      if (req === reqRef.current) setLoading(false)
     }
   }, [routerId, portId, range])
 
@@ -447,6 +453,11 @@ export function PortSeriesChart({
         <div className="mt-2 flex h-44 items-center justify-center rounded-xl border border-border/60 bg-elevated/30 text-caption text-text-muted">
           ...
         </div>
+      ) : failed ? (
+        <LoadError
+          onRetry={() => void fetchData()}
+          className="mt-2 h-44 justify-center rounded-xl border border-border/60 bg-elevated/30"
+        />
       ) : hasData ? (
         <div className="mt-2 h-44 w-full" role="img" aria-label={t('routerDetail.ports.seriesTitle')}>
           <ResponsiveContainer width="100%" height="100%">
