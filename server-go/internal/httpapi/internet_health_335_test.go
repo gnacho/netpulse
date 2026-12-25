@@ -67,13 +67,13 @@ func TestInternetHealthLoop(t *testing.T) {
 			t.Errorf("%s: %d", bad, status)
 		}
 	}
-	if status, _ = call("PUT", "/api/settings/internet-health", `{"enabled":true,"targets":["9.9.9.9"]}`); status != 200 {
+	if status, _ = call("PUT", "/api/settings/internet-health", `{"enabled":true,"targets":["149.112.112.112"]}`); status != 200 {
 		t.Fatalf("save: %d", status)
 	}
-	if got := fmt.Sprint(push("patio", "")["internet"]); !strings.Contains(got, "9.9.9.9") {
+	if got := fmt.Sprint(push("patio", "")["internet"]); !strings.Contains(got, "149.112.112.112") {
 		t.Errorf("new target not sent: %s", got)
 	}
-	call("PUT", "/api/settings/internet-health", `{"enabled":false,"targets":["9.9.9.9"]}`)
+	call("PUT", "/api/settings/internet-health", `{"enabled":false,"targets":["149.112.112.112"]}`)
 	if got := push("patio", ""); got["internet"] != nil {
 		t.Errorf("switched off and still asking: %v", got)
 	}

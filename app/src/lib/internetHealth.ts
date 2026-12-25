@@ -82,11 +82,11 @@ export function demoInternetHealth(hours: number, now = Date.now()): InternetHea
     }),
   })
   return {
-    settings: { enabled: true, targets: ['1.1.1.1', '8.8.8.8'] },
+    settings: { enabled: true, targets: ['1.1.1.1', '9.9.9.9'] },
     hasAgent: true,
     report: {
       lastAt: now, down: false, neverUp: false, outages, step: span / n / 1000,
-      targets: [target('1.1.1.1', 8, 7), target('8.8.8.8', 13, 21)],
+      targets: [target('1.1.1.1', 8, 7), target('9.9.9.9', 13, 21)],
       downtimeS,
     },
   }

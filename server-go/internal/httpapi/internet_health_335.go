@@ -21,7 +21,7 @@ const (
 	internetHealthIntervalS = 60
 )
 
-var internetHealthDefaults = []string{"1.1.1.1", "8.8.8.8"}
+var internetHealthDefaults = []string{"1.1.1.1", "9.9.9.9"}
 
 type internetHealthSettings struct {
 	Enabled bool     `json:"enabled"`

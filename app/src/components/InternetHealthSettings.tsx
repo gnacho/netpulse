@@ -7,7 +7,7 @@ import type { InternetHealth } from '@/lib/internetHealth'
 export function InternetHealthSettings({ onSaved, disabled = false }: { onSaved: () => void; disabled?: boolean }) {
   const { t } = useTranslation()
   const [enabled, setEnabled] = useState(true)
-  const [targets, setTargets] = useState('1.1.1.1, 8.8.8.8')
+  const [targets, setTargets] = useState('1.1.1.1, 9.9.9.9')
   // Without the saved values, saving would write the defaults over them.
   const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
