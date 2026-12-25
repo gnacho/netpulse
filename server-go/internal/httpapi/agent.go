@@ -1793,45 +1793,83 @@ func NetgripLatestVersion() string { return netgripLatest() }
 var (
 	netgripLatestMu    sync.Mutex
 	netgripLatestVer   string
-	netgripLatestAt    time.Time
+	netgripLatestNext  time.Time                   // antes de esto no se vuelve a preguntar
 	netgripLatestFetch = fetchNetgripLatestVersion // sustituible en tests
+	netgripLatestURL   = "https://github.com/gnacho/netgrip/releases/latest"
 )
 
-const netgripLatestTTL = 5 * time.Minute
+const (
+	netgripLatestTTL = 5 * time.Minute
+	// netgripLatestRetry: espera tras un fallo. Sin ella cada fila de agente,
+	// cada check de desactualizado y cada upgrade volvia a preguntar al
+	// instante, y con la cuota agotada NetPulse la mantenia agotada (#2561).
+	netgripLatestRetry = time.Minute
+)
 
+// fetchNetgripLatestVersion lee la ultima release de la redireccion de
+// github.com/<repo>/releases/latest a .../releases/tag/vX. Es la web publica y
+// NO api.github.com a proposito (#2561, mismo motivo que #956): la API anonima
+// tiene cuota de 60 req/h por IP, compartida con todo lo que sale por la misma
+// IP publica (routers NetGrip, app movil).
 func fetchNetgripLatestVersion() string {
-	client := &http.Client{Timeout: 8 * time.Second}
-	req, err := http.NewRequest("GET", "https://api.github.com/repos/gnacho/netgrip/releases/latest", nil)
+	client := &http.Client{
+		Timeout: 8 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	req, err := http.NewRequest(http.MethodHead, netgripLatestURL, nil)
 	if err != nil {
 		return ""
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "netpulse-server")
 	resp, err := client.Do(req)
-	if err != nil || resp.StatusCode != 200 {
-		if resp != nil {
-			resp.Body.Close()
-		}
+	if err != nil {
 		return ""
 	}
-	defer resp.Body.Close()
-	var rel struct {
-		TagName string `json:"tag_name"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&rel); err != nil {
+	resp.Body.Close()
+	if resp.StatusCode < 300 || resp.StatusCode > 399 {
 		return ""
 	}
-	return strings.TrimPrefix(rel.TagName, "v")
+	return tagFromReleaseURL(resp.Header.Get("Location"))
 }
 
+var netgripVersionRe = regexp.MustCompile(`^\d+\.\d+\.\d+([.+-][0-9A-Za-z.+-]*)?$`)
+
+// tagFromReleaseURL saca la version de una URL .../releases/tag/vX; "" si la
+// URL no tiene esa forma o la etiqueta no parece una version.
+func tagFromReleaseURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	const marker = "/releases/tag/"
+	i := strings.LastIndex(u.Path, marker)
+	if i < 0 {
+		return ""
+	}
+	tag := strings.TrimPrefix(u.Path[i+len(marker):], "v")
+	if !netgripVersionRe.MatchString(tag) {
+		return ""
+	}
+	return tag
+}
+
+// netgripLatest devuelve la ultima version conocida. Pregunta como mucho una
+// vez por TTL si va bien y una vez por netgripLatestRetry si falla; tras un
+// fallo sigue sirviendo la ultima version buena.
 func netgripLatest() string {
 	netgripLatestMu.Lock()
 	defer netgripLatestMu.Unlock()
-	if netgripLatestVer != "" && time.Since(netgripLatestAt) < netgripLatestTTL {
+	now := time.Now()
+	if now.Before(netgripLatestNext) {
 		return netgripLatestVer
 	}
 	if v := netgripLatestFetch(); v != "" {
-		netgripLatestVer, netgripLatestAt = v, time.Now()
+		netgripLatestVer = v
+		netgripLatestNext = now.Add(netgripLatestTTL)
+	} else {
+		netgripLatestNext = now.Add(netgripLatestRetry)
 	}
 	return netgripLatestVer
 }
