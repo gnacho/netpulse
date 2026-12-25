@@ -3,6 +3,7 @@
 package webhook
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -222,4 +224,15 @@ func TestCloseConNotifyConcurrentesNoPanic(t *testing.T) {
 	n.Close()
 	close(done)
 	wg.Wait()
+}
+
+// Slack and Discord webhooks carry their secret in the URL.
+func TestTransportErrorDoesNotCarryTheURL(t *testing.T) {
+	cfg := testConfig()
+	cfg.URL = "http://127.0.0.1:1/services/SECRET"
+	n := &Notifier{cfg: cfg, client: &http.Client{Timeout: time.Second}}
+	err := n.sendOnce(context.Background(), "1", []byte("{}"))
+	if err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Fatalf("error = %v", err)
+	}
 }

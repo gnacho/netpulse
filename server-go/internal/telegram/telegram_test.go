@@ -1,7 +1,9 @@
 package telegram
 
 import (
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -244,6 +246,23 @@ func TestRetryAfterFromErr(t *testing.T) {
 		}
 		if ok && dur != time.Duration(tc.wantSecs)*time.Second {
 			t.Errorf("retryAfterFromErr(%q) dur = %v, want %ds", tc.err, dur, tc.wantSecs)
+		}
+	}
+}
+
+type downTransport struct{}
+
+func (downTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("connection refused")
+}
+
+// net/http names the URL in its errors, and the URL has the token.
+func TestSendErrorDoesNotCarryTheToken(t *testing.T) {
+	for _, token := range []string{"123:SECRET", "123:SECRET\x7f"} {
+		n := &Notifier{client: &http.Client{Transport: downTransport{}}}
+		err := n.sendMessage(Config{BotToken: token, ChatID: "1"}, "x", true)
+		if err == nil || strings.Contains(err.Error(), "SECRET") {
+			t.Errorf("error = %v", err)
 		}
 	}
 }
