@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { fmtInt } from '@/data/mock'
 import { useNetPulse } from '@/data/DataProvider'
 import { CountUp } from '@/components/CountUp'
+import { LoadError } from '@/components/LoadError'
 import { StatusPill } from '@/components/StatusPill'
 import { buildAdGuardSeries } from '@/components/routers/routerExtras'
 import { cn } from '@/lib/utils'
@@ -37,27 +38,36 @@ function AdGuardTooltip({
 export function AdGuardPanel() {
   const { t } = useTranslation()
   const reduce = useReducedMotion()
-  const { adguard } = useNetPulse()
+  const { adguard, isDemo } = useNetPulse()
   const [showClients, setShowClients] = useState(false)
   const [clients, setClients] = useState<{ name: string; ip: string }[] | null>(null)
+  const [clientsFailed, setClientsFailed] = useState(false)
 
   useEffect(() => {
-    if (!showClients || clients !== null) return
+    if (!showClients || clients !== null || clientsFailed) return
     let disposed = false
     void (async () => {
       try {
         const res = await fetch('/api/adguard/clients')
+        // 404 = AdGuard sin configurar: no hay clientes, no es un fallo.
+        if (res.status === 404) {
+          if (!disposed) setClients([])
+          return
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const json = (await res.json()) as { clients: { name: string; ip: string }[] }
         if (!disposed) setClients(json.clients)
       } catch {
-        if (!disposed) setClients([])
+        if (disposed) return
+        // La demo no tiene servidor al que preguntar.
+        if (isDemo) setClients([])
+        else setClientsFailed(true)
       }
     })()
     return () => {
       disposed = true
     }
-  }, [showClients, clients])
+  }, [showClients, clients, clientsFailed, isDemo])
   const adguardSeries24h = useMemo(() => buildAdGuardSeries(adguard), [adguard])
   const maxTop = Math.max(...adguard.topBlocked.map((d) => d.count))
   const clientsPct = adguard.clientsTotal > 0 ? Math.round((adguard.clientsUsing / adguard.clientsTotal) * 100) : 0
@@ -210,7 +220,9 @@ export function AdGuardPanel() {
           </button>
           {showClients && (
             <div className="mt-3 max-h-48 space-y-1 overflow-y-auto rounded-xl bg-elevated p-3">
-              {clients === null ? (
+              {clientsFailed ? (
+                <LoadError onRetry={() => setClientsFailed(false)} />
+              ) : clients === null ? (
                 <p className="text-caption text-text-muted">…</p>
               ) : clients.length === 0 ? (
                 <p className="text-caption text-text-muted">{t('routerDetail.adguard.clients')}: 0</p>

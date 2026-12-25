@@ -469,6 +469,7 @@
     "routers": "Fleet"
   },
   "common": {
+    "loadError": "Could not load the data.",
     "ago": {
       "s": "{{n}}s ago",
       "min": "{{n}} min ago",
