@@ -1637,6 +1637,10 @@
         "description": "{{router}} 已将流量从 {{from}} 切到 {{to}}",
         "descriptionMetered": "{{router}} 已将流量从 {{from}} 切到 {{to}}，这是一条按量计费的连接"
       },
+      "wan-restored": {
+        "title": "互联网已恢复",
+        "description": "{{router}} 在 {{duration}} 后重新连上互联网"
+      },
       "wan-down": {
         "title": "互联网中断",
         "description": "{{router}} 有响应但无法到达互联网（100% 丢包）"

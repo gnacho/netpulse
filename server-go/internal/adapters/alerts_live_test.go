@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/alerts"
@@ -75,6 +76,7 @@ func liveTestLive() *Live {
 		engine:          alerts.New(nil, nil),
 		lastStatus:      map[string]string{},
 		wanDown:         map[string]int{},
+		wanDownSince:    map[string]time.Time{},
 		onlineMacs:      map[macaddr.MAC]bool{},
 		unknownGrace:    map[macaddr.MAC]int{},
 		unknownAlerted:  map[macaddr.MAC]bool{},
@@ -320,14 +322,14 @@ func TestLiveWanDownTaxonomyAndDebounce(t *testing.T) {
 	loss0, loss100 := 0.0, 100.0
 	// 1er sondeo con 100 % pérdida: aún no alerta (debounce 2 como offline)
 	l.mu.Lock()
-	l.trackWanDown(cfg, &routerPolled{lossPct: &loss100})
+	l.trackWanDown(cfg, &routerPolled{lossPct: &loss100}, time.Now())
 	l.mu.Unlock()
 	if len(l.engine.List()) != 0 {
 		t.Fatal("WAN down no debía alertar al primer sondeo")
 	}
 	// 2º seguido: alerta internet/urgent/critical
 	l.mu.Lock()
-	l.trackWanDown(cfg, &routerPolled{lossPct: &loss100})
+	l.trackWanDown(cfg, &routerPolled{lossPct: &loss100}, time.Now())
 	l.mu.Unlock()
 	list := l.engine.List()
 	if len(list) != 1 {
@@ -339,14 +341,14 @@ func TestLiveWanDownTaxonomyAndDebounce(t *testing.T) {
 	}
 	// 3er sondeo: no re-alerta (estado ya "down"); el dedup también lo evita
 	l.mu.Lock()
-	l.trackWanDown(cfg, &routerPolled{lossPct: &loss100})
+	l.trackWanDown(cfg, &routerPolled{lossPct: &loss100}, time.Now())
 	l.mu.Unlock()
 	if len(l.engine.List()) != 1 {
 		t.Fatal("WAN down re-alertó sin recuperación")
 	}
 	// Recuperación: pérdida < 100 resetea (próxima caída vuelve a alertar)
 	l.mu.Lock()
-	l.trackWanDown(cfg, &routerPolled{lossPct: &loss0})
+	l.trackWanDown(cfg, &routerPolled{lossPct: &loss0}, time.Now())
 	l.mu.Unlock()
 	if l.lastStatus["flint2:wan"] != "up" || l.wanDown["flint2"] != 0 {
 		t.Fatalf("reset WAN: %v", l.lastStatus)

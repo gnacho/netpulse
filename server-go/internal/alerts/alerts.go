@@ -226,6 +226,8 @@ const (
 	// #2449: la dirección que no se medía vuelve a verse. Cierra el episodio
 	// y resuelve el aviso, que es la parte que alguien está esperando.
 	TypeWanDirectionRestored = "wan-direction-restored"
+	// TypeWanRestored cierra "Internet down" (#335).
+	TypeWanRestored = "wan-restored"
 	// #1873: una MAC que solo aparece en una tabla de reenvío, sin lease,
 	// ARP, ND ni mDNS, y que sigue ahí mucho rato. Informativa, no urgente.
 	TypeUnverifiedMac = "unverified-mac"

@@ -563,6 +563,7 @@ type Live struct {
 	usteerChecking  bool
 	seenOnlineMacs  bool
 	wanDown         map[string]int
+	wanDownSince    map[string]time.Time
 	// wanStall (#2449): evidencia por router de una dirección de la WAN que
 	// lleva horas sin medirse mientras la otra mueve tráfico.
 	wanStall map[string]*wanStallWatch
@@ -736,6 +737,7 @@ func NewLive(cfg *config.Config, d *db.DB, initial []RouterConfig, pool *SSHPool
 		offlineAlerted:       map[macaddr.MAC]bool{},
 		offlineAlertNum:      3,
 		wanDown:              map[string]int{},
+		wanDownSince:         map[string]time.Time{},
 		wanStall:             map[string]*wanStallWatch{},
 		uplinkWatch:          map[string]*uplinkWatch{},
 		internetExitWatch:    map[string]*internetExitWatch{},
@@ -2891,7 +2893,7 @@ func (l *Live) pollAll(ctx context.Context) map[string]*routerPolled {
 			// WAN/Internet caído: gateway OK pero ping a internet con 100 %
 			// de pérdida en 2 sondeos seguidos (mismo debounce que offline).
 			if l.gatewayCfg != nil && res.cfg.ID == l.gatewayCfg.ID {
-				l.trackWanDown(&res.cfg, res.p)
+				l.trackWanDown(&res.cfg, res.p, time.Now())
 				// #2449: y el espejo de #2410, una dirección que deja de
 				// medirse mientras la otra sigue moviendo tráfico.
 				l.trackWanDirectionStall(&res.cfg, res.p, time.Now())
@@ -3100,39 +3102,6 @@ func (l *Live) resolveOfflineAlerts(routerID string) {
 	}
 	if len(ids) > 0 {
 		l.engine.Remove(ids...)
-	}
-}
-
-// trackWanDown detecta "WAN/Internet caído" (category internet, urgent true,
-// critical — SPEC-ALERTAS §1): el gateway responde por SSH pero su ping a
-// internet da 100 % de pérdida en 2 sondeos seguidos (debounce como offline).
-// Al recuperarse la WAN se resetea el estado (la próxima caída vuelve a
-// alertar). Debe llamarse con l.mu tomado.
-func (l *Live) trackWanDown(cfg *RouterConfig, p *routerPolled) {
-	key := cfg.ID + ":wan"
-	if p == nil || p.lossPct == nil || *p.lossPct < 100 {
-		l.wanDown[cfg.ID] = 0
-		l.lastStatus[key] = "up"
-		return
-	}
-	l.wanDown[cfg.ID]++
-	if l.wanDown[cfg.ID] >= 2 && l.lastStatus[key] != "down" {
-		l.lastStatus[key] = "down"
-		name := cfg.Name
-		if name == "" {
-			name = cfg.Host
-		}
-		l.engine.Emit(AlertEvent{
-			ID:       fmt.Sprintf("alert-wan-%s-%d", cfg.ID, time.Now().UnixMilli()),
-			Category: alerts.CatInternet, Urgent: true,
-			Severity:    "critical",
-			Title:       "Internet down",
-			Description: fmt.Sprintf("%s responds but cannot reach the internet (100%% packet loss)", name),
-			Hint:        alerts.HintFor(alerts.HintWanDown),
-			Type:        alerts.HintWanDown,
-			Vars:        map[string]string{"router": name},
-			Time:        "just now", RouterID: cfg.ID,
-		})
 	}
 }
 

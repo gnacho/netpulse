@@ -486,7 +486,7 @@ function FeedRow({ ev, index, read, expanded, onToggle, reduce, onMarkRead, onSn
           <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
             <span className="flex min-w-0 items-center gap-2">
               <span className="truncate text-sm font-medium text-text-primary">{alertTitle(t, ev)}</span>
-              {ev.urgent && (
+              {ev.urgent && ev.severity !== 'ok' && (
                 <span className="shrink-0 rounded-md bg-danger/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.05em] text-danger">
                   {t('alerts.urgentBadge')}
                 </span>
