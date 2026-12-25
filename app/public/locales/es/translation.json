@@ -975,6 +975,12 @@
         "filtered": "Ningún objetivo ha contestado nunca. Puede que tu operador o un cortafuegos bloquee el ping.",
         "waiting": "Esperando la primera lectura. El router principal necesita un agente que incluya esta comprobación: actualízalo si es más antiguo.",
         "noAgent": "Esto lo mide el agente del router principal, y ese equipo todavía no lo tiene."
+      },
+      "break": {
+        "noRoute": "El router no tenía conexión con el operador",
+        "first": "No contestó ni el primer salto tras el router",
+        "hop": "Se paró tras el salto {{hop}} de {{usual}} ({{ip}})",
+        "normal": "La ruta parecía normal, el fallo estaba más lejos"
       }
     }
   },

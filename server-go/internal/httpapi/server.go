@@ -42,7 +42,6 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/mcp"
 	"github.com/gnacho/netpulse/server-go/internal/mqttpub"
 	"github.com/gnacho/netpulse/server-go/internal/orchestr"
-	"github.com/gnacho/netpulse/server-go/internal/pathanalysis"
 	"github.com/gnacho/netpulse/server-go/internal/presence"
 	"github.com/gnacho/netpulse/server-go/internal/rearmer"
 	"github.com/gnacho/netpulse/server-go/internal/rintegration"
@@ -124,8 +123,6 @@ type Deps struct {
 	WiFiSLE *wifisle.Store
 	// ChannelPlan: scans pasivos y recomendaciones de canal (#452).
 	ChannelPlan *channelplan.Store
-	// PathAnalysis: mtr path analysis (#343). nil → sin path data.
-	PathAnalysis *pathanalysis.Store
 	// ConfigBackup: snapshots UCI de NetGrip (#34). nil → sin backup.
 	ConfigBackup *configbackup.Store
 	// Firmware: targets y upgrades de firmware (#453).
@@ -298,8 +295,6 @@ type server struct {
 	wifiSLE *wifisle.Store
 	// ChannelPlan: scans pasivos y recomendaciones de canal (#452).
 	channelPlan *channelplan.Store
-	// PathAnalysis: mtr path analysis (#343). nil = sin path data.
-	pathAnalysis *pathanalysis.Store
 
 	// ConfigBackup: snapshots UCI de NetGrip (#34). nil = sin backup.
 	configBackup *configbackup.Store
@@ -349,7 +344,6 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 		presence:        d.Presence,
 		wifiSLE:         d.WiFiSLE,
 		channelPlan:     d.ChannelPlan,
-		pathAnalysis:    d.PathAnalysis,
 		configBackup:    d.ConfigBackup,
 		firmware:        d.Firmware,
 		firmwareEngine:  firmware.NewEngine(d.Firmware, d.AgentHub),
@@ -534,10 +528,6 @@ func NewHandlerWithBoot(d Deps) (http.Handler, func()) {
 	s.registerChannelPlanRoutes(mux)
 	s.registerFirmwareRoutes(mux)
 	s.registerSwitchFirmwareRoutes(mux) // #2354
-	mux.HandleFunc("GET /api/path/summaries", s.handlePathSummaries)
-	mux.HandleFunc("GET /api/path/latest", s.handlePathLatest)
-	mux.HandleFunc("GET /api/path/history", s.handlePathHistory)
-	mux.HandleFunc("GET /api/path/destinations", s.handlePathDestinations)
 	mux.HandleFunc("GET /api/metrics", s.handleMetrics)
 	mux.HandleFunc("GET /api/topology", s.handleTopology)
 	s.registerWireGuardUrgentRoutes(mux)
