@@ -38,7 +38,7 @@ func TestInternetMonitor(t *testing.T) {
 	}
 	m.SetPlan(&InternetPlan{IntervalS: 60, Targets: []string{
 		"1.1.1.1", "8.8.8.8;reboot", "example.com", "fe80::1%eth0", "127.0.0.1", "1.1.1.1", "8.8.8.8"}})
-	if wait, active := m.round(ctx); !active || wait != time.Minute || len(run.cmds) != 2 {
+	if wait, active := m.round(ctx); !active || wait != time.Minute || len(run.cmds) != 3 { // two pings and the usual route
 		t.Fatalf("wait %v active %v cmds %v", wait, active, run.cmds)
 	}
 	lat, loss, ok := m.Line()

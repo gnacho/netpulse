@@ -975,6 +975,12 @@
         "filtered": "None of the targets has ever answered. Your provider or a firewall may be blocking ping.",
         "waiting": "Waiting for the first reading. The main router needs an agent that includes this check, so update it if it is older.",
         "noAgent": "This is measured by the agent on the main router, and that unit has none yet."
+      },
+      "break": {
+        "noRoute": "The router had no connection to the provider",
+        "first": "Not even the first hop after the router answered",
+        "hop": "Stopped after hop {{hop}} of {{usual}} ({{ip}})",
+        "normal": "The route looked normal, the fault was further away"
       }
     }
   },

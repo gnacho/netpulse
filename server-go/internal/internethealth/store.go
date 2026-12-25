@@ -36,6 +36,7 @@ const (
 type Outage struct {
 	StartedAt int64  `json:"startedAt"`
 	EndedAt   *int64 `json:"endedAt,omitempty"`
+	Break     *Break `json:"break,omitempty"`
 }
 
 // Point es un tramo de la serie de un objetivo. LatencyMs nil = no contestó.
@@ -91,6 +92,14 @@ CREATE TABLE IF NOT EXISTS internet_outages (
   started_at INTEGER PRIMARY KEY,
   ended_at INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS internet_traces (
+  ts INTEGER PRIMARY KEY,
+  up INTEGER NOT NULL,
+  trace TEXT NOT NULL
+);
+-- De un análisis de ruta que nunca llegó a escribir nada (#343).
+DROP TABLE IF EXISTS path_results;
 `
 
 // NewStore crea el store, aplica el esquema y retoma el corte abierto.
@@ -136,6 +145,9 @@ func (s *Store) record(ts int64, r probe.InternetRound) error {
 			VALUES (?, ?, ?, ?)`, x.Target, ts, x.LatencyMs, min(max(x.LossPct, 0), 100)); err != nil {
 			return err
 		}
+	}
+	if err := s.saveTrace(ts, !r.Failed(), r.Trace); err != nil {
+		return err
 	}
 	prev := s.lastTs
 	s.lastTs = ts
@@ -217,7 +229,22 @@ func (s *Store) Report(span time.Duration) (Report, error) {
 		out.DowntimeS += max(end-max(o.StartedAt, from), 0) / 1000
 		out.Outages = append(out.Outages, o)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	// Una sola conexión: hay que soltar el cursor antes de volver a consultar.
+	rows.Close()
+	for i := range out.Outages {
+		o := &out.Outages[i]
+		to := now
+		if o.EndedAt != nil {
+			to = *o.EndedAt
+		}
+		if o.Break, err = s.breakOf(o.StartedAt, to); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
 }
 
 func (s *Store) targets(from, step int64) ([]Target, error) {
@@ -272,6 +299,7 @@ func (s *Store) NightlyJob() {
 	for q, keep := range map[string]time.Duration{
 		"DELETE FROM internet_probes WHERE ts < ?":        Retention,
 		"DELETE FROM internet_outages WHERE ended_at < ?": OutageRetention,
+		"DELETE FROM internet_traces WHERE ts < ?":        OutageRetention,
 	} {
 		if _, err := s.db.Exec(q, now.Add(-keep).UnixMilli()); err != nil {
 			log.Printf("[netpulse:internethealth] purge error: %v", err)

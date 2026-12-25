@@ -36,6 +36,8 @@ type InternetPlan struct {
 type InternetRound struct {
 	Ts      int64            `json:"ts"` // epoch seconds
 	Results []InternetResult `json:"results"`
+	// Trace comes with some rounds only: see internetTraceEach.
+	Trace *InternetTrace `json:"trace,omitempty"`
 }
 
 // InternetResult is one target in a round. LatencyMs is nil when nothing came
@@ -74,8 +76,9 @@ type InternetMonitor struct {
 	every   time.Duration
 	pending []InternetRound
 	last    *InternetRound
-	fails   int  // rounds in a row with no answer
-	seenUp  bool // some target has answered since the start
+	fails   int       // rounds in a row with no answer
+	seenUp  bool      // some target has answered since the start
+	traced  time.Time // last trace with the line up
 	wake    chan struct{}
 }
 
@@ -107,7 +110,7 @@ func (m *InternetMonitor) SetPlan(p *InternetPlan) {
 		return
 	}
 	m.targets, m.every = targets, every
-	m.last, m.fails, m.seenUp = nil, 0, false
+	m.last, m.fails, m.seenUp, m.traced = nil, 0, false, time.Time{}
 	select {
 	case m.wake <- struct{}{}:
 	default:
@@ -158,6 +161,16 @@ func (m *InternetMonitor) round(ctx context.Context) (wait time.Duration, active
 		return 0, false // cut short on the way out, not a measurement
 	}
 
+	// Only round touches fails, seenUp and traced, besides a plan change, and
+	// that one is caught below.
+	m.mu.Lock()
+	usual := !r.Failed() && m.now().Sub(m.traced) >= internetTraceEach
+	broken := r.Failed() && m.seenUp && m.fails == 1
+	m.mu.Unlock()
+	if usual || broken {
+		r.Trace = m.trace(ctx, targets[0])
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if fmt.Sprint(targets) != fmt.Sprint(m.targets) {
@@ -168,6 +181,9 @@ func (m *InternetMonitor) round(ctx context.Context) (wait time.Duration, active
 	}
 	m.pending = append(m.pending, r)
 	m.last = &r
+	if usual {
+		m.traced = m.now()
+	}
 	if !r.Failed() {
 		m.fails, m.seenUp = 0, true
 		return every, true

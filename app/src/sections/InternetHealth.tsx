@@ -186,9 +186,14 @@ export function InternetHealth() {
               ) : (
                 <ul className={cn('mt-2 divide-y divide-border', all && 'max-h-52 overflow-y-auto')}>
                   {(all ? outages : outages.slice(0, FEW)).map((o) => (
-                    <li key={o.startedAt} className="flex items-center justify-between gap-3 py-2 text-sm">
-                      <span className="text-text-primary">{time(o.startedAt, true)}</span>
-                      <span className={cn('font-mono text-mono-sm', o.endedAt ? 'text-text-secondary' : 'font-semibold text-danger')}>
+                    <li key={o.startedAt} className="flex items-start justify-between gap-3 py-2 text-sm">
+                      <div className="min-w-0">
+                        <span className="text-text-primary">{time(o.startedAt, true)}</span>
+                        {o.break && (
+                          <p className="break-words text-caption text-text-muted">{t(`home.internet.break.${o.break.kind}`, { ...o.break })}</p>
+                        )}
+                      </div>
+                      <span className={cn('shrink-0 font-mono text-mono-sm', o.endedAt ? 'text-text-secondary' : 'font-semibold text-danger')}>
                         {o.endedAt ? duration(o.endedAt - o.startedAt) : t('home.internet.ongoing')}
                       </span>
                     </li>

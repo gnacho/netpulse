@@ -9,9 +9,17 @@ export interface InternetTarget {
   lossPct: number
   points: InternetPoint[]
 }
+/** How far the route got during an outage (#343). */
+export interface InternetBreak {
+  kind: 'noRoute' | 'first' | 'hop' | 'normal'
+  hop?: number
+  ip?: string
+  usual?: number
+}
 export interface InternetOutage {
   startedAt: number
   endedAt?: number
+  break?: InternetBreak
 }
 export interface InternetHealth {
   settings: { enabled: boolean; targets: string[] }
@@ -64,11 +72,12 @@ export function chartRows(targets: InternetTarget[], stepS: number): Record<stri
 export function demoInternetHealth(hours: number, now = Date.now()): InternetHealth {
   const n = 240
   const span = hours * 3600_000
-  const outages = [
-    { startedAt: now - 6.2 * 3600_000, endedAt: now - 6.2 * 3600_000 + 14 * 60_000 },
-    { startedAt: now - 19.5 * 3600_000, endedAt: now - 19.5 * 3600_000 + 3 * 60_000 },
-    { startedAt: now - 101 * 3600_000, endedAt: now - 101 * 3600_000 + 47 * 60_000 },
-  ].filter((o) => o.endedAt > now - span)
+  const recent: (InternetOutage & { endedAt: number })[] = [
+    { startedAt: now - 6.2 * 3600_000, endedAt: now - 6.2 * 3600_000 + 14 * 60_000, break: { kind: 'hop', hop: 2, ip: '10.20.0.1', usual: 7 } },
+    { startedAt: now - 19.5 * 3600_000, endedAt: now - 19.5 * 3600_000 + 3 * 60_000, break: { kind: 'first', usual: 7 } },
+    { startedAt: now - 101 * 3600_000, endedAt: now - 101 * 3600_000 + 47 * 60_000, break: { kind: 'noRoute' } },
+  ]
+  const outages = recent.filter((o) => o.endedAt > now - span)
   const downtimeS = outages.reduce((s, o) => s + (o.endedAt - o.startedAt) / 1000, 0)
   const target = (name: string, base: number, seed: number): InternetTarget => ({
     target: name,

@@ -53,7 +53,6 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/mqttpub"
 	"github.com/gnacho/netpulse/server-go/internal/ntfy"
 	"github.com/gnacho/netpulse/server-go/internal/orchestr"
-	"github.com/gnacho/netpulse/server-go/internal/pathanalysis"
 	"github.com/gnacho/netpulse/server-go/internal/poller"
 	"github.com/gnacho/netpulse/server-go/internal/push"
 	"github.com/gnacho/netpulse/server-go/internal/rearmer"
@@ -295,10 +294,6 @@ func run() error {
 		return fmt.Errorf("wifi sle schema: %w", err)
 	}
 	wifiSLE := wifisle.NewStore(dbHandle)
-	if err := pathanalysis.EnsureSchema(dbHandle); err != nil {
-		return fmt.Errorf("path analysis schema: %w", err)
-	}
-	pathStore := pathanalysis.NewStore(dbHandle)
 	// Baselines por hora de la semana (#333/#2291): el poller las alimenta y
 	// GET /api/baselines las publica. Sin consumidor de alertas todavía.
 	baseStore := baselines.NewStore(dbHandle)
@@ -892,7 +887,6 @@ func run() error {
 		CollectorReader:  collReader,
 		Baselines:        baseStore,
 		WiFiSLE:          wifiSLE,
-		PathAnalysis:     pathStore,
 		ConfigBackup:     cfgBackup,
 		Firmware:         fwStore,
 		FirmwareReleases: fwReleases,
