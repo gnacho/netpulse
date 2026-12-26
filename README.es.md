@@ -15,6 +15,10 @@
 </p>
 
 <p align="center">
+  <a href="https://trendshift.io/repositories/223305"><img alt="N.º 7 en GitHub Trending de Go, 16 de noviembre de 2026" title="N.º 7 en GitHub Trending de Go, 16 de noviembre de 2026" src="https://trendshift.io/api/badge/repositories/223305" width="250" height="55"></a>
+</p>
+
+<p align="center">
   <strong>El pulso de tu red doméstica. En tiempo real. Sin nube.</strong><br>
   Vigila tus routers, dibuja la topología, puntúa la salud de la red y recibe
   alertas, desde un único binario autoalojado. Nada sale de tu LAN.

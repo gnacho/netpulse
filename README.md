@@ -15,6 +15,10 @@
 </p>
 
 <p align="center">
+  <a href="https://trendshift.io/repositories/223305"><img alt="#7 on GitHub Trending for Go, Nov 16, 2026" title="#7 on GitHub Trending for Go, Nov 16, 2026" src="https://trendshift.io/api/badge/repositories/223305" width="250" height="55"></a>
+</p>
+
+<p align="center">
   <strong>The pulse of your home network. Real time. No cloud.</strong><br>
   Watch your routers, draw your topology, score your network's health and get
   alerted, from a single self-hosted binary. Nothing ever leaves your LAN.
