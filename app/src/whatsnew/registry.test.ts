@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
+import { APP_LANGS } from '../lib/langs'
 
 // Los catálogos publicados, no uno inventado: lo que importa es lo que se lee
 // en pantalla. Se leen los FICHEROS fuente como texto, igual que el gate de
 // Ajustes, porque importar el registro arrastraría React y el catálogo de
 // iconos a un runner que no tiene DOM.
-const LANGS = ['en', 'es', 'ru', 'zh']
+const LANGS = APP_LANGS
 const catalogo = (lang: string) =>
   JSON.parse(readFileSync(new URL(`../../public/locales/${lang}/translation.json`, import.meta.url), 'utf8'))
 
@@ -18,10 +19,10 @@ const registry = readFileSync(new URL('./registry.tsx', import.meta.url), 'utf8'
 const ids = [...registry.matchAll(/^\s*id: '([a-z0-9-]+)',$/gm)].flatMap((m) => (m[1] ? [m[1]] : []))
 
 // #2401: una release se publicó sin sus tarjetas y la página de novedades se
-// quedó con cuatro versiones en blanco. El primer requisito de una tarjeta es
-// tener título y cuerpo en los cuatro idiomas: sin eso, lo que sale en pantalla
+// quedó con el resto de versiones en blanco. El primer requisito de una tarjeta es
+// tener título y cuerpo en todos los idiomas: sin eso, lo que sale en pantalla
 // es "whatsnew.cards.<id>.title", que parece un fallo de la app.
-test('cada tarjeta del registro tiene título y cuerpo en los cuatro catálogos', () => {
+test('cada tarjeta del registro tiene título y cuerpo en todos los catálogos', () => {
   assert.ok(ids.length > 0, 'no se han leído ids del registro')
   for (const lang of LANGS) {
     const cat = catalogo(lang)
@@ -38,7 +39,7 @@ test('cada tarjeta del registro tiene título y cuerpo en los cuatro catálogos'
 // Y la demo de cada tarjeta pide sus propias claves. Son las que se ven dentro
 // del recuadro animado, que es de donde se graban los GIF de las notas: una que
 // falte sale como su clave en la imagen que acompaña a la release.
-test('cada clave que piden las demos existe en los cuatro catálogos', () => {
+test('cada clave que piden las demos existe en todos los catálogos', () => {
   const dir = new URL('./cards/', import.meta.url)
   const claves = new Set<string>()
   for (const f of readdirSync(dir)) {
@@ -71,7 +72,7 @@ test('los ids del registro son únicos y cada tarjeta cita su PR', () => {
 // novedades y el flujo en la Ayuda para cada pantalla nueva. Un flujo que entra
 // en Help.tsx sin su texto sale como "help.flows.<key>.title" y una lista de
 // pasos vacía, el mismo fallo que #2401 pero en la Ayuda.
-test('cada flujo de la Ayuda tiene título, intro y pasos en los cuatro catálogos', () => {
+test('cada flujo de la Ayuda tiene título, intro y pasos en todos los catálogos', () => {
   const help = readFileSync(new URL('../pages/Help.tsx', import.meta.url), 'utf8')
   const keys = [...help.matchAll(/\{ key: '([A-Za-z0-9]+)', icon: /g)].flatMap((m) => (m[1] ? [m[1]] : []))
   assert.ok(keys.length > 0, 'no se han leído flujos de Help.tsx')

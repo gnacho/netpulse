@@ -171,7 +171,7 @@ func TestLocalizeLangPerSubscriber(t *testing.T) {
 		t.Fatalf("esperaba descripción ES interpolada: %q", es.Description)
 	}
 	// Idioma no soportado: cae al literal del evento (nunca peor que nativo).
-	if out := LocalizeLang(ev, "fr"); out.Title != ev.Title {
+	if out := LocalizeLang(ev, "xx"); out.Title != ev.Title {
 		t.Fatalf("idioma no soportado debe devolver el evento tal cual: %q", out.Title)
 	}
 	// Sin type: no se toca.

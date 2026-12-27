@@ -3,13 +3,14 @@
  * tras `GET /api/auth/me`. En modo demo (sin backend) user es null.
  */
 import { createContext, useContext } from 'react'
+import { type LangChoice } from '@/lib/langs'
 
 export interface AuthUser {
   user: string
   role: 'admin' | 'user'
   oidc?: boolean
-  /** 'auto' (navegador) | 'es' | 'en' | 'zh' | 'ru' — fuente de verdad: users.language */
-  language?: 'auto' | 'es' | 'en' | 'zh' | 'ru'
+  /** 'auto' (navegador) o uno de los diez idiomas — fuente de verdad: users.language */
+  language?: LangChoice
   /** Nombre para saludar (SPEC-65 D65-5); '' = usar username */
   displayName?: string
 }

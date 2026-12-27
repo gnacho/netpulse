@@ -6,7 +6,7 @@ of them and leave the other for later: they do not share files.
 | Surface | Languages today | Source of truth | What it takes |
 |---|---|---|---|
 | Landing site, `netpulse.cloudless.club` | Spanish, English, Chinese, Arabic, Hindi, Portuguese, French, Japanese, Russian and German | `web/src/i18n.ts` | Editing TypeScript data, no logic |
-| App UI, the panel itself | Spanish, English, Chinese and Russian | `app/public/locales/<code>/translation.json` | A JSON file plus a few code lines |
+| App UI, the panel itself | English, German, Spanish, French, Italian, Portuguese, Russian, Chinese, Japanese and Korean | `app/public/locales/<code>/translation.json` | A JSON file plus one entry in two tables |
 
 Open an issue first, with a title like `Translations: Romanian`, and say which
 surface you are taking. Two people translating the same language into two
@@ -93,17 +93,41 @@ the intended fallback, not an error.
 
 The panel loads its strings at runtime from `app/public/locales/<code>/translation.json`.
 `en` is the reference: copy that file, translate it, and keep the same nesting
-and the same keys. The file has 33 top level sections and around 150 KB, so
-expect a few evenings of work.
+and the same keys. It holds 3333 strings in 33 top level sections, around 200 KB,
+so expect more than a few evenings of work.
 
-Adding a language also needs a few lines outside the JSON, which is why we ask
-you to open the issue first:
+Outside the JSON a language is two entries:
 
-- `app/src/i18n.ts`: `supportedLngs`, the `applyDocLang` mapping (it switches
-  `document.documentElement.lang` between `en` and `es`) and `numLocale()`.
-- `app/src/pages/Settings.tsx`: the language selector, both its options and the
-  `'auto' | 'es' | 'en'` union used by the state, plus the date and number
-  formatting that currently hardcodes `en-GB` and `es-ES`.
+- `app/src/lib/langs.ts`, the `LANGS` table: the native name for the selector
+  and the locales used to format dates and numbers. The selector of Settings,
+  the browser detection, the `lang` attribute of the document and the language
+  of push notifications all read that table, so there is nothing else to edit
+  in the frontend.
+- `server-go/internal/applang`, the `Codes` list: the API rejects a language it
+  does not know when somebody saves it as their preference.
+
+Both lists are checked against the catalogs that exist on disk, so a language
+cannot be half-added: `app/src/i18nParity.test.ts` fails if a catalog has no
+entry in `LANGS`, and `server-go/internal/applang` fails if `Codes` and the
+catalog directories disagree.
+
+### The catalog has to be complete
+
+Unlike the landing, an app catalog cannot land half translated. Every language
+carries all the keys of `en`, with the same placeholders, and with the plural
+forms its grammar needs (`_one`/`_other` for German or Italian, the three forms
+of Russian, the single `_other` of Japanese, Korean and Chinese).
+
+`npm run test` in `app/` runs that check for every language and fails with the
+list of keys that are missing, which is what stops a release from shipping a
+screen that is half in English. To see the same report without running the whole
+suite:
+
+```bash
+cd app
+node scripts/i18n-parity.mjs        # every language
+node scripts/i18n-parity.mjs ro     # just yours
+```
 
 Send the JSON and we will do the plumbing with you, or send both in one pull
 request and we will review it together.
@@ -136,8 +160,17 @@ is rendered, which is how you spot a typo.
 
 ## Keeping a language alive
 
+The two surfaces behave differently here, on purpose.
+
 The landing grows with each release. When a new English string lands, a
 language that has not translated it shows English in that spot instead of
 breaking the page, so nothing blocks a release. If you want to keep a language
 current, say so in your issue and we will ask you before releases that touch
-many strings. There is no automatic translation on top of your work.
+many strings.
+
+The app is the opposite: a new English string is a failing test until the other
+nine languages have it. Whoever adds the string adds the ten, which is why the
+catalogs are translated in one pass per release instead of drifting apart. If
+your language is in the panel you will see its keys arrive already filled in.
+There is no automatic translation on top of your work: a translation you fix is
+a translation that stays fixed, because nothing rewrites that file afterwards.

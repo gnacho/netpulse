@@ -10,6 +10,8 @@
  * Funciones puras para poder probarlas fuera del SW.
  */
 
+import { resolveLang, type AppLang } from './langs'
+
 /** Subconjunto del catálogo de traducciones que necesita el push. */
 export interface PushCatalog {
   alerts?: {
@@ -30,13 +32,15 @@ export interface LocalizedPush {
   hint?: string
 }
 
-/** Idioma de la notificación a partir del idioma del navegador (zh*→zh, ru*→ru, en*→en, resto→es). */
-export function pushLang(navLang: string | undefined): 'es' | 'en' | 'zh' | 'ru' {
-  const l = (navLang ?? '').toLowerCase()
-  if (l.startsWith('zh')) return 'zh'
-  if (l.startsWith('ru')) return 'ru'
-  if (l.startsWith('en')) return 'en'
-  return 'es'
+/**
+ * Idioma de la notificación a partir del idioma del navegador ('pt-BR' → 'pt').
+ *
+ * Lo que no encaja en ninguno de los diez idiomas recibe inglés, igual que el
+ * panel (#2572). Hasta entonces el resto caía en español, que dejaba el aviso
+ * en una lengua que quien lo recibe puede no leer.
+ */
+export function pushLang(navLang: string | undefined): AppLang {
+  return resolveLang(navLang)
 }
 
 /** Interpola `{{var}}` con las variables del evento (mismo formato que i18next). */

@@ -23,6 +23,7 @@ import { IconPickerDemo } from './cards/IconPickerDemo'
 import { DnsDemo } from './cards/DnsDemo'
 import { PresenceDemo } from './cards/PresenceDemo'
 import { LanguagesDemo } from './cards/LanguagesDemo'
+import { TenLanguagesDemo } from './cards/TenLanguagesDemo'
 import { AlertActionsDemo } from './cards/AlertActionsDemo'
 import { NameSourceDemo } from './cards/NameSourceDemo'
 import { PrivacyModeDemo } from './cards/PrivacyModeDemo'
@@ -47,7 +48,7 @@ import { SshHostKeyDemo } from './cards/SshHostKeyDemo'
 /**
  * Registro de novedades (#2116): la única fuente de qué se cuenta de cada
  * release. Añadir una release es añadir tarjetas aquí y sus textos en los
- * cuatro catálogos, nada más.
+ * diez catálogos, nada más.
  *
  * La demo de cada tarjeta usa los tokens y los componentes reales cuando puede
  * (el catálogo de iconos, las etiquetas traducidas), y datos de muestra cuando
@@ -55,6 +56,14 @@ import { SshHostKeyDemo } from './cards/SshHostKeyDemo'
  * tema ni al idioma.
  */
 export const CARDS: WhatsNewCard[] = [
+  {
+    id: 'ten-languages',
+    version: '2.62.0',
+    icon: Languages,
+    author: 'gnacho',
+    pr: 2573,
+    Demo: TenLanguagesDemo,
+  },
   {
     id: 'oidc-signin',
     version: '2.61.0',

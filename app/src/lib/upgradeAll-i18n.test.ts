@@ -81,7 +81,7 @@ test('#2494 un desenlace desconocido devuelve el texto del servidor', () => {
   assert.equal(countUpgradeAll([{ slug: 'b', status: 'teletransportado' }]).unknown, 1)
 })
 
-test('#2494 el resumen está traducido en los cuatro catálogos', async () => {
+test('#2494 el resumen está traducido en todos los catálogos', async () => {
   // La frase del servidor viene en castellano y el panel arranca en inglés,
   // así que una clave sin traducir devuelve la del idioma de respaldo y el
   // operador vuelve a leer algo que no es su idioma.

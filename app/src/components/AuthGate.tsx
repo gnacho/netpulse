@@ -16,6 +16,7 @@ import { AuthProvider } from '@/data/AuthContext'
 import type { AuthUser } from '@/data/AuthContext'
 import { setShareScope } from '@/lib/share'
 import { clearShare, hasShare } from '@/lib/share'
+import { type LangChoice } from '@/lib/langs'
 
 type GateState = 'loading' | 'authed' | 'login' | 'demo' | 'offline' | 'share-invalid'
 
@@ -36,7 +37,7 @@ async function checkSession(): Promise<{ state: GateState; auth: AuthUser | null
       user?: string
       role?: 'admin' | 'user'
       oidc?: boolean
-      language?: 'auto' | 'es' | 'en' | 'zh' | 'ru'
+      language?: LangChoice
       displayName?: string
       scopeKind?: string
       scopeId?: string

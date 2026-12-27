@@ -581,11 +581,11 @@ func TestUsersCRUD(t *testing.T) {
 		}
 	}
 	// Idioma inválido → 400 literal
-	req, _ = http.NewRequest("PUT", srv.URL+"/api/users/me/language", strings.NewReader(`{"language":"fr"}`))
+	req, _ = http.NewRequest("PUT", srv.URL+"/api/users/me/language", strings.NewReader(`{"language":"xx"}`))
 	req.Header.Set("Cookie", "session="+anaCookie)
 	res, _ = http.DefaultClient.Do(req)
 	body = readJSON(t, res)
-	if res.StatusCode != 400 || body["message"] != "language must be auto|es|en|zh|ru" {
+	if res.StatusCode != 400 || body["message"] != "language must be auto|en|de|es|fr|it|pt|ru|zh|ja|ko" {
 		t.Fatalf("language inválido: got %d %v", res.StatusCode, body)
 	}
 

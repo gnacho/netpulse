@@ -12,13 +12,14 @@
  * daría una falsa sensación de funcionalidad. Se muestra el estado
  * degradado "no disponible en la demo local".
  */
+import { type AppLang } from '@/lib/langs'
 
 /** Suscripción tal y como la espera el backend (PushSubscription.toJSON()). */
 export interface PushSubscriptionPayload {
   endpoint: string
   keys: { auth: string; p256dh: string }
   /** Idioma efectivo de la UI (#1334); el push se compone en este idioma. */
-  language: 'es' | 'en' | 'zh' | 'ru'
+  language: AppLang
 }
 
 function redirectLogin(): never {
