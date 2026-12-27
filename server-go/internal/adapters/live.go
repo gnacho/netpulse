@@ -5832,28 +5832,12 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	// aprende no tiene candidato padre por FDB y, sin semilla, su profundidad
 	// queda desconocida y las unidades cableadas en él caen al gateway.
 	lldpEvidence := fleetLldpEvidence(polled, gwID)
-	seedDepth := map[string]int{}
-	{
-		seedDepth[gwID] = 0
-		for pass := 0; pass <= len(lldpEvidence); pass++ {
-			changed := false
-			for child, ev := range lldpEvidence {
-				if d, ok := seedDepth[ev.parent]; ok {
-					if _, has := seedDepth[child]; !has || seedDepth[child] > d+1 {
-						seedDepth[child] = d + 1
-						changed = true
-					}
-				}
-			}
-			if !changed {
-				break
-			}
-		}
-	}
+	seedDepth := uplinkDepths(gwID, polledIDs(polled), lldpEvidence)
 	fdbEvidence := fleetFdbEvidence(polled, gwID, registeredMacs, seedDepth)
 	// #1321: los attaches manuales (#142) cuya MAC es la bridge de una unidad
 	// de flota fijan su uplink por encima de toda inferencia.
 	overrideUplinks := fleetOverrideEvidence(overrides, routerList)
+	uplinks, uplinkSrc := mergeUplinks(gwID, fdbEvidence, lldpEvidence, overrideUplinks)
 	wan := l.defaultWan(gw)
 	for _, r := range routerList {
 		if r.ID == gwID && r.Status == "offline" {
@@ -5900,7 +5884,7 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	// en un puerto no-raíz cuelgan físicamente de él (switches SNMP externos
 	// de #1137 incluidos). Antes de la semántica: los blobs del gateway que
 	// queden vacíos los absorbe después #1374 sin dejar huérfanos.
-	claimSwitchFdbClients(polled, devices, distNodes, gwID, fdbEvidence, lldpEvidence, overrideUplinks)
+	claimSwitchFdbClients(polled, devices, distNodes, gwID, uplinks)
 	// Facet fold (NETPULSE-ONE-LEGION): an agent row the fleet declared
 	// facet of an existing device is not a box - it drops out of the
 	// canvas and the overview's router list, and the parent device
@@ -5921,7 +5905,7 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 		}
 		return w.Items, len(w.Items), true
 	})
-	topo := BuildTopoSemantics(routerList, devices, wgStats, distNodes, wan.Gateway, fdbEvidence, lldpEvidence, overrideUplinks) // SPEC-65 D65-3 + #1042/#1051/#1279/#1321
+	topo := BuildTopoSemantics(routerList, devices, wgStats, distNodes, wan.Gateway, uplinks, uplinkSrc) // SPEC-65 D65-3 + #1042/#1051/#1279/#1321
 	// #1374: retirar de la lista que ve el frontend los distnodes absorbidos
 	// como sombra de un switch gestionado. Slice NUEVO: filtrar in situ
 	// reescribe el backing array compartido y duplica el último (#1378).
@@ -5940,18 +5924,8 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	}
 	fillUplinkSpeeds(polled, distNodes, topo.Links)
 	fillWiredSpeeds(polled, distNodes, topo.Links) // #1384
-	// #1429/#1471: la boca del hijo sale de la evidencia que resolvió el
-	// enlace, sea FDB o LLDP (el vecino LLDP guarda el puerto local). Misma
-	// precedencia que BuildTopoSemantics al construir el enlace: LLDP manda y
-	// la FDB rellena los huecos.
-	childEvidence := make(map[string]topoParent, len(fdbEvidence)+len(lldpEvidence))
-	for id, ev := range fdbEvidence {
-		childEvidence[id] = ev
-	}
-	for id, ev := range lldpEvidence {
-		childEvidence[id] = ev
-	}
-	fillUplinkSpeedsFromChild(polled, childEvidence, topo.Links)
+	// #1429/#1471: la boca del hijo sale de los uplinks ya fusionados.
+	fillUplinkSpeedsFromChild(polled, uplinks, topo.Links)
 	// #2450: señales de las subnotas WAN y WiFi, que hasta ahora salían a 100
 	// fijo porque computeHealth no recibía nada con lo que juzgarlas. Los
 	// "known" se leen del polled del gateway y NO del WAN ya montado: ahí el

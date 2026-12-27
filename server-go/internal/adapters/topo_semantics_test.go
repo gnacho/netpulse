@@ -1,12 +1,33 @@
 package adapters
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
+	"github.com/gnacho/netpulse/agent/probe"
+	"github.com/gnacho/netpulse/server-go/internal/config"
 )
+
+// buildTopoSemanticsWithEvidence fusiona la evidencia de uplinks como
+// buildOverview antes de construir la semántica.
+func buildTopoSemanticsWithEvidence(routers []Router, devices []Device, dists []DistributionNode, fdb, lldp, override map[string]topoParent) *TopoSemantics {
+	gwID := ""
+	if len(routers) > 0 {
+		gwID = routers[0].ID
+		for _, r := range routers {
+			if r.RoleBadge == "Principal" {
+				gwID = r.ID
+				break
+			}
+		}
+	}
+	uplinks, src := mergeUplinks(gwID, fdb, lldp, override)
+	return BuildTopoSemantics(routers, devices, WireGuardStats{}, dists, "", uplinks, src)
+}
 
 // Golden test de la topología semántica (SPEC-65 D65-3): para el canon demo,
 // los links/rings/hiddenPeers del builder Go deben coincidir con lo que
@@ -25,7 +46,7 @@ import (
 //   - hiddenPeers ausente: todos los anillos bajo el límite de chips visibles
 //     de la app (gateway 13, AP 20)
 func TestTopoSemanticsGoldenCanon(t *testing.T) {
-	sem := BuildTopoSemantics(canonRouters(), canonAllDevices(), canonWireguard(), canonDistributionNodes(), "", nil, nil, nil)
+	sem := BuildTopoSemantics(canonRouters(), canonAllDevices(), canonWireguard(), canonDistributionNodes(), "", nil, nil)
 
 	wantLinks := []TopoLink{
 		{From: "internet", To: "flint2", Kind: "wan"},
@@ -119,7 +140,7 @@ func TestTopoSemanticsHiddenPeers(t *testing.T) {
 			RouterID: "ap", Band: "2.4 GHz", Online: true,
 		})
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
 	want := map[string]int{"gw": 2, "ap": 2} // 62-60 y 42-40
 	if !reflect.DeepEqual(sem.HiddenPeers, want) {
 		t.Fatalf("hiddenPeers: got %+v want %+v", sem.HiddenPeers, want)
@@ -143,7 +164,7 @@ func TestDemoOverviewIncluyeTopologyYVM(t *testing.T) {
 		t.Fatal("overview.Topology ausente en demo")
 	}
 	// Mismo resultado que el builder puro sobre el canon.
-	want := BuildTopoSemantics(canonRouters(), canonAllDevices(), canonWireguard(), canonDistributionNodes(), "", nil, nil, nil)
+	want := BuildTopoSemantics(canonRouters(), canonAllDevices(), canonWireguard(), canonDistributionNodes(), "", nil, nil)
 	if !reflect.DeepEqual(ov.Topology, want) {
 		t.Fatalf("overview.Topology != builder canon:\n got: %+v\nwant: %+v", ov.Topology, want)
 	}
@@ -151,7 +172,7 @@ func TestDemoOverviewIncluyeTopologyYVM(t *testing.T) {
 
 // Sin routers: semántica vacía pero no nil (la app cae a su cálculo propio).
 func TestTopoSemanticsSinRouters(t *testing.T) {
-	sem := BuildTopoSemantics(nil, nil, WireGuardStats{}, nil, "", nil, nil, nil)
+	sem := BuildTopoSemantics(nil, nil, WireGuardStats{}, nil, "", nil, nil)
 	if sem == nil || sem.Links == nil || sem.Rings == nil {
 		t.Fatalf("semántica vacía debe tener links/rings no-nil: %+v", sem)
 	}
@@ -171,7 +192,7 @@ func TestTopoSemanticsDeviceHubBajoDistnode(t *testing.T) {
 	}
 	routers := []Router{{ID: "gateway", Name: "gateway", RoleBadge: "Principal", Status: "online"}}
 	dists := []DistributionNode{{ID: "dist-gateway-lan1", Kind: "inferred", RouterID: "gateway", Port: "lan1"}}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, dists, "", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, dists, "", nil, nil)
 
 	var toHost []TopoLink
 	for _, l := range sem.Links {
@@ -211,7 +232,7 @@ func TestTopoSemanticsWanPeer(t *testing.T) {
 		{ID: "modem", MAC: macaddr.MustParse("AA:BB:CC:00:00:01"), RouterID: "gw", Band: "cable", Online: true, IP: "100.64.0.1"},
 		{ID: "nas", MAC: macaddr.MustParse("AA:BB:CC:00:00:02"), RouterID: "gw", Band: "cable", Online: true, IP: "192.168.1.10"},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "100.64.0.1", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "100.64.0.1", nil, nil)
 	if sem.WanPeer != "modem" {
 		t.Fatalf("WanPeer = %q, want modem", sem.WanPeer)
 	}
@@ -233,7 +254,7 @@ func TestTopoSemanticsWanPeer(t *testing.T) {
 		t.Fatal("falta el enlace internet→modem (wan-peer)")
 	}
 	// Sin gateway WAN no hay wan peer aunque haya dispositivos.
-	sem2 := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil, nil)
+	sem2 := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
 	if sem2.WanPeer != "" {
 		t.Fatalf("WanPeer sin gateway WAN = %q, want vacío", sem2.WanPeer)
 	}
@@ -248,7 +269,7 @@ func TestTopoSemanticsFleetModem(t *testing.T) {
 		{ID: "modem", Name: "cpe", RoleBadge: "modem", MAC: macaddr.MustParse("AA:BB:CC:00:00:02")},
 		{ID: "ap1", Name: "ap1", RoleBadge: "AP", MAC: macaddr.MustParse("AA:BB:CC:00:00:03")},
 	}
-	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil)
 
 	wanInternetModem, wanModemGw := false, false
 	for _, l := range sem.Links {
@@ -286,7 +307,7 @@ func TestTopoSemanticsNoModemKeepsDirectWan(t *testing.T) {
 		{ID: "gw", Name: "gateway", RoleBadge: "Principal"},
 		{ID: "ap1", Name: "ap1", RoleBadge: "AP"},
 	}
-	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil)
 	wan := false
 	for _, l := range sem.Links {
 		if l.Kind == "wan" && l.From == "internet" && l.To == "gw" {
@@ -315,7 +336,7 @@ func TestTopoSemanticsWiredNoPortHonorsNonGatewayRouter(t *testing.T) {
 		// Docker container behind the NAS: cable, no port, attributed to nas.
 		{ID: "docker", MAC: macaddr.MustParse("02:42:AC:11:00:03"), RouterID: "nas", Band: "cable", Online: true},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
 
 	for _, id := range sem.Rings["gw"] {
 		if id == "docker" {
@@ -348,7 +369,7 @@ func TestTopoSemanticsFdbUplinkParent(t *testing.T) {
 		{ID: "dev-ap1", MAC: macaddr.MustParse("AA:BB:CC:00:00:03"), RouterID: "sw1", Band: "cable", Online: true, Port: "5"},
 		{ID: "nas", MAC: macaddr.MustParse("AA:BB:CC:00:00:09"), RouterID: "gw", Band: "cable", Online: true, Port: "2"},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
 	links := map[string]TopoLink{}
 	for _, l := range sem.Links {
 		if l.Kind == "uplink" {
@@ -386,7 +407,7 @@ func TestTopoSemanticsFdbEvidenceSinDevices(t *testing.T) {
 		"sw1": {parent: "gw", port: "1"},
 		"ap1": {parent: "sw1", port: "5"},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", ev, nil, nil)
+	sem := buildTopoSemanticsWithEvidence(routers, devices, nil, ev, nil, nil)
 	links := map[string]TopoLink{}
 	for _, l := range sem.Links {
 		if l.Kind == "uplink" {
@@ -412,7 +433,7 @@ func TestTopoSemanticsDeviceEvidenceManda(t *testing.T) {
 		{ID: "dev-ap1", MAC: macaddr.MustParse("AA:BB:CC:00:00:03"), RouterID: "gw", Band: "cable", Online: true, Port: "4"},
 	}
 	ev := map[string]topoParent{"ap1": {parent: "swX", port: "9"}}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", ev, nil, nil)
+	sem := buildTopoSemanticsWithEvidence(routers, devices, nil, ev, nil, nil)
 	for _, l := range sem.Links {
 		if l.Kind == "uplink" && l.To == "ap1" {
 			if l.From != "gw" || l.Port != "4" || l.Evidence != "device" {
@@ -697,7 +718,7 @@ func TestTopoSemanticsUplinkViaDistNode(t *testing.T) {
 		{ID: "dist-gw-lan1", RouterID: "gw", Kind: "inferred", Port: "lan1"},
 	}
 	ev := map[string]topoParent{"ap1": {parent: "gw", port: "lan1"}}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, dists, "", ev, nil, nil)
+	sem := buildTopoSemanticsWithEvidence(routers, devices, dists, ev, nil, nil)
 	found := false
 	for _, l := range sem.Links {
 		if l.Kind == "uplink" && l.To == "ap1" {
@@ -867,7 +888,7 @@ func TestFleetLldpEvidenceNoCycle(t *testing.T) {
 		"ap1": {parent: "gw", port: "lan1"},
 		"ap2": {parent: "ap1", port: "eth1"},
 	}
-	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", fdb, ev, nil)
+	sem := buildTopoSemanticsWithEvidence(routers, nil, nil, fdb, ev, nil)
 	uplink := map[string]string{}
 	for _, l := range sem.Links {
 		if l.Kind == "uplink" {
@@ -889,7 +910,7 @@ func TestTopoSemanticsLldpEvidenceWins(t *testing.T) {
 	}
 	fdb := map[string]topoParent{"ap1": {parent: "gw", port: "9"}}
 	lldp := map[string]topoParent{"ap1": {parent: "sw1", port: "two-gigabitEthernet 1/0/21"}}
-	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", fdb, lldp, nil)
+	sem := buildTopoSemanticsWithEvidence(routers, nil, nil, fdb, lldp, nil)
 	for _, l := range sem.Links {
 		if l.Kind == "uplink" && l.To == "ap1" {
 			if l.From != "sw1" || l.Port != "two-gigabitEthernet 1/0/21" || l.Evidence != "lldp" {
@@ -901,21 +922,59 @@ func TestTopoSemanticsLldpEvidenceWins(t *testing.T) {
 	t.Fatal("falta el uplink de ap1")
 }
 
-// #1321: el attach manual de flota manda incluso sobre la evidencia LLDP,
-// y si no fija puerto se conserva el que la inferencia hubiera dado.
+// #1321: el attach manual de flota manda incluso sobre la evidencia LLDP;
+// sin puerto, solo hereda la boca inferida si apunta al mismo padre.
 func TestTopoSemanticsOverrideEvidenceWins(t *testing.T) {
 	routers := []Router{
 		{ID: "gw", Name: "gateway", RoleBadge: "Principal", MAC: macaddr.MustParse("AA:BB:CC:00:00:01")},
 		{ID: "sw1", Name: "sw1", MAC: macaddr.MustParse("AA:BB:CC:00:00:02")},
 		{ID: "ap1", Name: "ap1", MAC: macaddr.MustParse("AA:BB:CC:00:00:03")},
 	}
+	t.Run("otro padre no hereda puerto", func(t *testing.T) {
+		lldp := map[string]topoParent{"ap1": {parent: "gw", port: "lan4"}}
+		ovr := map[string]topoParent{"ap1": {parent: "sw1"}}
+		sem := buildTopoSemanticsWithEvidence(routers, nil, nil, nil, lldp, ovr)
+		for _, l := range sem.Links {
+			if l.Kind == "uplink" && l.To == "ap1" {
+				if l.From != "sw1" || l.Port != "" || l.Evidence != "override" {
+					t.Fatalf("el override a otro padre no debe heredar la boca de gw: %+v", l)
+				}
+				return
+			}
+		}
+		t.Fatal("falta el uplink de ap1")
+	})
+	t.Run("mismo padre conserva puerto", func(t *testing.T) {
+		lldp := map[string]topoParent{"ap1": {parent: "sw1", port: "lan4"}}
+		ovr := map[string]topoParent{"ap1": {parent: "sw1"}}
+		sem := buildTopoSemanticsWithEvidence(routers, nil, nil, nil, lldp, ovr)
+		for _, l := range sem.Links {
+			if l.Kind == "uplink" && l.To == "ap1" {
+				if l.From != "sw1" || l.Port != "lan4" || l.Evidence != "override" {
+					t.Fatalf("el override al mismo padre debe conservar la boca inferida: %+v", l)
+				}
+				return
+			}
+		}
+		t.Fatal("falta el uplink de ap1")
+	})
+}
+
+// Un override sin puerto a un padre distinto tampoco debe heredar el PortDesc
+// del LLDP propio del router (pertenece al padre antiguo).
+func TestTopoSemanticsPortlessOverrideIgnoresRouterLldpPortDesc(t *testing.T) {
+	routers := []Router{
+		{ID: "gw", Name: "gateway", RoleBadge: "Principal", MAC: fgMacGW},
+		{ID: "sw1", Name: "sw1", MAC: fgMacBase},
+		{ID: "ap1", Name: "ap1", MAC: fgMacSat, Lldp: &LldpInfo{Chassis: "gw", PortDesc: "lan4"}},
+	}
 	lldp := map[string]topoParent{"ap1": {parent: "gw", port: "lan4"}}
 	ovr := map[string]topoParent{"ap1": {parent: "sw1"}}
-	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, lldp, ovr)
+	sem := buildTopoSemanticsWithEvidence(routers, nil, nil, nil, lldp, ovr)
 	for _, l := range sem.Links {
 		if l.Kind == "uplink" && l.To == "ap1" {
-			if l.From != "sw1" || l.Port != "lan4" || l.Evidence != "override" {
-				t.Fatalf("el override debe mandar conservando el puerto inferido: %+v", l)
+			if l.From != "sw1" || l.Port != "" || l.Evidence != "override" {
+				t.Errorf("uplink de ap1 = %+v, esperaba From=sw1 Port=\"\" Evidence=override sin filtrar PortDesc de gw", l)
 			}
 			return
 		}
@@ -930,7 +989,7 @@ func TestTopoSemanticsFallbackSinEvidencia(t *testing.T) {
 		{ID: "gw", Name: "gateway", RoleBadge: "Principal", MAC: macaddr.MustParse("AA:BB:CC:00:00:01")},
 		{ID: "ap1", Name: "ap1", MAC: macaddr.MustParse("AA:BB:CC:00:00:03")},
 	}
-	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil)
 	for _, l := range sem.Links {
 		if l.Kind == "uplink" && l.To == "ap1" {
 			if l.From != "gw" || l.Evidence != "" {
@@ -960,7 +1019,7 @@ func TestTopoSemanticsAbsorbeDistnodeSombra(t *testing.T) {
 		{ID: "dist-gw-lan1", RouterID: "gw", Kind: "inferred", Port: "lan1"},
 	}
 	ev := map[string]topoParent{"sw": {parent: "gw", port: "lan1"}}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, dists, "", ev, nil, nil)
+	sem := buildTopoSemanticsWithEvidence(routers, devices, dists, ev, nil, nil)
 	var uplink *TopoLink
 	for i := range sem.Links {
 		l := &sem.Links[i]
@@ -1006,7 +1065,7 @@ func TestTopoSemanticsWanPeerByWanSide(t *testing.T) {
 		{ID: "ont", MAC: macaddr.MustParse("c0-49-43-a3-d1-34"), IP: "192.168.1.1", Online: true, WanSide: true, Band: "cable", RouterID: "gw"},
 		{ID: "pc", MAC: macaddr.MustParse("aa-bb-cc-00-00-01"), Online: true, Band: "cable", RouterID: "gw"},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "123.113.96.1", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "123.113.96.1", nil, nil)
 	if sem.WanPeer != "ont" {
 		t.Fatalf("WanPeer %q, want ont", sem.WanPeer)
 	}
@@ -1026,7 +1085,7 @@ func TestTopoSemanticsWanPeerByIPWins(t *testing.T) {
 		{ID: "brasa", MAC: macaddr.MustParse("00-00-00-00-00-aa"), IP: "123.113.96.1", Online: true, Band: "cable", RouterID: "gw"},
 		{ID: "ont", MAC: macaddr.MustParse("c0-49-43-a3-d1-34"), IP: "192.168.1.1", Online: true, WanSide: true, Band: "cable", RouterID: "gw"},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "123.113.96.1", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "123.113.96.1", nil, nil)
 	if sem.WanPeer != "brasa" {
 		t.Fatalf("WanPeer %q, want brasa (el match por IP manda)", sem.WanPeer)
 	}
@@ -1055,7 +1114,7 @@ func TestTopoSemanticsSitePeerNoEsHoja(t *testing.T) {
 		t.Fatalf("el emparejamiento es premisa de este test: %q", wg.Peers[1].SiteRouterID)
 	}
 
-	sem := BuildTopoSemantics(routers, nil, wg, nil, "", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, nil, wg, nil, "", nil, nil)
 	var hojas []string
 	for _, l := range sem.Links {
 		if l.Kind == "wg" {
@@ -1075,5 +1134,168 @@ func TestTopoSemanticsSitePeerNoEsHoja(t *testing.T) {
 	}
 	if !visto {
 		t.Fatal("la unidad remota se quedó sin enlace")
+	}
+}
+
+func overviewWithAgentsAndOverride(t *testing.T, routers []RouterConfig, payloads []*probe.Payload, ovrMac, ovrParent string) *Overview {
+	t.Helper()
+	d := openLiveTestDB(t)
+	if _, err := d.Exec(
+		`INSERT INTO topology_overrides (id, mac, kind, parent, enabled, created_at, updated_at) VALUES (?, ?, 'attach', ?, 1, 1, 1)`,
+		"ovr-1", ovrMac, ovrParent,
+	); err != nil {
+		t.Fatalf("insertar override: %v", err)
+	}
+	reg := NewAgentRegistry(5 * time.Minute)
+	for _, p := range payloads {
+		reg.Ingest(p)
+	}
+	l := NewLive(&config.Config{}, d, nil, noSSHPool())
+	l.usteerCheckedAt = time.Now()
+	l.SetAgents(reg)
+	l.SetRouters(routers)
+	ov, err := l.GetOverview(context.Background())
+	if err != nil {
+		t.Fatalf("GetOverview: %v", err)
+	}
+	return ov
+}
+
+func overviewScenarioAWithOverride(t *testing.T, mac, parent string) *Overview {
+	t.Helper()
+	now := time.Now().Unix()
+	polled := scenarioAPolled()
+	routers := make([]RouterConfig, 0, len(polled))
+	payloads := make([]*probe.Payload, 0, len(polled))
+	for i, id := range []string{"gateway", "base", "sat"} {
+		p := polled[id]
+		cfg := p.cfg
+		cfg.Host = fmt.Sprintf("192.0.2.%d", i+1)
+		cfg.AgentOnly = true
+		routers = append(routers, cfg)
+		fdb := make(map[string]string, len(p.fdb))
+		for m, port := range p.fdb {
+			fdb[m.String()] = port
+		}
+		payloads = append(payloads, &probe.Payload{
+			Router: id,
+			Ts:     now,
+			Kind:   "native",
+			Data: probe.PayloadData{
+				System: &probe.SystemData{BridgeMAC: p.brMac.String()},
+				FDB:    &probe.FDBData{MACs: fdb},
+			},
+		})
+	}
+	return overviewWithAgentsAndOverride(t, routers, payloads, mac, parent)
+}
+
+func uplinkLinkFor(ov *Overview, target string) (TopoLink, bool) {
+	for _, l := range ov.Topology.Links {
+		if l.Kind == "uplink" && l.To == target {
+			return l, true
+		}
+	}
+	return TopoLink{}, false
+}
+
+func uplinkParentRouter(ov *Overview, link TopoLink) string {
+	for _, dn := range ov.DistributionNodes {
+		if dn.ID == link.From {
+			return dn.RouterID
+		}
+	}
+	return link.From
+}
+
+// Un override obsoleto que cierra un ciclo entre unidades debe degradarse en
+// los enlaces de topología del overview igual que en el grafo de flota.
+func TestTopoSemanticsOverviewStaleOverrideNoCycle(t *testing.T) {
+	ov := overviewScenarioAWithOverride(t, fgMacBase.String(), fgMacSat.String())
+
+	baseLink, ok := uplinkLinkFor(ov, "base")
+	if !ok {
+		t.Fatalf("falta el enlace uplink de base en %+v", ov.Topology.Links)
+	}
+	if got := uplinkParentRouter(ov, baseLink); got != "gateway" || baseLink.Port != "lan2" || baseLink.Evidence != "fdb" {
+		t.Errorf("uplink de base = {From:%q (padre=%q) Port:%q Evidence:%q}, esperaba padre gateway en boca lan2 con Evidence=fdb sin ciclo",
+			baseLink.From, got, baseLink.Port, baseLink.Evidence)
+	}
+	satLink, ok := uplinkLinkFor(ov, "sat")
+	if !ok {
+		t.Fatalf("falta el enlace uplink de sat en %+v", ov.Topology.Links)
+	}
+	if got := uplinkParentRouter(ov, satLink); got != "base" || satLink.Port != "lan3" || satLink.Evidence != "fdb" {
+		t.Errorf("uplink de sat = {From:%q (padre=%q) Port:%q Evidence:%q}, esperaba padre base en boca lan3 con Evidence=fdb",
+			satLink.From, got, satLink.Port, satLink.Evidence)
+	}
+}
+
+// Un override sin puerto que apunta a un padre distinto al de la FDB no debe
+// copiar la boca del padre FDB en el enlace de topología del overview.
+func TestTopoSemanticsOverviewPortlessOverrideDifferentParentNoPort(t *testing.T) {
+	ov := overviewScenarioAWithOverride(t, fgMacSat.String(), fgMacGW.String())
+
+	satLink, ok := uplinkLinkFor(ov, "sat")
+	if !ok {
+		t.Fatalf("falta el enlace uplink de sat en %+v", ov.Topology.Links)
+	}
+	if satLink.From != "gateway" || satLink.Port != "" || satLink.Evidence != "override" {
+		t.Errorf("uplink de sat = {From:%q Port:%q Evidence:%q}, esperaba From=gateway sin puerto heredado de base y Evidence=override",
+			satLink.From, satLink.Port, satLink.Evidence)
+	}
+}
+
+// Con un enlace LLDP ap1 -> sw1 cuya boca local negocia a 2.5 Gbps y un
+// override sin puerto ap1 -> gw, el overview no debe pintar los 2500 Mbps en
+// el enlace gw -> ap1 (pasa por GetOverview/buildOverview con agentes en vivo).
+func TestTopoSemanticsOverviewPortlessOverrideIgnoresOldChildSpeed(t *testing.T) {
+	now := time.Now().Unix()
+	routers := []RouterConfig{
+		{ID: "gw", Name: "Gateway", Host: "192.0.2.1", IsGateway: true, AgentOnly: true},
+		{ID: "sw1", Name: "Switch", Host: "192.0.2.2", AgentOnly: true},
+		{ID: "ap1", Name: "AP", Host: "192.0.2.3", AgentOnly: true},
+	}
+	payloads := []*probe.Payload{
+		{
+			Router: "gw", Ts: now, Kind: "native",
+			Data: probe.PayloadData{
+				System: &probe.SystemData{BridgeMAC: fgMacGW.String()},
+				FDB:    &probe.FDBData{MACs: map[string]string{fgMacBase.String(): "lan2"}},
+			},
+		},
+		{
+			Router: "sw1", Ts: now, Kind: "native",
+			Data: probe.PayloadData{
+				System: &probe.SystemData{BridgeMAC: fgMacBase.String()},
+				FDB:    &probe.FDBData{MACs: map[string]string{fgMacGW.String(): "lan1", fgMacSat.String(): "ge5"}},
+			},
+		},
+		{
+			Router: "ap1", Ts: now, Kind: "native",
+			Data: probe.PayloadData{
+				System: &probe.SystemData{BridgeMAC: fgMacSat.String()},
+				FDB: &probe.FDBData{
+					MACs:  map[string]string{fgMacGW.String(): "lan1", fgMacBase.String(): "lan1"},
+					Ports: []probe.EthPort{{ID: "lan1", Up: true, Speed: "2.5 Gbps"}},
+				},
+				Lldp: &probe.LldpData{
+					Available: true,
+					Neighbors: []probe.LldpNeighbor{
+						{Port: "lan1", Chassis: "sw1", ChassisMac: fgMacBase.String(), PortDesc: "ge5"},
+					},
+				},
+			},
+		},
+	}
+
+	ov := overviewWithAgentsAndOverride(t, routers, payloads, fgMacSat.String(), fgMacGW.String())
+	apLink, ok := uplinkLinkFor(ov, "ap1")
+	if !ok {
+		t.Fatalf("falta el enlace uplink de ap1 en %+v", ov.Topology.Links)
+	}
+	if apLink.From != "gw" || apLink.Port != "" || apLink.Evidence != "override" || apLink.SpeedMbps != 0 {
+		t.Errorf("uplink de ap1 = {From:%q Port:%q SpeedMbps:%d Evidence:%q}, esperaba From=gw Port=\"\" SpeedMbps=0 Evidence=override",
+			apLink.From, apLink.Port, apLink.SpeedMbps, apLink.Evidence)
 	}
 }

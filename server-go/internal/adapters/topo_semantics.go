@@ -48,6 +48,22 @@ type topoParent struct {
 	childPort string // puerto del HIJO hacia el padre (del FDB del hijo)
 }
 
+// inheritPorts completa las bocas vacías de p (un override sin puerto) con
+// las de la evidencia old a la que sustituye, solo si apuntan al mismo padre:
+// con otro padre esas bocas son de otra unidad.
+func (p topoParent) inheritPorts(old topoParent) topoParent {
+	if old.parent != p.parent {
+		return p
+	}
+	if p.port == "" {
+		p.port = old.port
+	}
+	if p.childPort == "" {
+		p.childPort = old.childPort
+	}
+	return p
+}
+
 // fleetFdbEvidence (#1051/#1186): para cada router de la flota, ¿en qué OTRO
 // miembro se aprendió su MAC bridge y en qué puerto? Fuente directa del FDB
 // de cada poller, sin pasar por la atribución a devices (que no existe en
@@ -428,7 +444,7 @@ func breakEvidenceCycles(ev map[string]topoParent) {
 	}
 }
 
-func BuildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, dists []DistributionNode, wanGateway string, fdbEvidence map[string]topoParent, lldpEvidence map[string]topoParent, overrideUplinks map[string]topoParent) *TopoSemantics {
+func BuildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, dists []DistributionNode, wanGateway string, uplinks map[string]topoParent, uplinkSrc map[string]uplinkSource) *TopoSemantics {
 	sem := &TopoSemantics{Links: []TopoLink{}, Rings: map[string][]string{}}
 	if len(routers) == 0 {
 		return sem
@@ -509,18 +525,18 @@ func BuildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, d
 		}
 	}
 	uplinkEvidence := map[string]topoParent{}
-	// uplinkSource (#1325): qué capa fijó el padre de cada unidad de flota,
+	// evidenceSource (#1325): qué capa fijó el padre de cada unidad de flota,
 	// para exponer la evidencia real por enlace (el front ya no decide el tag
 	// "LLDP" por node.router.lldp). Valores canónicos: "device"/"fdb"/"lldp"/
 	// "override". Vacío = fallback al gateway (sin evidencia, sin tag).
-	uplinkSource := map[string]string{}
+	evidenceSource := map[string]string{}
 	filtered := online[:0]
 	for _, d := range online {
 		if rid, ok := routerMacs[d.MAC]; ok {
 			if rid != d.RouterID {
 				if _, seen := uplinkEvidence[rid]; !seen {
 					uplinkEvidence[rid] = topoParent{parent: d.RouterID, port: d.Port}
-					uplinkSource[rid] = "device"
+					evidenceSource[rid] = "device"
 				}
 			}
 			continue
@@ -528,39 +544,30 @@ func BuildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, d
 		filtered = append(filtered, d)
 	}
 	online = filtered
-	// #1051: la evidencia FDB directa del poller cubre las redes donde las
-	// unidades de flota NO aparecen como devices; la atribución de device
-	// (attachTo/override) manda cuando existe.
-	for rid, ev := range fdbEvidence {
-		if _, ok := uplinkEvidence[rid]; !ok {
-			uplinkEvidence[rid] = ev
-			uplinkSource[rid] = "fdb"
-		}
-	}
-	// #1279: el LLDP es ground truth (dos equipos que se anuncian por el
-	// cable, con regla de puerto raíz contra la FDB propia) y manda SOBRE la
-	// inferencia FDB/device. Se aplica al final: pisa lo inferido cuando hay
-	// vecino LLDP resuelto; donde no lo hay, quedan device/FDB como antes.
-	for rid, ev := range lldpEvidence {
-		if ev.parent != rid {
-			uplinkEvidence[rid] = ev
-			uplinkSource[rid] = "lldp"
-		}
-	}
-	// #1321: el attach manual (#142) sobre la MAC bridge de una unidad de
-	// flota es la voluntad del admin y manda sobre TODO. Si el override no
-	// fija puerto, se conserva el que la inferencia hubiera dado.
-	for rid, ev := range overrideUplinks {
-		if ev.parent == rid {
+	// Precedencia frente a la evidencia de device (#1051/#1279/#1321): device
+	// manda sobre FDB (FDB solo cubre unidades sin evidencia de device); LLDP
+	// pisa a device; override manda sobre todo y, si no fija puerto, hereda el
+	// de la evidencia de device a la que sustituye solo si apunta al mismo padre.
+	for rid, ev := range uplinks {
+		if ev.parent == "" || ev.parent == rid {
 			continue
 		}
-		if ev.port == "" {
-			if old, ok := uplinkEvidence[rid]; ok {
-				ev.port = old.port
+		switch uplinkSrc[rid] {
+		case uplinkSrcFdb:
+			if _, ok := uplinkEvidence[rid]; !ok {
+				uplinkEvidence[rid] = ev
+				evidenceSource[rid] = "fdb"
 			}
+		case uplinkSrcLldp:
+			uplinkEvidence[rid] = ev
+			evidenceSource[rid] = "lldp"
+		case uplinkSrcOverride:
+			if old, ok := uplinkEvidence[rid]; ok {
+				ev = ev.inheritPorts(old)
+			}
+			uplinkEvidence[rid] = ev
+			evidenceSource[rid] = "override"
 		}
-		uplinkEvidence[rid] = ev
-		uplinkSource[rid] = "override"
 	}
 	// #1374: un distnode inferred que es la sombra no gestionada de un switch
 	// gestionado de la flota se absorbe: si el uplink del switch apunta al
@@ -729,17 +736,14 @@ func BuildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, d
 	for _, ap := range nonGateway {
 		parent := gateway.ID
 		port := ""
-		if ap.Lldp != nil {
-			port = ap.Lldp.PortDesc
-		}
-		// #1047: la evidencia FDB (MAC del equipo aprendida en el puerto de
-		// otro miembro de la flota) manda sobre el fallback al gateway; el
-		// puerto reportado es el del padre (switch), no del gateway.
+		// #1047: la evidencia FDB/LLDP/override manda sobre el fallback al
+		// gateway y fija también la boca (vacía en un override sin puerto a
+		// otro padre). ap.Lldp.PortDesc solo sirve de fallback sin evidencia.
 		if ev, ok := uplinkEvidence[ap.ID]; ok && ev.parent != ap.ID {
 			parent = ev.parent
-			if ev.port != "" {
-				port = ev.port
-			}
+			port = ev.port
+		} else if ap.Lldp != nil {
+			port = ap.Lldp.PortDesc
 		}
 		// #1060: si el puerto de la evidencia tiene un distnode (inferred o
 		// managed) en ese router, el uplink sale del CÍRCULO, no del router:
@@ -754,7 +758,7 @@ func BuildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, d
 				}
 			}
 		}
-		sem.Links = append(sem.Links, TopoLink{From: from, To: ap.ID, Kind: "uplink", Port: port, Evidence: uplinkSource[ap.ID]})
+		sem.Links = append(sem.Links, TopoLink{From: from, To: ap.ID, Kind: "uplink", Port: port, Evidence: evidenceSource[ap.ID]})
 	}
 	// router → distnode (solo inferred|managed son hubs propios en el mapa).
 	// En una cadena LLDP switch→switch (issue #300) el distnode cuelga de su

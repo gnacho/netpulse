@@ -245,7 +245,7 @@ func TestTopoSemanticsWGLinksUrgentFirst(t *testing.T) {
 		{ID: "caido", Active: false},
 		{ID: "caido-urgente", Active: false, Urgent: true},
 	}}
-	sem := BuildTopoSemantics([]Router{{ID: "gw", Name: "GW", RoleBadge: "Principal"}}, nil, wg, nil, "", nil, nil, nil)
+	sem := BuildTopoSemantics([]Router{{ID: "gw", Name: "GW", RoleBadge: "Principal"}}, nil, wg, nil, "", nil, nil)
 	got := []string{}
 	for _, l := range sem.Links {
 		if l.Kind == "wg" {

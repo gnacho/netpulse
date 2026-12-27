@@ -18,7 +18,7 @@ func TestTopoSemanticsNestedHubChainHasNoDuplicateLinks(t *testing.T) {
 		{ID: "C", MAC: macaddr.MustParse("AA:BB:CC:00:00:0C"), RouterID: "unit", Band: "cable", AttachTo: "B", Online: true},
 		{ID: "D", MAC: macaddr.MustParse("AA:BB:CC:00:00:0D"), RouterID: "unit", Band: "cable", AttachTo: "C", Online: true},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil, nil)
+	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
 
 	seen := map[string]int{}
 	for _, l := range sem.Links {
