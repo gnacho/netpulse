@@ -149,8 +149,8 @@ lo valida, mientras NetPulse mantiene solo el contrato común de ingesta.
   Apagado por defecto.
 - **Alertas que te encuentran**: temperatura, dispositivo nuevo, firmware
   disponible, WAN caída, problemas de agente; feed en la campana más canales
-  de aviso (Web Push nativo, ntfy, Telegram y webhook saliente). Los canales
-  de aviso solo llevan las alertas marcadas como urgentes; el nivel del feed
+  de aviso (Web Push nativo, Apprise, ntfy, Telegram y webhook saliente). Por
+  defecto los canales envían solo las alertas urgentes; el nivel del feed
   (ninguna / urgentes / todas) se configura aparte en Alertas.
 - **Multiusuario**: contraseñas bcrypt, roles admin y viewer, idioma por
   usuario (ES/EN/ZH/RU).

@@ -2284,6 +2284,8 @@
       "badgeCaption": "Counter next to \"Alerts\"",
       "caption": "In-app notices and push on this device",
       "ntfyCaption": "Push notifications via ntfy",
+      "appriseCaption": "Send alerts through your Apprise server",
+      "toggleFailed": "Could not change the notification channel. Try again.",
       "pulse": "Pulsing dot on units with warnings",
       "pulseCaption": "Animated dot on cards with warn",
       "sound": "Sound when an alert arrives",
@@ -2765,6 +2767,21 @@
       "resultCheckFailed": "check failed",
       "resultCannotApply": "could not apply (readiness or layout)"
     },
+    "apprise": {
+      "url": "Notification URL",
+      "urlHint": "Enter the full HTTP or HTTPS URL of your Apprise API endpoint ending in /notify/<key>. The key is a secret.",
+      "urlKeep": "URL saved — leave blank to keep it",
+      "tag": "Destination tag (optional)",
+      "tagHint": "Enter an Apprise tag to select destinations, or leave blank to send without a tag.",
+      "saveEnable": "Save and enable",
+      "sendTest": "Send test",
+      "testHint": "To send a test, save your changes and turn on the Apprise switch in Notifications.",
+      "testSent": "Test notification sent.",
+      "testFailed": "The test failed. Check the saved URL, tag and Apprise server.",
+      "saveFailed": "Could not save the Apprise settings. Check the notification URL and try again.",
+      "clear": "Clear configuration",
+      "clearConfirm": "Remove the saved Apprise URL and tag and turn off delivery?"
+    },
     "ntfy": {
       "title": "ntfy",
       "description": "Push notifications via ntfy (ntfy.sh or your own server). Reaches mobile and desktop apps without third parties. Only urgent alerts are sent.",
@@ -2827,7 +2844,7 @@
     },
     "alertsLang": {
       "title": "Notification language",
-      "description": "Language used for ntfy, Telegram and webhook alerts (alerts are composed in Spanish and translated when published)."
+      "description": "Language used for ntfy, Telegram, Apprise and webhook alerts (alerts are composed in Spanish and translated when published)."
     },
     "https": {
       "title": "HTTPS",
