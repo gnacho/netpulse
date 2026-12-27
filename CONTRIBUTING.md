@@ -22,6 +22,7 @@ Run `make check` before pushing to reproduce `pr-checks` locally. It installs th
 - **String contracts get constants.** Do not match on loose literals; if a value is part of a contract (`PeerKind` and friends), it gets a constant or a helper.
 - **Every behavior change ships with a test** that would fail without it. Real device fixtures and table-driven cases are preferred; no invented readings.
 - **One concern per PR**, keep diffs small.
+- **A new UI string is ten strings.** The panel ships in ten languages and `npm run test` fails when a key, a placeholder or a plural form is missing from any of them, so a screen never goes out half in English. Run `node scripts/i18n-parity.mjs` from `app/` to see which keys you still owe.
 
 ## Style
 

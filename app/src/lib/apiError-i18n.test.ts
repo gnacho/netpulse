@@ -74,7 +74,7 @@ test('#2465 un cuerpo vacío cae al statusText', async () => {
   assert.equal(apiErrorText(await readApiError(res), t, NS, res), 'Service Unavailable')
 })
 
-test('#2465 la frase está traducida en los cuatro catálogos', async () => {
+test('#2465 la frase está traducida en todos los catálogos', async () => {
   const seen = new Map<string, string>()
   for (const lang of LANGS) {
     await i18n.changeLanguage(lang)

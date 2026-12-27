@@ -16,10 +16,10 @@ const resolver = (cat: Record<string, unknown>, clave: string): unknown =>
   clave.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), cat)
 
 // #2444: la cadencia por unidad es un campo con tres claves (etiqueta, pista y
-// placeholder) y cuatro idiomas. Un ajuste cuya pista no existe en un catálogo
+// placeholder) y diez idiomas. Un ajuste cuya pista no existe en un catálogo
 // sale en pantalla como "settings.routers.pollIntervalHint", que es peor que no
 // tener pista: parece un fallo de la app.
-test('#2444 el intervalo de sondeo por unidad está en los cuatro catálogos', () => {
+test('#2444 el intervalo de sondeo por unidad está en todos los catálogos', () => {
   for (const lang of LANGS) {
     const cat = catalogo(lang)
     for (const clave of ['pollInterval', 'pollIntervalHint', 'pollIntervalPlaceholder']) {
@@ -47,7 +47,7 @@ test('#2444 la pista explica el campo, no lo nombra', () => {
 // está reinstalando el agente y el de que la reinstalación ha fallado. Ese
 // segundo texto es el que distingue "guardado y aplicado" de "guardado y el
 // agente sigue con el número viejo", así que no puede faltar en un idioma.
-test('#2505 la cadencia del agente está en los cuatro catálogos', () => {
+test('#2505 la cadencia del agente está en todos los catálogos', () => {
   for (const lang of LANGS) {
     const cat = catalogo(lang)
     for (const clave of [
@@ -81,9 +81,9 @@ test('#2505 la pista del agente explica el campo, no lo nombra', () => {
 })
 
 // Gate general, no solo de #2444: cada clave settings.routers.* que la pantalla
-// pide tiene que existir en los cuatro idiomas. Esta pantalla es la que más
+// pide tiene que existir en todos los idiomas. Esta pantalla es la que más
 // claves tiene de toda la app y es donde una traducción a medias se nota.
-test('toda clave settings.routers.* que usa Ajustes existe en los cuatro catálogos', () => {
+test('toda clave settings.routers.* que usa Ajustes existe en todos los catálogos', () => {
   const usadas = new Set<string>()
   for (const m of fuente.matchAll(/t\('(settings\.routers\.[A-Za-z0-9_.]+)'/g)) {
     const clave = m[1]

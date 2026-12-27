@@ -47,7 +47,7 @@ import { SshHostKeyDemo } from './cards/SshHostKeyDemo'
 /**
  * Registro de novedades (#2116): la única fuente de qué se cuenta de cada
  * release. Añadir una release es añadir tarjetas aquí y sus textos en los
- * cuatro catálogos, nada más.
+ * diez catálogos, nada más.
  *
  * La demo de cada tarjeta usa los tokens y los componentes reales cuando puede
  * (el catálogo de iconos, las etiquetas traducidas), y datos de muestra cuando

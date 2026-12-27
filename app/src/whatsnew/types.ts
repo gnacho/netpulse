@@ -6,7 +6,7 @@ import type { LucideIcon } from 'lucide-react'
  * interacción real, no con una línea de changelog.
  *
  * Los textos NO viven aquí: viven en `whatsnew.cards.<id>.{title,body}` de los
- * cuatro catálogos. Así una tarjeta nueva se traduce igual que el resto de la
+ * catálogos. Así una tarjeta nueva se traduce igual que el resto de la
  * UI y el catálogo se puede revisar de una vez.
  */
 export interface WhatsNewCard {

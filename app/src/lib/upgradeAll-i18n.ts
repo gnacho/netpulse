@@ -3,7 +3,7 @@
  *
  * `POST /api/agents/upgrade-all` devuelve una frase ya redactada por el
  * servidor, en castellano, y el panel la pintaba tal cual. Como el idioma por
- * defecto es el inglés y hay cuatro catálogos, esa frase la leía en castellano
+ * defecto es el inglés y los catálogos son diez, esa frase la leía en castellano
  * todo el mundo, y es el ÚNICO texto de resultado que tiene ese botón.
  *
  * Peor que el idioma: decía lo mismo pasara lo que pasara. Medido en el

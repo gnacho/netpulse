@@ -252,7 +252,7 @@ export function healthBreakdownLabel(label: string): string {
   // El plural va con {{n}} y no con {{count}} a propósito: el servidor solo
   // emite esta forma a partir de dos peers (uno tiene la suya), así que la
   // pluralización de i18next no aporta nada y sí obligaría a mantener
-  // _one/_other en los cuatro catálogos.
+  // _one/_other en todos los catálogos.
   const wgPeers = HEALTH_BREAKDOWN_RE.wgPeers.exec(t)
   if (wgPeers) return i18n.t('common.health.wireguardPeersDown', { n: wgPeers[1] })
   const wgPeer = HEALTH_BREAKDOWN_RE.wgPeer.exec(t)
