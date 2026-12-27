@@ -87,13 +87,21 @@ func pickGateway(routers []RouterConfig) *RouterConfig {
 	return nil
 }
 
+// polledIDs: los ids de las unidades sondeadas (sin entradas nil), ordenados.
+func polledIDs(polled map[string]*routerPolled) []string {
+	ids := make([]string, 0, len(polled))
+	for id, p := range polled {
+		if p != nil {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
 // pickGatewayCfg: same logic as pickGateway but from polled router configs.
 func pickGatewayCfg(polled map[string]*routerPolled) *RouterConfig {
-	ids := make([]string, 0, len(polled))
-	for id := range polled {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
+	ids := polledIDs(polled)
 	for _, id := range ids {
 		if polled[id].cfg.IsGateway {
 			return &polled[id].cfg
@@ -5690,26 +5698,8 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 		l.mu.Unlock()
 		routerList = append(routerList, router)
 	}
-	// #656/#678: refrescar la memo sticky ANTES de buildDevices (su paso 5 la
-	// usa para atribuir al satélite los dispositivos callados) y usarla también
-	// como overlay de inferTopology (puerto/attachTo).
-	nowMs := time.Now().UnixMilli()
-	memo := l.updateFdbMemo(polled, nowMs)
-	// #1485: buildDevices necesita la boca WAN (ARP del primer salto del
-	// enlace); sale del estado WAN del propio sondeo del gateway.
-	wanPort := ""
-	if gw != nil {
-		if gp := polled[gw.ID]; gp != nil {
-			wanPort = gp.wanInfo.Port
-		}
-	}
-	gwID := ""
-	if gw != nil {
-		gwID = gw.ID
-	}
-	built := l.buildDeviceSet(polled, gwID, wanPort)
-	stickyPolled := overlayStickyFdb(polled, memo, nowMs)
-	devices, distNodes := inferTopology(stickyPolled, built.devices)
+	built, distNodes := l.attributeDeviceSet(polled, time.Now().UnixMilli())
+	devices := built.devices
 	// Capa 2 manual (issue #142): overrides de topología tras el autodiscover.
 	// Sin BD (tests/demo) → no-op.
 	var overrides []TopologyOverride
@@ -5823,6 +5813,10 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 		l.suppression.SetTopology(suppressionParents(routerList, gw.ID, wireguard))
 	}
 	l.mu.Unlock()
+	gwID := ""
+	if gw != nil {
+		gwID = gw.ID
+	}
 	// MACs registradas (routers.mac): permiten a fleetFdbEvidence anclar
 	// unidades sin bridge MAC utilizable (DSM: docker0 en bridgeDetect, sin
 	// lldpd) desde el FDB del switch que aprende su NIC (p. ej. NAS en xg4).
@@ -6395,13 +6389,14 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 		return out
 	}
 	clients := []Device{}
-	detDevices, _ := inferTopology(polledAll, l.buildDevices(polledAll, ""))
+	built, _ := l.attributeDeviceSet(polledAll, time.Now().UnixMilli())
+	detDevices := built.devices
 	// #954: first/last seen también en los clientes del detalle del router.
 	// #1818: mismo gate de permanencia que el overview.
 	detDevices = l.settleTransient(detDevices, time.Now().UnixMilli())
 	l.applyDeviceSeen(detDevices)
 	for _, d := range detDevices {
-		if d.RouterID == id {
+		if d.RouterID == id && !d.WanSide {
 			clients = append(clients, d)
 		}
 	}
@@ -6569,6 +6564,40 @@ func (l *Live) latencySpark24h(routerID string) []float64 {
 	return out
 }
 
+// attributeDeviceSet atribuye los dispositivos de un sondeo: memo sticky de la
+// FDB, deviceBuild completo (devices, excluded y purgeable para purgar
+// device_seen y filtrar fantasmas en el mismo pase) y topología inferida. El
+// overview, el detalle de router y /api/devices pasan por aquí para atribuir
+// igual.
+//
+//   - #656/#678: la memo sticky se refresca ANTES de buildDevices (su paso 5
+//     la usa para atribuir al satélite los dispositivos callados) y sirve
+//     también de overlay de inferTopology (puerto/attachTo).
+//   - #1485: buildDevices necesita la boca WAN del gateway (ARP del primer
+//     salto del enlace); sin ella la ONT bridged sale como cliente cableado.
+func (l *Live) attributeDeviceSet(polled map[string]*routerPolled, nowMs int64) (deviceBuild, []DistributionNode) {
+	gwID := ""
+	l.mu.Lock()
+	if l.gatewayCfg != nil {
+		gwID = l.gatewayCfg.ID
+	}
+	l.mu.Unlock()
+	if gwID == "" {
+		if gw := pickGatewayCfg(polled); gw != nil {
+			gwID = gw.ID
+		}
+	}
+	memo := l.updateFdbMemo(polled, nowMs)
+	wanPort := ""
+	if gp := polled[gwID]; gp != nil {
+		wanPort = gp.wanInfo.Port
+	}
+	built := l.buildDeviceSet(polled, gwID, wanPort)
+	var dists []DistributionNode
+	built.devices, dists = inferTopology(overlayStickyFdb(polled, memo, nowMs), built.devices)
+	return built, dists
+}
+
 // attributedDevices builds the device list with everything that decides who
 // a device belongs to and whether it is online: inference over the sticky
 // FDB overlay, then the Proxmox and UniFi seals. The seals are not optional
@@ -6577,30 +6606,11 @@ func (l *Live) latencySpark24h(routerID string) []float64 {
 func (l *Live) attributedDevices() []Device {
 	l.mu.Lock()
 	polled := cloneLastPolled(l.lastPolled)
-	gwCfg := l.gatewayCfg
 	l.mu.Unlock()
-	// #656/#678: memo sticky fresca ANTES de buildDevices (atribución) y como
-	// overlay de inferTopology (paridad con el overview), ANTES del sellado PVE
-	// (que sobreescribe attachTo con ground truth del cluster).
-	detailNowMs := time.Now().UnixMilli()
-	detailMemo := l.updateFdbMemo(polled, detailNowMs)
-	// #1485 también en el detalle: sin la boca WAN, el bloque de ARP WAN-side
-	// no sella WanSide y /api/devices discrepa del overview (la ONT bridged
-	// vuelve como cliente cableado del gateway y el mapa pierde el chip del
-	// peer WAN). Misma resolución que en buildOverview.
-	detailWanPort := ""
-	detailGwID := ""
-	if gwCfg != nil {
-		detailGwID = gwCfg.ID
-		if gp := polled[gwCfg.ID]; gp != nil {
-			detailWanPort = gp.wanInfo.Port
-		}
-	}
-	built := l.buildDeviceSet(polled, detailGwID, detailWanPort)
-	devices, _ := inferTopology(
-		overlayStickyFdb(polled, detailMemo, detailNowMs),
-		built.devices,
-	)
+	// #656/#678: misma atribución que el overview, ANTES del sellado PVE (que
+	// sobreescribe attachTo con ground truth del cluster).
+	built, _ := l.attributeDeviceSet(polled, time.Now().UnixMilli())
+	devices := built.devices
 	// #1292: lápidas fuera de la lista del detalle (la fuente viva puede
 	// seguir emitiendo la MAC borrada).
 	devices = l.filterTombstoned(devices)
