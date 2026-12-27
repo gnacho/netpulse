@@ -3866,6 +3866,11 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "ten-languages": {
+        "title": "Zehn Sprachen",
+        "body": "Deutsch, Französisch, Italienisch, Portugiesisch, Japanisch und Koreanisch kommen zu Spanisch, Englisch, Chinesisch und Russisch dazu, jeder Katalog vollständig und mit den Pluralformen, die jede Grammatik braucht. Ab jetzt lässt ein englischer Text ohne seine neun Übersetzungen die Tests scheitern, damit keine Seite halb auf Englisch erscheint.",
+        "caption": "Navigation, Datum und Zahlen folgen der Sprache, die du in den Einstellungen wählst."
+      },
       "oidc-signin": {
         "title": "Mit deinem Identitätsanbieter anmelden",
         "body": "NetPulse kann die Anmeldung jetzt an einen OpenID-Connect-Anbieter übergeben. Sie bleibt aus, bis du sie konfigurierst, und lokale Konten funktionieren weiterhin daneben. Die erste Anmeldung legt das Konto aus den Gruppen des Anbieters an, mit Adminrechten nur für die Admin-Gruppen, die du angibst. Lassen sich die Gruppen nicht lesen, wird die Anmeldung abgelehnt und sonst nichts verändert. Bestätigt der Anbieter, dass jemand den Zugang verloren hat, werden dessen Sitzungen, Push-Abos und API-Tokens widerrufen. Ein lokaler Admin bleibt immer erhalten, damit ein kaputter Anbieter dich nie aussperrt.",

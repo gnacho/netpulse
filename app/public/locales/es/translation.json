@@ -3866,6 +3866,11 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "ten-languages": {
+        "title": "Diez idiomas",
+        "body": "Alemán, francés, italiano, portugués, japonés y coreano se suman a español, inglés, chino y ruso, con cada catálogo completo y con las formas de plural que pide cada gramática. A partir de ahora una cadena en inglés que entre sin sus nueve traducciones hace fallar los tests, así que ninguna pantalla sale a medio traducir.",
+        "caption": "La navegación, las fechas y los números siguen al idioma que elijas en Ajustes."
+      },
       "oidc-signin": {
         "title": "Entra con tu proveedor de identidad",
         "body": "NetPulse ya puede delegar el inicio de sesión en un proveedor OpenID Connect. Viene apagado hasta que lo configuras, y las cuentas locales siguen funcionando a su lado. La primera entrada crea la cuenta a partir de los grupos del proveedor, con permisos de admin solo para los grupos de administración que indiques. Si los grupos no se pueden leer, se deniega la entrada y no se toca nada más. Si el proveedor confirma que alguien ha perdido el acceso, se revocan sus sesiones, sus suscripciones push y sus tokens de API. Siempre se conserva un admin local, así que un proveedor roto nunca te deja fuera.",

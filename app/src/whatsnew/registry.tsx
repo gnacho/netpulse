@@ -23,6 +23,7 @@ import { IconPickerDemo } from './cards/IconPickerDemo'
 import { DnsDemo } from './cards/DnsDemo'
 import { PresenceDemo } from './cards/PresenceDemo'
 import { LanguagesDemo } from './cards/LanguagesDemo'
+import { TenLanguagesDemo } from './cards/TenLanguagesDemo'
 import { AlertActionsDemo } from './cards/AlertActionsDemo'
 import { NameSourceDemo } from './cards/NameSourceDemo'
 import { PrivacyModeDemo } from './cards/PrivacyModeDemo'
@@ -55,6 +56,14 @@ import { SshHostKeyDemo } from './cards/SshHostKeyDemo'
  * tema ni al idioma.
  */
 export const CARDS: WhatsNewCard[] = [
+  {
+    id: 'ten-languages',
+    version: '2.62.0',
+    icon: Languages,
+    author: 'gnacho',
+    pr: 2573,
+    Demo: TenLanguagesDemo,
+  },
   {
     id: 'oidc-signin',
     version: '2.61.0',

@@ -3866,6 +3866,11 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "ten-languages": {
+        "title": "Dieci lingue",
+        "body": "Tedesco, francese, italiano, portoghese, giapponese e coreano si aggiungono a spagnolo, inglese, cinese e russo, con ogni catalogo completo e con le forme di plurale che ogni grammatica richiede. Da ora una stringa in inglese che arriva senza le sue nove traduzioni fa fallire i test, così nessuna schermata esce tradotta a metà.",
+        "caption": "Navigazione, date e numeri seguono la lingua che scegli nelle Impostazioni."
+      },
       "oidc-signin": {
         "title": "Accedi con il tuo provider di identità",
         "body": "NetPulse può ora delegare l'accesso a un provider OpenID Connect. Resta spento finché non lo configuri, e gli account locali continuano a funzionare accanto a esso. Il primo accesso crea l'account a partire dai gruppi del provider, con permessi di amministratore solo per i gruppi di amministrazione che indichi. Se i gruppi non si possono leggere, l'accesso viene negato e non cambia nient'altro. Se il provider conferma che qualcuno ha perso l'accesso, le sue sessioni, le sue iscrizioni push e i suoi token API vengono revocati. Un amministratore locale viene sempre conservato, così un provider guasto non ti lascia mai fuori.",
