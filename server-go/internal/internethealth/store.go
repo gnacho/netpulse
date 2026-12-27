@@ -63,6 +63,9 @@ type Report struct {
 	DowntimeS int64    `json:"downtimeS"`
 	StepS     int64    `json:"step"`
 	NeverUp   bool     `json:"neverUp"` // hay rondas y nadie ha contestado nunca
+	// DNS y DNSDown (#2576) no cuentan para Down ni para los cortes.
+	DNS     []Resolver `json:"dns,omitempty"`
+	DNSDown bool       `json:"dnsDown,omitempty"` // la línea va y el DNS no contesta
 }
 
 // Store guarda las rondas y lleva la cuenta del corte en curso.
@@ -98,6 +101,15 @@ CREATE TABLE IF NOT EXISTS internet_traces (
   up INTEGER NOT NULL,
   trace TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS internet_dns (
+  resolver TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  latency_ms REAL,
+  PRIMARY KEY (resolver, ts)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_internet_dns_ts ON internet_dns(ts);
 `
 
 // NewStore crea el store, aplica el esquema y retoma el corte abierto.
@@ -145,6 +157,9 @@ func (s *Store) record(ts int64, r probe.InternetRound) error {
 		}
 	}
 	if err := s.saveTrace(ts, !r.Failed(), r.Trace); err != nil {
+		return err
+	}
+	if err := s.saveDNS(ts, r.DNS); err != nil {
 		return err
 	}
 	prev := s.lastTs
@@ -201,6 +216,12 @@ func (s *Store) Report(span time.Duration) (Report, error) {
 
 	var err error
 	if out.Targets, err = s.targets(from, step); err != nil {
+		return out, err
+	}
+	if out.DNS, err = s.resolvers(from, step); err != nil {
+		return out, err
+	}
+	if out.DNSDown, err = s.dnsDown(now); err != nil {
 		return out, err
 	}
 	out.Outages = []Outage{}
@@ -296,6 +317,7 @@ func (s *Store) NightlyJob() {
 	now := s.now()
 	for q, keep := range map[string]time.Duration{
 		"DELETE FROM internet_probes WHERE ts < ?":        Retention,
+		"DELETE FROM internet_dns WHERE ts < ?":           Retention,
 		"DELETE FROM internet_outages WHERE ended_at < ?": OutageRetention,
 		"DELETE FROM internet_traces WHERE ts < ?":        OutageRetention,
 	} {
