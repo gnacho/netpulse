@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
+import { APP_LANGS } from '../lib/langs'
 
 // Los catálogos publicados, no uno inventado: lo que importa es lo que se lee
 // en pantalla. Se leen los FICHEROS fuente como texto, igual que el gate de
 // Ajustes, porque importar el registro arrastraría React y el catálogo de
 // iconos a un runner que no tiene DOM.
-const LANGS = ['en', 'es', 'ru', 'zh']
+const LANGS = APP_LANGS
 const catalogo = (lang: string) =>
   JSON.parse(readFileSync(new URL(`../../public/locales/${lang}/translation.json`, import.meta.url), 'utf8'))
 

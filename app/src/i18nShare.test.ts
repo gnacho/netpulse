@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
+import { APP_LANGS } from './lib/langs'
 
 // #2536: la página del enlace caducado pedía claves que no existían en ningún
 // catálogo. La ve gente de fuera, sin sesión, y leía "share.invalidTitle".
@@ -11,7 +12,7 @@ for (const f of files) {
   for (const m of readFileSync(new URL(f, src), 'utf8').matchAll(/\bt\(\s*'share\.([\w.]+)'/g)) keys.add(m[1] ?? '')
 }
 
-for (const lang of ['en', 'es', 'ru', 'zh']) {
+for (const lang of APP_LANGS) {
   test(`#2536 todas las claves share.* usadas existen en ${lang}`, () => {
     const share = JSON.parse(readFileSync(new URL(`../public/locales/${lang}/translation.json`, import.meta.url), 'utf8')).share
     assert.ok(keys.has('invalidTitle'))

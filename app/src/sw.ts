@@ -17,6 +17,7 @@ import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { NetworkFirst } from 'workbox-strategies'
 import { localizePush, pushLang, type PushCatalog } from '@/lib/push-i18n'
+import { type AppLang } from '@/lib/langs'
 
 declare let self: ServiceWorkerGlobalScope
 
@@ -87,7 +88,7 @@ const I18N_CACHE = 'netpulse-i18n-v1'
  * viven en public/ y se sirven como estáticos; el SW los cachea la primera vez
  * para no depender de la red en cada push.
  */
-async function pushCatalog(lang: 'es' | 'en' | 'zh' | 'ru'): Promise<PushCatalog | null> {
+async function pushCatalog(lang: AppLang): Promise<PushCatalog | null> {
   const url = `/locales/${lang}/translation.json`
   try {
     const cache = await caches.open(I18N_CACHE)

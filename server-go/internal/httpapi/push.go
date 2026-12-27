@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gnacho/netpulse/server-go/internal/applang"
 	"github.com/gnacho/netpulse/server-go/internal/auth"
 	"github.com/gnacho/netpulse/server-go/internal/db"
 	"github.com/gnacho/netpulse/server-go/internal/push"
@@ -62,8 +63,8 @@ func (s *server) handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
 	if body.Endpoint == "" || len(body.Endpoint) > maxEndpointLen ||
 		body.Keys.Auth == "" || len(body.Keys.Auth) > maxPushKeyLen ||
 		body.Keys.P256dh == "" || len(body.Keys.P256dh) > maxPushKeyLen ||
-		(body.Language != "es" && body.Language != "en" && body.Language != "zh" && body.Language != "ru") {
-		writeError(w, http.StatusBadRequest, "invalid_body", "endpoint, keys.auth, keys.p256dh and language (es|en|zh|ru) are required")
+		!applang.Valid(body.Language) {
+		writeError(w, http.StatusBadRequest, "invalid_body", "endpoint, keys.auth, keys.p256dh and language ("+applang.List(false)+") are required")
 		return
 	}
 	if err := push.ValidateEndpoint(body.Endpoint); err != nil {

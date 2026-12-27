@@ -20,6 +20,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gnacho/netpulse/server-go/internal/applang"
 	"github.com/gnacho/netpulse/server-go/internal/auth"
 	"github.com/gnacho/netpulse/server-go/internal/config"
 	"github.com/gnacho/netpulse/server-go/internal/db"
@@ -101,11 +102,11 @@ func (s *server) handleMyLanguage(w http.ResponseWriter, r *http.Request) {
 		Language string `json:"language"`
 	}
 	if st := readJSONBody(w, r, &body); st != 0 {
-		writeBodyError(w, st, "invalid_input", "language must be auto|es|en|zh|ru")
+		writeBodyError(w, st, "invalid_input", "language must be "+applang.List(true))
 		return
 	}
-	if body.Language != "auto" && body.Language != "es" && body.Language != "en" && body.Language != "zh" && body.Language != "ru" {
-		writeError(w, http.StatusBadRequest, "invalid_input", "language must be auto|es|en|zh|ru")
+	if !applang.ValidChoice(body.Language) {
+		writeError(w, http.StatusBadRequest, "invalid_input", "language must be "+applang.List(true))
 		return
 	}
 	_, _ = s.db.Exec("UPDATE users SET language = ? WHERE id = ?", body.Language, me.ID)
@@ -202,9 +203,9 @@ func (s *server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	language := "auto"
 	if body.Language != nil {
-		if *body.Language != "auto" && *body.Language != "es" && *body.Language != "en" && *body.Language != "zh" && *body.Language != "ru" {
+		if !applang.ValidChoice(*body.Language) {
 			writeError(w, http.StatusBadRequest, "invalid_input",
-				"Invalid enum value. Expected 'auto' | 'es' | 'en' | 'ru'")
+				"Invalid enum value. Expected "+applang.List(true))
 			return
 		}
 		language = *body.Language

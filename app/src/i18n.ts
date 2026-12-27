@@ -2,6 +2,7 @@ import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import HttpBackend from 'i18next-http-backend'
+import { APP_LANGS, DEFAULT_LANG, langInfo, type AppLang } from './lib/langs'
 
 // Fuera del navegador no hay `localStorage`, `document` ni las variables que
 // inyecta el bundler, y este módulo las leía al CARGARSE. Como aquí viven
@@ -21,13 +22,13 @@ if (!savedLang || savedLang === 'auto') {
 }
 
 // Builds with a forced language (public demo, VITE_FORCE_LANG=en).
-const forcedLang = import.meta.env?.VITE_FORCE_LANG as 'es' | 'en' | 'zh' | 'ru' | undefined
+const forcedLang = import.meta.env?.VITE_FORCE_LANG as AppLang | undefined
 // DEFAULT_LNG: English is the language this deployment shows unless somebody
 // asks for another. Following the browser as the default meant a Spanish or
 // Romanian locale opened the panel in Spanish, which is not what the people
 // running it read. A choice made in Settings still wins, and choosing 'auto'
 // there goes back to following the browser.
-const DEFAULT_LNG = 'en'
+const DEFAULT_LNG = DEFAULT_LANG
 const initialLng = savedLang
   ? savedLang === 'auto'
     ? undefined // explicit "follow the browser"
@@ -44,7 +45,7 @@ i18n
     // the browser (localStorage → navigator). (issue #3, #237)
     lng: initialLng,
     fallbackLng: 'en',
-    supportedLngs: ['es', 'en', 'zh', 'ru'],
+    supportedLngs: APP_LANGS,
     nonExplicitSupportedLngs: true,
     load: 'languageOnly',
     backend: {
@@ -60,22 +61,10 @@ i18n
     returnNull: false,
   })
 
-// Locales por idioma en un solo sitio. Un idioma nuevo son tres cosas: su
-// catálogo en public/locales, una entrada aquí y su opción en el selector.
-// Antes cada helper encadenaba un ternario por idioma y cada traducción
-// nueva tocaba ocho ficheros.
-const FALLBACK_LOCALE = { num: 'en-US', date: 'en-GB', html: 'en' }
-
-const LOCALES: Record<string, typeof FALLBACK_LOCALE> = {
-  es: { num: 'es-ES', date: 'es-ES', html: 'es' },
-  en: { num: 'en-US', date: 'en-GB', html: 'en' },
-  zh: { num: 'zh-CN', date: 'zh-CN', html: 'zh-CN' },
-  ru: { num: 'ru-RU', date: 'ru-RU', html: 'ru' },
-}
-
+// Los locales de formato viven junto a la lista de idiomas, en lib/langs.ts:
+// un idioma nuevo es su catálogo en public/locales y una entrada allí.
 function activeLocale(lng?: string) {
-  const l = (lng ?? i18n.language ?? DEFAULT_LNG).slice(0, 2).toLowerCase()
-  return LOCALES[l] ?? FALLBACK_LOCALE
+  return langInfo(lng ?? i18n.language ?? DEFAULT_LNG)
 }
 
 // #666: the document's lang must follow the active language. Without it the

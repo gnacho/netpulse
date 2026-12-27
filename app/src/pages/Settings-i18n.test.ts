@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { APP_LANGS } from '../lib/langs'
 
 // Los catálogos de verdad, los que se publican. Probar contra uno inventado
 // diría que el objeto tiene las claves y no diría nada sobre lo que se lee en
 // pantalla.
-const LANGS = ['en', 'es', 'ru', 'zh']
+const LANGS = APP_LANGS
 const catalogo = (lang: string) =>
   JSON.parse(readFileSync(new URL(`../../public/locales/${lang}/translation.json`, import.meta.url), 'utf8'))
 

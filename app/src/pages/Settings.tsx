@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { APP_LANGS, DEFAULT_LANG, isLangChoice, LANGS, resolveLang, type LangChoice } from '@/lib/langs'
 import { Link } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { BadgeCheck, CalendarClock, Check, ChevronDown, ChevronRight, ChevronUp, CircleAlert, Copy, Database, Download, ExternalLink, Eye, EyeOff, FileText, FlaskConical, Gauge, HardDrive, History, KeyRound, Loader2, Lock, LogOut, MonitorSmartphone, Moon, Pencil, Plus, Power, Radar, RefreshCw, Send, RotateCcw, RotateCw, Router as RouterIcon, Server, Settings2, Shield, ShieldCheck, Star, Sun, Trash2, TriangleAlert, UserCog, Users, Volume2, Wifi, X } from 'lucide-react'
@@ -4962,13 +4963,7 @@ function PushNotificationsCard({ onSaved }: { onSaved: () => void }) {
       const ok = await postPushSubscribe({
         endpoint: sub.endpoint,
         keys: { auth: json.keys?.auth ?? '', p256dh: json.keys?.p256dh ?? '' },
-        language: i18n.language.startsWith('zh')
-          ? 'zh'
-          : i18n.language.startsWith('ru')
-            ? 'ru'
-            : i18n.language.startsWith('es')
-              ? 'es'
-            : 'en',
+        language: resolveLang(i18n.language),
       })
       if (!ok) {
         // El servidor no la guardó: baja local para no dejar estado fantasma
@@ -5940,11 +5935,11 @@ export default function Settings() {
   // selector shows English rather than "Auto": it has to say what is
   // actually happening. Picking "Auto" here still goes back to following
   // the browser, and every choice is persisted.
-  const [lang, setLang] = useState<'auto' | 'es' | 'en' | 'zh' | 'ru'>(() => {
+  const [lang, setLang] = useState<LangChoice>(() => {
     const raw = localStorage.getItem('netpulse-lang')
-    return raw === 'es' || raw === 'en' || raw === 'zh' || raw === 'ru' || raw === 'auto' ? raw : 'en'
+    return isLangChoice(raw) ? raw : DEFAULT_LANG
   })
-  const setLanguage = useCallback((v: 'auto' | 'es' | 'en' | 'zh' | 'ru') => {
+  const setLanguage = useCallback((v: LangChoice) => {
     setLang(v)
     localStorage.setItem('netpulse-lang', v)
     if (v === 'auto') {
@@ -7137,16 +7132,17 @@ export default function Settings() {
                 aria-label={t('settings.language')}
                 value={lang}
                 onChange={(e) => {
-                  setLanguage(e.target.value as 'auto' | 'es' | 'en' | 'zh' | 'ru')
+                  setLanguage(e.target.value as LangChoice)
                   notify()
                 }}
                 className="h-9 shrink-0 rounded-lg border border-border bg-elevated px-2.5 text-sm text-text-primary"
               >
                 <option value="auto">🌐 {t('settings.languageAuto')}</option>
-                <option value="es">Español</option>
-                <option value="en">English</option>
-                <option value="zh">中文</option>
-                <option value="ru">Русский</option>
+                {APP_LANGS.map((code) => (
+                  <option key={code} value={code}>
+                    {LANGS[code].label}
+                  </option>
+                ))}
               </select>
 
               {/* Contraseña */}
