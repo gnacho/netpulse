@@ -12,7 +12,29 @@ test('internetState tells apart no data, no answer and an outage', () => {
   assert.equal(internetState(withReport({ lastAt: now - 3600_000, down: true }), now), 'stale')
   assert.equal(internetState(withReport({ lastAt: undefined }), now), 'waiting')
   assert.equal(internetState({ ...withReport({ lastAt: undefined }), hasAgent: false }, now), 'noAgent')
-  assert.equal(internetState({ ...base, settings: { enabled: false, targets: [] } }, now), 'off')
+  assert.equal(internetState({ ...base, settings: { ...base.settings, enabled: false } }, now), 'off')
+})
+
+test('a DNS failure has its own state and never hides an outage', () => {
+  assert.equal(internetState(withReport({ dnsDown: true }), now), 'dns')
+  assert.equal(internetState(withReport({ dnsDown: true, down: true }), now), 'down')
+  assert.equal(internetState(withReport({ dnsDown: true, neverUp: true }), now), 'filtered')
+  assert.equal(internetState(withReport({ dnsDown: true, lastAt: now - 3600_000 }), now), 'stale')
+  // A server from before the DNS probes.
+  assert.equal(internetState(withReport({ dnsDown: undefined, dns: undefined }), now), 'up')
+})
+
+test('chartRows puts the resolvers next to the targets', () => {
+  const rows = chartRows(
+    [{ target: 'a', lossPct: 0, points: [{ ts: 60_000, latencyMs: 10, lossPct: 0 }, { ts: 1_200_000, latencyMs: 11, lossPct: 0 }] }],
+    1,
+    [{ resolver: 'r', failPct: 50, points: [{ ts: 60_000, latencyMs: 2 }, { ts: 1_200_000 }] }],
+  )
+  assert.deepEqual(rows, [
+    { ts: 60_000, t0: 10, d0: 2 },
+    { ts: 120_000, t0: null, d0: null },
+    { ts: 1_200_000, t0: 11, d0: null },
+  ])
 })
 
 test('chartRows joins the targets and breaks the line where nobody measured', () => {

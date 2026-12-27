@@ -280,19 +280,28 @@
         "filtered": "无响应",
         "waiting": "等待数据",
         "noAgent": "无代理",
-        "off": "已关闭"
+        "off": "已关闭",
+        "dns": "在线，DNS 异常"
       },
       "note": {
         "stale": "上次读数：{{ago}}。主路由器的代理没有上报。",
         "filtered": "所有目标从未响应。您的运营商或防火墙可能屏蔽了 ping。",
         "waiting": "正在等待首次读数。主路由器需要包含此检查的代理，如果版本较旧请更新。",
-        "noAgent": "此项由主路由器上的代理测量，而该设备尚未安装代理。"
+        "noAgent": "此项由主路由器上的代理测量，而该设备尚未安装代理。",
+        "dns": "线路正常，但 DNS 不可用：最近两次检查中，没有任何 DNS 服务器给出有效响应。即使连接正常，网页也可能打不开。"
       },
       "break": {
         "noRoute": "路由器与运营商没有连接",
         "first": "路由器之后的第一跳也没有响应",
         "hop": "在第 {{hop}} 跳（共 {{usual}} 跳）之后中断（{{ip}}）",
         "normal": "路由看起来正常，故障在更远处"
+      },
+      "dnsFailed": "失败 {{pct}}%",
+      "dnsFailure": {
+        "timeout": "未及时响应",
+        "servfail": "SERVFAIL",
+        "refused": "REFUSED",
+        "other": "其他错误"
       }
     }
   },
@@ -2577,7 +2586,11 @@
       "enable": "检查连接",
       "targets": "要 ping 的地址（最多 4 个）",
       "badTargets": "请输入 1 到 4 个 IP 地址。",
-      "loadError": "无法加载当前设置。"
+      "loadError": "无法加载当前设置。",
+      "dnsEnable": "同时检查 DNS",
+      "dnsHint": "主路由器每分钟向每个 DNS 服务器发送一次查询，询问根域名服务器。这样可以区分 DNS 故障和线路中断，并且绝不会计为中断。响应可能来自 DNS 服务器的缓存，因此当它失去自己的上游时，故障可能要过一段时间才会显示。",
+      "resolvers": "DNS 服务器（最多 2 个 IP 地址）",
+      "badResolvers": "请输入 1 或 2 个 DNS 服务器的 IP 地址。"
     }
   },
   "command": {

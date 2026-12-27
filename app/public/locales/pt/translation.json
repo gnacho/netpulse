@@ -972,19 +972,28 @@
         "filtered": "Sem resposta",
         "waiting": "À espera de dados",
         "noAgent": "Sem agente",
-        "off": "Desligada"
+        "off": "Desligada",
+        "dns": "Com ligação, sem DNS"
       },
       "note": {
         "stale": "Sem leituras desde {{ago}}. O agente do router principal não está a reportar.",
         "filtered": "Nenhum dos alvos respondeu alguma vez. O seu operador ou uma firewall pode estar a bloquear o ping.",
         "waiting": "À espera da primeira leitura. O router principal precisa de um agente que inclua esta verificação, por isso atualize-o se for mais antigo.",
-        "noAgent": "Isto é medido pelo agente do router principal, e esse equipamento ainda não tem nenhum."
+        "noAgent": "Isto é medido pelo agente do router principal, e esse equipamento ainda não tem nenhum.",
+        "dns": "A linha funciona, mas o DNS não: nenhum servidor DNS deu uma resposta válida nas duas últimas verificações. As páginas podem não abrir, mesmo com a ligação a funcionar."
       },
       "break": {
         "noRoute": "O router não tinha ligação ao operador",
         "first": "Nem o primeiro salto a seguir ao router respondeu",
         "hop": "Parou depois do salto {{hop}} de {{usual}} ({{ip}})",
         "normal": "A rota parecia normal, a falha estava mais longe"
+      },
+      "dnsFailed": "{{pct}} % de falhas",
+      "dnsFailure": {
+        "timeout": "sem resposta a tempo",
+        "servfail": "SERVFAIL",
+        "refused": "REFUSED",
+        "other": "outro erro"
       }
     }
   },
@@ -2916,7 +2925,11 @@
       "enable": "Verificar a ligação",
       "targets": "Endereços a que fazer ping (até 4)",
       "badTargets": "Indique entre 1 e 4 endereços IP.",
-      "loadError": "Não foi possível carregar as definições atuais."
+      "loadError": "Não foi possível carregar as definições atuais.",
+      "dnsEnable": "Verificar também o DNS",
+      "dnsHint": "O router principal envia uma consulta por minuto a cada servidor DNS, a pedir os servidores de nomes raiz. Serve para distinguir uma falha de DNS de uma linha em baixo, e nunca conta como corte. A resposta pode vir da cache do servidor, por isso um que tenha perdido o seu próprio DNS de origem pode demorar a aparecer em falha.",
+      "resolvers": "Servidores DNS (até 2 endereços IP)",
+      "badResolvers": "Indique 1 ou 2 endereços IP de servidores DNS."
     }
   },
   "statcard": {

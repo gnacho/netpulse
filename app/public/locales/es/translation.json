@@ -972,19 +972,28 @@
         "filtered": "Sin respuesta",
         "waiting": "Esperando datos",
         "noAgent": "Sin agente",
-        "off": "Apagada"
+        "off": "Apagada",
+        "dns": "Con conexión, sin DNS"
       },
       "note": {
         "stale": "Sin lecturas desde {{ago}}. El agente del router principal no está informando.",
         "filtered": "Ningún objetivo ha contestado nunca. Puede que tu operador o un cortafuegos bloquee el ping.",
         "waiting": "Esperando la primera lectura. El router principal necesita un agente que incluya esta comprobación: actualízalo si es más antiguo.",
-        "noAgent": "Esto lo mide el agente del router principal, y ese equipo todavía no lo tiene."
+        "noAgent": "Esto lo mide el agente del router principal, y ese equipo todavía no lo tiene.",
+        "dns": "La línea va, pero el DNS no: ningún resolutor ha dado una respuesta válida en las dos últimas comprobaciones. Puede que no se abran páginas aunque la conexión funcione."
       },
       "break": {
         "noRoute": "El router no tenía conexión con el operador",
         "first": "No contestó ni el primer salto tras el router",
         "hop": "Se paró tras el salto {{hop}} de {{usual}} ({{ip}})",
         "normal": "La ruta parecía normal, el fallo estaba más lejos"
+      },
+      "dnsFailed": "{{pct}} % de fallos",
+      "dnsFailure": {
+        "timeout": "sin respuesta a tiempo",
+        "servfail": "SERVFAIL",
+        "refused": "REFUSED",
+        "other": "otro error"
       }
     }
   },
@@ -2916,7 +2925,11 @@
       "enable": "Comprobar la conexión",
       "targets": "Direcciones a las que hacer ping (hasta 4)",
       "badTargets": "Escribe entre 1 y 4 direcciones IP.",
-      "loadError": "No se han podido cargar los ajustes actuales."
+      "loadError": "No se han podido cargar los ajustes actuales.",
+      "dnsEnable": "Comprobar también el DNS",
+      "dnsHint": "El router principal hace una consulta por minuto a cada resolutor, en la que pide los servidores de nombres raíz. Sirve para distinguir un fallo de DNS de una línea caída, y nunca cuenta como corte. La respuesta puede salir de la caché del resolutor, así que uno que se haya quedado sin su propio DNS de origen puede tardar en aparecer como caído.",
+      "resolvers": "Resolutores DNS (hasta 2 direcciones IP)",
+      "badResolvers": "Escribe 1 o 2 direcciones IP de resolutores."
     }
   },
   "statcard": {

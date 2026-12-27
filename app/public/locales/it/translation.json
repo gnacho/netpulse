@@ -972,19 +972,28 @@
         "filtered": "Nessuna risposta",
         "waiting": "In attesa di dati",
         "noAgent": "Nessun agente",
-        "off": "Disattivato"
+        "off": "Disattivato",
+        "dns": "Online, senza DNS"
       },
       "note": {
         "stale": "Nessuna lettura da {{ago}}. L'agente del router principale non sta riportando dati.",
         "filtered": "Nessuna destinazione ha mai risposto. Il tuo provider o un firewall potrebbe bloccare il ping.",
         "waiting": "In attesa della prima lettura. Il router principale ha bisogno di un agente che includa questo controllo: aggiornalo se è più vecchio.",
-        "noAgent": "Questo lo misura l'agente del router principale, e quell'apparato non ne ha ancora uno."
+        "noAgent": "Questo lo misura l'agente del router principale, e quell'apparato non ne ha ancora uno.",
+        "dns": "La linea funziona, ma il DNS no: nessun resolver ha dato una risposta valida negli ultimi due controlli. Le pagine potrebbero non aprirsi anche se la connessione funziona."
       },
       "break": {
         "noRoute": "Il router non aveva connessione con il provider",
         "first": "Non ha risposto nemmeno il primo hop dopo il router",
         "hop": "Fermato dopo l'hop {{hop}} di {{usual}} ({{ip}})",
         "normal": "Il percorso sembrava normale, il guasto era più lontano"
+      },
+      "dnsFailed": "{{pct}}% di errori",
+      "dnsFailure": {
+        "timeout": "nessuna risposta in tempo",
+        "servfail": "SERVFAIL",
+        "refused": "REFUSED",
+        "other": "altro errore"
       }
     }
   },
@@ -2916,7 +2925,11 @@
       "enable": "Controlla la connessione",
       "targets": "Indirizzi a cui fare ping (fino a 4)",
       "badTargets": "Inserisci da 1 a 4 indirizzi IP.",
-      "loadError": "Non è stato possibile caricare le impostazioni attuali."
+      "loadError": "Non è stato possibile caricare le impostazioni attuali.",
+      "dnsEnable": "Controlla anche il DNS",
+      "dnsHint": "Il router principale invia una query al minuto a ogni resolver, chiedendo i server dei nomi radice. Serve a distinguere un guasto del DNS da una linea interrotta, e non conta mai come interruzione. La risposta può arrivare dalla cache del resolver, quindi se ha perso il proprio server a monte il guasto può comparire in ritardo.",
+      "resolvers": "Resolver DNS (fino a 2 indirizzi IP)",
+      "badResolvers": "Inserisci 1 o 2 indirizzi IP di resolver."
     }
   },
   "statcard": {

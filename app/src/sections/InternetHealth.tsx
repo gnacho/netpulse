@@ -8,10 +8,13 @@ import { StatusPill, type PillTone } from '@/components/StatusPill'
 import { useNetPulse } from '@/data/DataProvider'
 import { fmtEs } from '@/data/mock'
 import { dateLocale, fmtSeenAgo } from '@/i18n'
-import { chartRows, demoInternetHealth, internetState, type InternetHealth as Health, type InternetState } from '@/lib/internetHealth'
+import {
+  chartRows, demoInternetHealth, internetState, type DnsFailure, type InternetHealth as Health, type InternetState,
+} from '@/lib/internetHealth'
 import { cn } from '@/lib/utils'
 
 const COLORS = ['#22D3EE', '#A78BFA', '#F59E0B', '#34D399']
+const DNS_COLORS = ['#F472B6', '#A3E635']
 const HOURS = { '24h': 24, '7d': 168, '30d': 720 }
 type Range = keyof typeof HOURS
 const REFRESH_MS = 60_000
@@ -19,7 +22,7 @@ const REFRESH_MS = 60_000
 const FEW = 4
 
 const TONE: Record<InternetState, PillTone> = {
-  up: 'ok', down: 'danger', stale: 'warn', filtered: 'warn', waiting: 'muted', noAgent: 'muted', off: 'muted',
+  up: 'ok', down: 'danger', dns: 'warn', stale: 'warn', filtered: 'warn', waiting: 'muted', noAgent: 'muted', off: 'muted',
 }
 
 /** Internet health (#335): is the line up, how fast it answers, and when it
@@ -59,7 +62,7 @@ export function InternetHealth() {
   }, [load])
 
   const report = data?.health.report
-  const rows = useMemo(() => (report ? chartRows(report.targets, report.step) : []), [report])
+  const rows = useMemo(() => (report ? chartRows(report.targets, report.step, report.dns) : []), [report])
 
   // Switched off in Settings: nothing to show, and no empty box to explain.
   if (data && !data.health.settings.enabled) return null
@@ -79,8 +82,11 @@ export function InternetHealth() {
   const box = 'mt-4 flex h-44 items-center justify-center rounded-xl border border-border/60 bg-elevated/30 px-4 text-center text-caption text-text-muted'
   const note = state === 'stale'
     ? t('home.internet.note.stale', { ago: fmtSeenAgo(report!.lastAt!) })
-    : state === 'filtered' || state === 'waiting' || state === 'noAgent' ? t(`home.internet.note.${state}`) : ''
+    : state === 'filtered' || state === 'waiting' || state === 'noAgent' || state === 'dns' ? t(`home.internet.note.${state}`) : ''
   const outages = report?.outages ?? []
+  const dns = report?.dns ?? []
+  const failures = (f: Partial<Record<DnsFailure, number>> = {}) =>
+    (Object.entries(f) as [DnsFailure, number][]).map(([k, n]) => `${t(`home.internet.dnsFailure.${k}`)}: ${n}`).join(', ')
 
   return (
     <section className="h-full rounded-2xl border border-border bg-surface p-5 md:p-6">
@@ -154,6 +160,13 @@ export function InternetHealth() {
                         strokeWidth={1.75} dot={false} activeDot={{ r: 3, strokeWidth: 0 }} isAnimationActive={false}
                       />
                     ))}
+                    {dns.map((d, i) => (
+                      <Line
+                        key={`dns-${d.resolver}`} type="linear" dataKey={`d${i}`} name={`DNS ${d.resolver}`}
+                        stroke={DNS_COLORS[i % DNS_COLORS.length]} strokeDasharray="4 3"
+                        strokeWidth={1.5} dot={false} activeDot={{ r: 3, strokeWidth: 0 }} isAnimationActive={false}
+                      />
+                    ))}
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -166,6 +179,18 @@ export function InternetHealth() {
                       {tg.latencyMs === undefined ? t('home.internet.noAnswer') : `${fmtEs(tg.latencyMs, 1)} ms`}
                       {' · '}
                       {t('home.internet.loss', { pct: fmtEs(tg.lossPct, 1) })}
+                    </span>
+                  </li>
+                ))}
+                {dns.map((d, i) => (
+                  <li key={`dns-${d.resolver}`} className="inline-flex flex-wrap items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: DNS_COLORS[i % DNS_COLORS.length] }} aria-hidden="true" />
+                    <span className="font-mono text-text-primary">DNS {d.resolver}</span>
+                    <span>
+                      {d.latencyMs === undefined ? t('home.internet.noAnswer') : `${fmtEs(d.latencyMs, 1)} ms`}
+                      {' · '}
+                      {t('home.internet.dnsFailed', { pct: fmtEs(d.failPct, 1) })}
+                      {d.failPct > 0 && ` (${failures(d.failures)})`}
                     </span>
                   </li>
                 ))}
