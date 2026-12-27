@@ -106,7 +106,7 @@ func TestPushEndpointsContract(t *testing.T) {
 		`{"endpoint":"https://x/y","keys":{"auth":"","p256dh":"p"}}`,
 		`{"endpoint":"https://x/y","keys":{"auth":"a","p256dh":"p"}}`,                 // sin language
 		`{"endpoint":"https://x/y","keys":{"auth":"a","p256dh":"p"},"language":""}`,   // language vacío
-		`{"endpoint":"https://x/y","keys":{"auth":"a","p256dh":"p"},"language":"fr"}`, // idioma no soportado
+		`{"endpoint":"https://x/y","keys":{"auth":"a","p256dh":"p"},"language":"xx"}`, // idioma no soportado
 	} {
 		res = doJSON(t, "POST", ts.URL, "/api/push/subscribe", cookie, bad)
 		if res.StatusCode != 400 {

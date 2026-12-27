@@ -95,7 +95,7 @@ func (s *server) handleMyDisplayName(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleMyLanguage: {language: auto|es|en|zh|ru} → 204 (fuera del gate admin).
+// handleMyLanguage: {language: auto o un código de applang.Codes} → 204 (fuera del gate admin).
 func (s *server) handleMyLanguage(w http.ResponseWriter, r *http.Request) {
 	me := auth.UserFromContext(r.Context())
 	var body struct {
