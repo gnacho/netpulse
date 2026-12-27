@@ -972,19 +972,28 @@
         "filtered": "No answer",
         "waiting": "Waiting for data",
         "noAgent": "No agent",
-        "off": "Off"
+        "off": "Off",
+        "dns": "Online, no DNS"
       },
       "note": {
         "stale": "No reading since {{ago}}. The main router's agent is not reporting.",
         "filtered": "None of the targets has ever answered. Your provider or a firewall may be blocking ping.",
         "waiting": "Waiting for the first reading. The main router needs an agent that includes this check, so update it if it is older.",
-        "noAgent": "This is measured by the agent on the main router, and that unit has none yet."
+        "noAgent": "This is measured by the agent on the main router, and that unit has none yet.",
+        "dns": "The line is up, but DNS is not: no resolver has given a valid answer in the last two checks. Pages may not open even though the connection works."
       },
       "break": {
         "noRoute": "The router had no connection to the provider",
         "first": "Not even the first hop after the router answered",
         "hop": "Stopped after hop {{hop}} of {{usual}} ({{ip}})",
         "normal": "The route looked normal, the fault was further away"
+      },
+      "dnsFailed": "{{pct}}% failed",
+      "dnsFailure": {
+        "timeout": "no answer in time",
+        "servfail": "SERVFAIL",
+        "refused": "REFUSED",
+        "other": "other error"
       }
     }
   },
@@ -2916,7 +2925,11 @@
       "enable": "Check the connection",
       "targets": "Addresses to ping (up to 4)",
       "badTargets": "Enter between 1 and 4 IP addresses.",
-      "loadError": "The current settings could not be loaded."
+      "loadError": "The current settings could not be loaded.",
+      "dnsEnable": "Check DNS too",
+      "dnsHint": "The main router sends one query a minute to each resolver, asking for the root name servers. It tells a DNS failure from a line that is down, and it never counts as an outage. The answer can come from the resolver's cache, so a resolver that has lost its own upstream may take a while to show as failing.",
+      "resolvers": "DNS resolvers (up to 2 IP addresses)",
+      "badResolvers": "Enter 1 or 2 resolver IP addresses."
     }
   },
   "statcard": {

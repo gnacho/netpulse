@@ -84,8 +84,12 @@ func TestLoadConfigModemIntervalFormats(t *testing.T) {
 // answer without one, or that is not JSON, means no probing.
 func TestInternetPlanFromAnswer(t *testing.T) {
 	p := internetPlan([]byte(`{"ok":true,"internet":{"targets":["1.1.1.1"],"intervalS":60}}`))
-	if p == nil || len(p.Targets) != 1 || p.IntervalS != 60 {
+	if p == nil || len(p.Targets) != 1 || p.IntervalS != 60 || p.DNS != nil {
 		t.Fatalf("plan %+v", p)
+	}
+	p = internetPlan([]byte(`{"ok":true,"internet":{"targets":["1.1.1.1"],"intervalS":60,"dns":["192.168.1.1"]}}`))
+	if p == nil || len(p.DNS) != 1 {
+		t.Fatalf("plan with resolvers %+v", p)
 	}
 	for _, body := range []string{`{"ok":true}`, ``, `<html>`} {
 		if internetPlan([]byte(body)) != nil {

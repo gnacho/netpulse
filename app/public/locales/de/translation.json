@@ -972,19 +972,28 @@
         "filtered": "Keine Antwort",
         "waiting": "Warte auf Daten",
         "noAgent": "Kein Agent",
-        "off": "Aus"
+        "off": "Aus",
+        "dns": "Online, kein DNS"
       },
       "note": {
         "stale": "Keine Messung seit {{ago}}. Der Agent des Hauptrouters meldet nichts.",
         "filtered": "Keines der Ziele hat je geantwortet. Vielleicht blockiert dein Anbieter oder eine Firewall den Ping.",
         "waiting": "Warte auf die erste Messung. Der Hauptrouter braucht einen Agenten mit dieser Prüfung: aktualisiere ihn, wenn er älter ist.",
-        "noAgent": "Das misst der Agent auf dem Hauptrouter, und dieses Gerät hat noch keinen."
+        "noAgent": "Das misst der Agent auf dem Hauptrouter, und dieses Gerät hat noch keinen.",
+        "dns": "Die Leitung steht, aber DNS nicht: Kein Resolver hat bei den letzten zwei Prüfungen gültig geantwortet. Seiten öffnen sich womöglich nicht, obwohl die Verbindung funktioniert."
       },
       "break": {
         "noRoute": "Der Router hatte keine Verbindung zum Anbieter",
         "first": "Nicht einmal der erste Hop nach dem Router hat geantwortet",
         "hop": "Nach Hop {{hop}} von {{usual}} ({{ip}}) abgebrochen",
         "normal": "Die Route wirkte normal, der Fehler lag weiter entfernt"
+      },
+      "dnsFailed": "{{pct}} % fehlgeschlagen",
+      "dnsFailure": {
+        "timeout": "keine rechtzeitige Antwort",
+        "servfail": "SERVFAIL",
+        "refused": "REFUSED",
+        "other": "anderer Fehler"
       }
     }
   },
@@ -2916,7 +2925,11 @@
       "enable": "Verbindung prüfen",
       "targets": "Adressen zum Pingen (bis zu 4)",
       "badTargets": "Gib zwischen 1 und 4 IP-Adressen ein.",
-      "loadError": "Die aktuellen Einstellungen konnten nicht geladen werden."
+      "loadError": "Die aktuellen Einstellungen konnten nicht geladen werden.",
+      "dnsEnable": "Auch DNS prüfen",
+      "dnsHint": "Der Hauptrouter schickt jedem Resolver einmal pro Minute eine Anfrage nach den Root-Nameservern. So lässt sich ein DNS-Fehler von einer ausgefallenen Leitung unterscheiden, und er zählt nie als Ausfall. Die Antwort kann aus dem Cache des Resolvers kommen. Hat er seinen eigenen Upstream verloren, kann es daher dauern, bis der Fehler sichtbar wird.",
+      "resolvers": "DNS-Resolver (bis zu 2 IP-Adressen)",
+      "badResolvers": "Gib 1 oder 2 IP-Adressen von Resolvern ein."
     }
   },
   "statcard": {

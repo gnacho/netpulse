@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 )
@@ -30,6 +31,8 @@ const (
 type InternetPlan struct {
 	Targets   []string `json:"targets"`
 	IntervalS int      `json:"intervalS"`
+	// DNS are the resolvers to query (#2576). An older server never sends it.
+	DNS []string `json:"dns,omitempty"`
 }
 
 // InternetRound is one pass over every target.
@@ -38,6 +41,8 @@ type InternetRound struct {
 	Results []InternetResult `json:"results"`
 	// Trace comes with some rounds only: see internetTraceEach.
 	Trace *InternetTrace `json:"trace,omitempty"`
+	// DNS is only there when the plan names resolvers.
+	DNS []InternetDNS `json:"dns,omitempty"`
 }
 
 // InternetResult is one target in a round. LatencyMs is nil when nothing came
@@ -48,7 +53,7 @@ type InternetResult struct {
 	LossPct   float64  `json:"lossPct"`
 }
 
-// Failed tells whether no target answered.
+// Failed tells whether no target answered. DNS has no say in it.
 func (r InternetRound) Failed() bool {
 	for _, x := range r.Results {
 		if x.LossPct < 100 {
@@ -69,43 +74,43 @@ func ValidInternetTarget(s string) bool {
 // InternetMonitor runs the rounds and keeps the ones not delivered yet.
 type InternetMonitor struct {
 	run Runner
+	dns func(ctx context.Context, resolver string) InternetDNS
 	now func() time.Time
 
-	mu      sync.Mutex
-	targets []string
-	every   time.Duration
-	pending []InternetRound
-	last    *InternetRound
-	fails   int       // rounds in a row with no answer
-	seenUp  bool      // some target has answered since the start
-	traced  time.Time // last trace with the line up
-	wake    chan struct{}
+	mu        sync.Mutex
+	targets   []string
+	resolvers []string
+	every     time.Duration
+	pending   []InternetRound
+	last      *InternetRound
+	fails     int       // rounds in a row with no answer
+	seenUp    bool      // some target has answered since the start
+	traced    time.Time // last trace with the line up
+	wake      chan struct{}
 }
 
 // NewInternetMonitor returns a monitor that does nothing until SetPlan.
 func NewInternetMonitor(run Runner) *InternetMonitor {
-	return &InternetMonitor{run: run, now: time.Now, wake: make(chan struct{}, 1)}
+	return &InternetMonitor{run: run, dns: probeResolver, now: time.Now, wake: make(chan struct{}, 1)}
 }
 
 // SetPlan replaces what is measured. nil, or a plan without a single valid
 // address, stops the probing.
 func (m *InternetMonitor) SetPlan(p *InternetPlan) {
-	var targets []string
+	var targets, resolvers []string
 	every := time.Minute
 	if p != nil {
-		seen := map[string]bool{}
-		for _, t := range p.Targets {
-			if len(targets) < InternetMaxTargets && ValidInternetTarget(t) && !seen[t] {
-				seen[t] = true
-				targets = append(targets, t)
-			}
-		}
+		targets = pickAddrs(p.Targets, InternetMaxTargets, ValidInternetTarget)
+		resolvers = pickAddrs(p.DNS, InternetMaxResolvers, ValidInternetResolver)
 		if p.IntervalS > 0 {
 			every = min(max(time.Duration(p.IntervalS)*time.Second, internetMinEvery), internetMaxEvery)
 		}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// Other resolvers wait for the next round: they are no reason to forget
+	// what is known about the line.
+	m.resolvers = resolvers
 	if every == m.every && fmt.Sprint(targets) == fmt.Sprint(m.targets) {
 		return
 	}
@@ -115,6 +120,16 @@ func (m *InternetMonitor) SetPlan(p *InternetPlan) {
 	case m.wake <- struct{}{}:
 	default:
 	}
+}
+
+// pickAddrs keeps the first limit valid addresses, without repeats.
+func pickAddrs(in []string, limit int, valid func(string) bool) (out []string) {
+	for _, a := range in {
+		if len(out) < limit && valid(a) && !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // Run probes until ctx ends.
@@ -136,7 +151,7 @@ func (m *InternetMonitor) Run(ctx context.Context) {
 // round does one pass and says how long to wait for the next one.
 func (m *InternetMonitor) round(ctx context.Context) (wait time.Duration, active bool) {
 	m.mu.Lock()
-	targets, every := m.targets, m.every
+	targets, resolvers, every := m.targets, m.resolvers, m.every
 	m.mu.Unlock()
 	if len(targets) == 0 {
 		return 0, false
@@ -154,6 +169,16 @@ func (m *InternetMonitor) round(ctx context.Context) (wait time.Duration, active
 				res.LatencyMs, res.LossPct = lat, *loss
 			}
 			r.Results[i] = res
+		}()
+	}
+	if len(resolvers) > 0 {
+		r.DNS = make([]InternetDNS, len(resolvers))
+	}
+	for i, addr := range resolvers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r.DNS[i] = m.dns(ctx, addr)
 		}()
 	}
 	wg.Wait()

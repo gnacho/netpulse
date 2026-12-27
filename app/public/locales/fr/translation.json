@@ -972,19 +972,28 @@
         "filtered": "Sans réponse",
         "waiting": "En attente de données",
         "noAgent": "Pas d'agent",
-        "off": "Désactivé"
+        "off": "Désactivé",
+        "dns": "En ligne, sans DNS"
       },
       "note": {
         "stale": "Aucune lecture depuis {{ago}}. L'agent du routeur principal ne remonte rien.",
         "filtered": "Aucune cible n'a jamais répondu. Votre fournisseur ou un pare-feu bloque peut-être le ping.",
         "waiting": "En attente de la première lecture. Le routeur principal a besoin d'un agent qui inclut cette vérification : mettez-le à jour s'il est plus ancien.",
-        "noAgent": "C'est mesuré par l'agent du routeur principal, et cet équipement n'en a pas encore."
+        "noAgent": "C'est mesuré par l'agent du routeur principal, et cet équipement n'en a pas encore.",
+        "dns": "La ligne fonctionne, mais pas le DNS : aucun résolveur n'a donné de réponse valide lors des deux dernières vérifications. Des pages peuvent ne pas s'ouvrir alors que la connexion fonctionne."
       },
       "break": {
         "noRoute": "Le routeur n'avait pas de connexion avec le fournisseur",
         "first": "Même le premier saut après le routeur n'a pas répondu",
         "hop": "Arrêt après le saut {{hop}} sur {{usual}} ({{ip}})",
         "normal": "La route semblait normale, la panne était plus loin"
+      },
+      "dnsFailed": "{{pct}} % d'échecs",
+      "dnsFailure": {
+        "timeout": "pas de réponse à temps",
+        "servfail": "SERVFAIL",
+        "refused": "REFUSED",
+        "other": "autre erreur"
       }
     }
   },
@@ -2916,7 +2925,11 @@
       "enable": "Vérifier la connexion",
       "targets": "Adresses à ping (jusqu'à 4)",
       "badTargets": "Saisissez entre 1 et 4 adresses IP.",
-      "loadError": "Les paramètres actuels n'ont pas pu être chargés."
+      "loadError": "Les paramètres actuels n'ont pas pu être chargés.",
+      "dnsEnable": "Vérifier aussi le DNS",
+      "dnsHint": "Le routeur principal envoie une requête par minute à chaque résolveur pour demander les serveurs de noms racine. Cela distingue une panne DNS d'une ligne coupée, et ne compte jamais comme une coupure. La réponse peut venir du cache du résolveur : s'il a perdu son propre serveur en amont, la panne peut mettre du temps à apparaître.",
+      "resolvers": "Résolveurs DNS (jusqu'à 2 adresses IP)",
+      "badResolvers": "Saisissez 1 ou 2 adresses IP de résolveurs."
     }
   },
   "statcard": {
