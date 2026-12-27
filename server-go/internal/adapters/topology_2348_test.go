@@ -100,7 +100,7 @@ func TestLeafSwitchClientsExcluyeOtraUnidad(t *testing.T) {
 	}
 	got := leafSwitchClients(
 		[]macaddr.MAC{devices[0].MAC, devices[1].MAC, devices[2].MAC},
-		byMAC, devices, map[macaddr.MAC]bool{}, "swB", "gw",
+		byMAC, devices, map[macaddr.MAC]bool{}, "swB", "gw", false,
 	)
 	if len(got) != 2 || got[0] != devices[0].MAC || got[1] != devices[2].MAC {
 		t.Fatalf("kept = %v, quiero gw + propia unidad", got)

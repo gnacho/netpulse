@@ -143,6 +143,9 @@ func TestFleetGraphAttribution(t *testing.T) {
 		fgMacGwCli:  {routerID: "gateway", port: "lan1", attachTo: ""},
 	}
 
+	nilSatPolled := scenarioAPolled()
+	nilSatPolled["sat"].fdb = nil
+
 	noLan3Polled := scenarioBPolled()
 	noLan3Polled["base"].fdb = map[macaddr.MAC]string{fgMacDirect: "lan4"}
 
@@ -215,6 +218,18 @@ func TestFleetGraphAttribution(t *testing.T) {
 			},
 			wantAbsent: []macaddr.MAC{fgMacGW, fgMacSat},
 			wantDists:  map[string]int{"dist-gateway-lan2": 2},
+		},
+		{
+			name:   "hijo con fdb nil no convierte a sus clientes en un switch por encima",
+			polled: nilSatPolled,
+			wantDevs: map[macaddr.MAC]wantDevAttr{
+				fgMacPi:     {routerID: "base", port: "lan3"},
+				fgMacTV:     {routerID: "base", port: "lan3"},
+				fgMacSatCli: {routerID: "base", port: "lan3"},
+				fgMacDirect: {routerID: "base", port: "lan4"},
+				fgMacGwCli:  {routerID: "gateway", port: "lan1"},
+			},
+			wantAbsent: []macaddr.MAC{fgMacGW, fgMacBase, fgMacSat},
 		},
 		{
 			name:   "sin puerto de bajada cae al gateway",

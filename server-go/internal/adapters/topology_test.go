@@ -482,3 +482,143 @@ func TestFillNodeSpeedsFromTheRouterPort(t *testing.T) {
 		}
 	}
 }
+
+// Cuando en una boca aparecen la MAC canónica universal de un host y su alias
+// local enlazado junto a una VM, el nodo inferido debe clasificarse siempre
+// como hipervisor sin depender del orden del mapa FDB.
+func TestInferTopologyCanonicalMacBeatsAlias(t *testing.T) {
+	hostMAC := macaddr.MustParse("10:00:00:00:00:12")
+	aliasMAC := macaddr.MustParse("02:00:00:00:00:12")
+	vmMAC := macaddr.MustParse("BC:24:11:00:00:21")
+	polled := map[string]*routerPolled{
+		"gw": {
+			cfg:   RouterConfig{ID: "gw", IsGateway: true},
+			brMac: fgMacGW,
+			fdb: map[macaddr.MAC]string{
+				hostMAC:  "lan2",
+				aliasMAC: "lan2",
+				vmMAC:    "lan2",
+			},
+		},
+	}
+	baseDevices := []Device{
+		{ID: "host", Name: "host", MAC: hostMAC, AliasMacs: []macaddr.MAC{aliasMAC}, RouterID: "gw", Band: "cable", Online: true},
+		{ID: "vm1", Name: "vm1", MAC: vmMAC, RouterID: "gw", Band: "cable", Online: true},
+	}
+
+	const runs = 100
+	kinds := map[string]int{}
+	for range runs {
+		devices := append([]Device(nil), baseDevices...)
+		_, dists := inferTopologyWithGraph(polled, devices, &fleetGraph{gatewayID: "gw"})
+		if len(dists) != 1 {
+			t.Fatalf("esperaba 1 nodo de distribución, obtuve %+v", dists)
+		}
+		kinds[dists[0].Kind]++
+	}
+	if kinds["hypervisor"] != runs {
+		t.Errorf("clasificación del nodo en %d ejecuciones = %v, esperaba hypervisor en todas", runs, kinds)
+	}
+}
+
+// Un único cliente cableado con MAC canónica y alias enlazado en una boca de
+// acceso de un switch gestionado no debe inferir un switch hoja.
+func TestInferTopologyLeafSwitchDedupsAlias(t *testing.T) {
+	cliMAC := macaddr.MustParse("10:00:00:00:00:20")
+	aliasMAC := macaddr.MustParse("02:00:00:00:00:20")
+	polled := map[string]*routerPolled{
+		"gw": {
+			cfg:   RouterConfig{ID: "gw", IsGateway: true},
+			brMac: fgMacGW,
+			fdb:   map[macaddr.MAC]string{fgMacBase: "lan2"},
+		},
+		"sw": {
+			cfg:   RouterConfig{ID: "sw", Type: "managed-switch"},
+			brMac: fgMacBase,
+			fdb: map[macaddr.MAC]string{
+				fgMacGW:  "Port 1",
+				cliMAC:   "Port 5",
+				aliasMAC: "Port 5",
+			},
+		},
+	}
+	devices := []Device{
+		{ID: "cli1", MAC: cliMAC, AliasMacs: []macaddr.MAC{aliasMAC}, RouterID: "gw", Band: "cable", Online: true},
+	}
+	_, dists := inferTopologyWithGraph(polled, devices, &fleetGraph{gatewayID: "gw"})
+	for _, dn := range dists {
+		if dn.RouterID == "sw" && dn.Port == "Port 5" {
+			t.Errorf("un solo cliente con alias no debería inferir un switch hoja, obtuve %+v", dn)
+		}
+	}
+}
+
+// Cuando el gateway y un switch agent-only aprenden un cliente por su alias
+// enlazado en vez de por su MAC canónica, el nodo inferido del gateway debe
+// seguir reconociendo y nombrando al switch.
+func TestInferTopologyAgentOnlySwitchMatchesAlias(t *testing.T) {
+	canonMAC := macaddr.MustParse("10:00:00:00:00:30")
+	aliasMAC := macaddr.MustParse("02:00:00:00:00:30")
+	otherMAC := macaddr.MustParse("10:00:00:00:00:31")
+	polled := map[string]*routerPolled{
+		"gw": {
+			cfg:   RouterConfig{ID: "gw", Name: "Gateway", IsGateway: true},
+			brMac: fgMacGW,
+			fdb: map[macaddr.MAC]string{
+				aliasMAC: "lan3",
+				otherMAC: "lan3",
+			},
+		},
+		"sw": {
+			cfg:   RouterConfig{ID: "sw", Name: "RackSwitch", Host: "192.0.2.50", AgentOnly: true},
+			brMac: fgMacBase,
+			fdb: map[macaddr.MAC]string{
+				aliasMAC: "lan1",
+				otherMAC: "lan2",
+			},
+		},
+	}
+	devices := []Device{
+		{ID: "d1", MAC: canonMAC, AliasMacs: []macaddr.MAC{aliasMAC}, RouterID: "gw", Band: "cable", Online: true},
+		{ID: "d2", MAC: otherMAC, RouterID: "gw", Band: "cable", Online: true},
+	}
+	_, dists := inferTopologyWithGraph(polled, devices, &fleetGraph{gatewayID: "gw"})
+	if len(dists) != 1 {
+		t.Fatalf("esperaba 1 nodo inferido en gw/lan3, obtuve %+v", dists)
+	}
+	if dists[0].Name != "RackSwitch" || dists[0].Ip != "192.0.2.50" {
+		t.Errorf("nodo inferido = {Name:%q Ip:%q}, esperaba RackSwitch / 192.0.2.50", dists[0].Name, dists[0].Ip)
+	}
+}
+
+// filterPortClients debe conservar una sola entrada bajo la MAC canónica cuando
+// la boca aprende tanto la canónica como un alias enlazado, sin depender del
+// orden de entrada.
+func TestFilterPortClientsDedupsAliasDeterministic(t *testing.T) {
+	canonMAC := macaddr.MustParse("10:00:00:00:00:40")
+	aliasMAC := macaddr.MustParse("02:00:00:00:00:40")
+	devices := []Device{
+		{ID: "d1", MAC: canonMAC, AliasMacs: []macaddr.MAC{aliasMAC}, RouterID: "gw", Band: "cable", Online: true},
+	}
+	byMAC := map[macaddr.MAC]int{
+		canonMAC: 0,
+		aliasMAC: 0,
+	}
+	accept := func(d Device) bool { return d.RouterID == "gw" }
+
+	tests := []struct {
+		name     string
+		portMACs []macaddr.MAC
+	}{
+		{name: "canónica antes que alias", portMACs: []macaddr.MAC{canonMAC, aliasMAC}},
+		{name: "alias antes que canónica", portMACs: []macaddr.MAC{aliasMAC, canonMAC}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := filterPortClients(tt.portMACs, byMAC, devices, nil, false, accept)
+			if len(got) != 1 || got[0] != canonMAC {
+				t.Fatalf("filterPortClients = %v, esperaba [%s]", got, canonMAC)
+			}
+		})
+	}
+}
