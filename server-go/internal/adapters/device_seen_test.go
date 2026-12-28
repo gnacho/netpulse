@@ -206,7 +206,9 @@ func TestPurgeFleetSeenIncludesRadioBSSIDs(t *testing.T) {
 			t.Fatalf("seed %s: %v", m, err)
 		}
 	}
-	built := l.buildDeviceSet(l.lastPolled, "", "")
+	nowMs := time.Now().UnixMilli()
+	fg := l.buildFleetGraph(l.lastPolled, testGatewayID(l, l.lastPolled), nil, nil, nowMs)
+	built := l.buildDevicesWithGraph(l.lastPolled, fg, "", nil, nowMs)
 	l.purgeSeenMACs(built.purgeable)
 	for _, m := range purged {
 		var n int

@@ -450,9 +450,6 @@ func claimSwitchFdbClients(polled map[string]*routerPolled, devices []Device, di
 	}
 }
 
-// inferTopology enriquece devices con Port/AttachTo e infiere los
-// DistributionNode del FDB sondeado. `polled` lleva fdb (MAC→puerto, ya
-// filtrado a lanN/wan por parseBridgeFdb) y brMac por router.
 // resolveApNodes (#2570): un ApBssid que es la MAC de un nodo del grafo del
 // mismo router (el AP de un controlador que habla por varios) da al cliente
 // el id y el nombre de su AP. Sin nodo, el cliente se queda con el BSSID tal
@@ -488,7 +485,14 @@ func resolveApNodes(devices []Device, dists []DistributionNode) {
 	}
 }
 
-func inferTopology(polled map[string]*routerPolled, devices []Device) ([]Device, []DistributionNode) {
+// inferTopologyWithGraph enriquece devices con Port/AttachTo e infiere los
+// DistributionNode del FDB sondeado. `polled` lleva fdb (MAC→puerto, ya
+// filtrado a lanN/wan por parseBridgeFdb) y brMac por router.
+// Se saltan los puertos que no anclan clientes según fg. Una unidad no gateway
+// solo infiere un switch si es AgentOnly o si fg autoriza el puerto
+// (canInferSwitch). Con un grafo que solo conoce el gateway no se salta nada, y
+// solo él (y las unidades AgentOnly) infieren switches.
+func inferTopologyWithGraph(polled map[string]*routerPolled, devices []Device, fg *fleetGraph) ([]Device, []DistributionNode) {
 	byMAC := make(map[macaddr.MAC]int, len(devices))
 	for i, d := range devices {
 		byMAC[d.MAC] = i
@@ -504,12 +508,7 @@ func inferTopology(polled map[string]*routerPolled, devices []Device) ([]Device,
 	// routers en orden determinista (el mapa polled no lo es)
 	routerIDs := slices.Sorted(maps.Keys(polled))
 
-	// Gateway con la misma prioridad que pickGateway (is_gateway → glinet →
-	// primero): solo él puede anclar nodos "inferred".
-	gatewayID := ""
-	if gw := pickGatewayCfg(polled); gw != nil {
-		gatewayID = gw.ID
-	}
+	gatewayID := fg.gatewayID
 	// Identidades de routers para el matching LLDP tolerante (issue #252):
 	// un vecino cuya mgmt-IP/nombre coincide con un router conocido identifica
 	// el switch/AP aunque su chassis-ID no esté entre las MACs aprendidas.
@@ -526,6 +525,9 @@ func inferTopology(polled map[string]*routerPolled, devices []Device) ([]Device,
 		ports := slices.Sorted(maps.Keys(byPort))
 
 		for _, port := range ports {
+			if fg.anchorsNoClients(routerID, port) {
+				continue
+			}
 			if lldpHandled[routerID][port] {
 				continue
 			}
@@ -583,28 +585,23 @@ func inferTopology(polled map[string]*routerPolled, devices []Device) ([]Device,
 			// LLDP-first (inferLldpLinks); este puerto solo llega aquí sin
 			// evidencia LLDP, así que sigue el flujo FDB desde el hipervisor
 			// ya descartado arriba.
-			if routerID != gatewayID && cfgIsSwitch(polled[routerID].cfg) {
-				// #2348: un switch de flota tambien aprende en sus puertos
-				// toda la LAN que hay al otro lado (uplink, o un segmento
-				// remoto), asi que un puerto multi-MAC no es un nodo de
-				// distribucion propio. Antes solo se excluia al AP con agente
-				// y el uplink de un switch se pintaba como "switch or bridge"
-				// fantasma que ademas reclamaba equipos de otra unidad. Se
-				// conserva el puerto de los clientes propios y se sigue; una
-				// rama real con switch tonto la resuelve la fase de hojas
-				// (#1325), que filtra por atribucion.
-				setPort()
+			if cfg := p.cfg; routerID != gatewayID && !cfg.AgentOnly && !fg.canInferSwitch(routerID, port) {
+				// Unidad no gateway con puerto multi-MAC sin evidencia de
+				// hipervisor ni certeza del grafo de que no sea su uplink:
+				// aprende toda la LAN del otro lado, así que no se infiere
+				// nodo propio. Un switch de flota (#2348) conserva el puerto
+				// de sus clientes propios (una rama real con switch tonto la
+				// resuelve después la fase de hojas #1325); un AP ni siquiera
+				// anota puerto para que los clientes queden "sin evidencia" y
+				// el frontend los ancle al gateway. Las unidades AgentOnly se
+				// saltan esta guarda y siguen infiriendo el switch local.
+				if cfgIsSwitch(cfg) {
+					setPort()
+				}
 				continue
 			}
-			if routerID != gatewayID && !polled[routerID].cfg.AgentOnly {
-				// AP con puerto multi-MAC sin evidencia de hipervisor: es casi
-				// seguro su uplink (aprende las MACs de toda la LAN). No se
-				// afirma switch local ni se anota puerto: los clientes quedan
-				// "sin evidencia" y el frontend los ancla al gateway.
-				continue
-			}
-			// Gateway, OUI heterogéneo (o hipervisor ambiguo sin host claro):
-			// algo multiplexa ese puerto → nodo inferido colgando del gateway.
+			// OUI heterogéneo (o hipervisor ambiguo sin host claro): algo
+			// multiplexa ese puerto → nodo inferido colgando de este router.
 			setPort()
 			dn := DistributionNode{
 				ID: id, Kind: "inferred", RouterID: routerID, Port: port, PortLabel: portLabel(p, port), MacCount: len(kept),
@@ -644,7 +641,7 @@ func inferTopology(polled map[string]*routerPolled, devices []Device) ([]Device,
 	// #1325: switches hoja inferidos tras switches gestionados. Un switch
 	// gestionado (distnode kind="managed") aprende en SU FDB los clientes
 	// cableados de un switch hoja no gestionado: cada puerto que NO sea su
-	// uplink (root port, donde aprende la bridge-MAC del gateway) y que
+	// uplink (puerto raíz por FDB del gateway o por el grafo de flota) y que
 	// aprenda >= 2 clientes cableados -> nodo inferido hoja anclado al switch
 	// (Parent) para que cuelgue de él en el mapa, no del router. Los APs
 	// (no-switch) siguen excluidos: su puerto multi-MAC es su propio uplink.
@@ -692,8 +689,8 @@ func inferTopology(polled map[string]*routerPolled, devices []Device) ([]Device,
 			byPort := fdbByPort(p.fdb)
 			ports := slices.Sorted(maps.Keys(byPort))
 			for _, port := range ports {
-				if port == rootPort {
-					continue // uplink del propio switch (bucle)
+				if port == rootPort || fg.anchorsNoClients(switchID, port) {
+					continue // uplink del switch o enlace entre unidades
 				}
 				if lldpHandled[switchID][port] {
 					continue
