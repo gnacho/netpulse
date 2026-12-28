@@ -1621,7 +1621,11 @@
         "stopped": "Stopped",
         "unknown": "Unknown"
       },
-      "source": "Pushed by the host itself. NetPulse only shows it."
+      "source": "Pushed by the host itself. NetPulse only shows it.",
+      "node": "node {{name}}",
+      "ready": "Ready",
+      "notReady": "Not ready",
+      "readyUnknown": "Readiness unknown"
     },
     "wireguard": {
       "lastIp": "Last IP",

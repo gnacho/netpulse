@@ -21,7 +21,14 @@ type WorkloadItem struct {
 // huéspedes. nil = sonda fallida en este push (el servidor conserva la última
 // buena, la regla anti-parpadeo del contrato); Items vacío = el host no tiene
 // workloads de verdad. Parent es el id estable del host, opcional.
+//
+// NodeRole/NodeReady son la identidad k8s del HOST cuando el productor es un
+// agente de nodo: "control-plane"|"worker" y "ready"|"not-ready"|"unknown".
+// Vacío = no reportado (caída de la API o host no-k8s): el panel muestra el
+// censo solo, nunca una identidad adivinada.
 type Workloads struct {
-	Parent string         `json:"parent,omitempty"`
-	Items  []WorkloadItem `json:"items,omitempty"`
+	Parent    string         `json:"parent,omitempty"`
+	NodeRole  string         `json:"nodeRole,omitempty"`
+	NodeReady string         `json:"nodeReady,omitempty"`
+	Items     []WorkloadItem `json:"items,omitempty"`
 }

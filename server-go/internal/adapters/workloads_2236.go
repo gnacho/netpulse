@@ -28,7 +28,11 @@ func capWorkloads(w *probe.Workloads) (*probe.Workloads, int, int) {
 	if w == nil {
 		return nil, 0, 0
 	}
-	out := &probe.Workloads{Parent: truncRunes(w.Parent, workloadsMaxField)}
+	out := &probe.Workloads{
+		Parent:    truncRunes(w.Parent, workloadsMaxField),
+		NodeRole:  truncRunes(w.NodeRole, workloadsMaxField),
+		NodeReady: truncRunes(w.NodeReady, workloadsMaxField),
+	}
 	items := w.Items
 	dropped := 0
 	if len(items) > workloadsMaxItems {

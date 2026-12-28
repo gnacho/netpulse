@@ -86,3 +86,49 @@ func TestRouterDetailHidesStaleWorkloads(t *testing.T) {
 		t.Fatalf("un censo fresco debe verse: %+v err=%v", det, err)
 	}
 }
+
+// La identidad del nodo (rol + Ready) viaja con el censo: el recorte debe
+// conservarla, igual que Parent — truncarla en silencio vaciaría la línea de
+// identidad del facet. Y la ingestión la lleva entera al estado sondeado.
+func TestCapWorkloadsKeepsNodeIdentity(t *testing.T) {
+	w := &probe.Workloads{
+		Parent:    "quicksilver",
+		NodeRole:  "worker",
+		NodeReady: "ready",
+		Items:     []probe.WorkloadItem{{ID: "a", Name: "coredns", Kind: "pod", State: "running"}},
+	}
+	got, dropped, truncated := capWorkloads(w)
+	if dropped != 0 || truncated != 0 {
+		t.Fatalf("eventos de recorte inesperados: dropped=%d truncated=%d", dropped, truncated)
+	}
+	if got.Parent != "quicksilver" || got.NodeRole != "worker" || got.NodeReady != "ready" {
+		t.Fatalf("identidad perdida en el recorte: %+v", got)
+	}
+
+	// Campos de identidad sobredimensionados: se truncan, no se rechazan.
+	big := &probe.Workloads{NodeRole: strings.Repeat("ñ", 200), NodeReady: "ready"}
+	got2, _, _ := capWorkloads(big)
+	if r := []rune(got2.NodeRole); len(r) != 128 {
+		t.Fatalf("nodeRole tras truncar: %d runas, esperaba 128", len(r))
+	}
+
+	// Identidad ausente sigue ausente: el panel no pinta nada, nunca adivina.
+	empty := &probe.Workloads{Items: []probe.WorkloadItem{{ID: "a", Name: "x"}}}
+	got3, _, _ := capWorkloads(empty)
+	if got3.NodeRole != "" || got3.NodeReady != "" {
+		t.Fatalf("la ausencia de identidad debe seguir ausente: %+v", got3)
+	}
+
+	// Ingestión: polledFromAgent lleva la identidad al estado sondeado.
+	l := NewLive(nil, nil, []RouterConfig{
+		{ID: "rke2-quicksilver", Host: "192.0.2.10", Name: "quicksilver", AgentOnly: true},
+	}, nil)
+	payload := &probe.Payload{Router: "rke2-quicksilver", Ts: 1, Data: probe.PayloadData{
+		Workloads: &probe.Workloads{Parent: "quicksilver", NodeRole: "worker", NodeReady: "ready",
+			Items: []probe.WorkloadItem{{ID: "a", Name: "coredns", Kind: "pod", State: "running"}}},
+	}}
+	p := l.polledFromAgent(l.routers[0], payload)
+	if p.workloads == nil || p.workloads.NodeRole != "worker" || p.workloads.NodeReady != "ready" {
+		t.Fatalf("la identidad no llegó al estado sondeado: %+v", p.workloads)
+	}
+}

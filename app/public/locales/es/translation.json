@@ -1621,7 +1621,11 @@
         "stopped": "Detenida",
         "unknown": "Desconocido"
       },
-      "source": "La empuja el propio host. NetPulse solo la muestra."
+      "source": "La empuja el propio host. NetPulse solo la muestra.",
+      "node": "nodo {{name}}",
+      "ready": "Listo",
+      "notReady": "No listo",
+      "readyUnknown": "Preparación desconocida"
     },
     "wireguard": {
       "lastIp": "Última IP",

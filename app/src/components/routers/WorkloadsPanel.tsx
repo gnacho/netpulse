@@ -74,6 +74,34 @@ export function WorkloadsPanel({ info }: { info: WorkloadsInfo }) {
         <StatusPill tone={items.length > 0 ? 'accent' : 'muted'} label={t('routerDetail.workloads.total', { count: items.length })} />
       </div>
 
+      {/* The host's OWN k8s identity when a node agent reports it (role
+          labels + Ready condition). Absent = not reported: render nothing,
+          never a guess. Role values are k8s API terms, kept verbatim. */}
+      {(info.nodeRole || info.nodeReady) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="workloads-node-identity">
+          {info.parent && (
+            <span className="text-caption text-text-muted">{t('routerDetail.workloads.node', { name: info.parent })}</span>
+          )}
+          {info.nodeRole && (
+            <span className="inline-flex items-center rounded-full bg-elevated px-2.5 py-1 text-caption font-medium text-text-secondary">
+              {info.nodeRole}
+            </span>
+          )}
+          {info.nodeReady && (
+            <StatusPill
+              tone={info.nodeReady === 'ready' ? 'ok' : info.nodeReady === 'not-ready' ? 'warn' : 'muted'}
+              label={t(
+                info.nodeReady === 'ready'
+                  ? 'routerDetail.workloads.ready'
+                  : info.nodeReady === 'not-ready'
+                    ? 'routerDetail.workloads.notReady'
+                    : 'routerDetail.workloads.readyUnknown',
+              )}
+            />
+          )}
+        </div>
+      )}
+
       {items.length === 0 ? (
         <p className="mt-3 text-caption text-text-muted">{t('routerDetail.workloads.empty')}</p>
       ) : (
