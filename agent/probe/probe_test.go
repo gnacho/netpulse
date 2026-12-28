@@ -331,6 +331,34 @@ func TestParseWireless(t *testing.T) {
 	}
 }
 
+// ParseWirelessMesh (#2581): las interfaces en modo mesh salen con su radio y
+// su mesh_id, en orden fijo; un radio apagado o una interfaz sin ifname no
+// cuentan. Sin malla devuelve vacío, y un JSON roto es error.
+func TestParseWirelessMesh(t *testing.T) {
+	raw := `{
+	  "radio0":{"up":true,"interfaces":[{"ifname":"phy0-ap0","config":{"mode":"ap","ssid":"casa"}}]},
+	  "radio1":{"up":true,"interfaces":[
+	    {"section":"mesh1","ifname":"mesh0","config":{"mode":"mesh","mesh_id":"backhaul","network":["lan"]}},
+	    {"section":"default_radio1","ifname":"phy1-ap0","config":{"mode":"ap","ssid":"casa"}}]},
+	  "radio2":{"up":false,"interfaces":[{"ifname":"mesh1","config":{"mode":"mesh","mesh_id":"apagada"}}]},
+	  "radio3":{"up":true,"interfaces":[{"ifname":"","config":{"mode":"mesh","mesh_id":"sin-ifname"}}]}
+	}`
+	got, err := ParseWirelessMesh([]byte(raw))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if len(got) != 1 || got[0].Iface != "mesh0" || got[0].Radio != "radio1" || got[0].MeshID != "backhaul" {
+		t.Fatalf("mesh: %+v", got)
+	}
+	noMesh := `{"radio0":{"up":true,"interfaces":[{"ifname":"wlan0","config":{"mode":"sta"}}]}}`
+	if m, err := ParseWirelessMesh([]byte(noMesh)); err != nil || len(m) != 0 {
+		t.Fatalf("sin malla: %+v %v", m, err)
+	}
+	if _, err := ParseWirelessMesh([]byte("no es json")); err == nil {
+		t.Fatal("json roto: quería error")
+	}
+}
+
 // TestPortPrettyLabel (#1200): etiquetas del panel de bocas. Los patrones
 // clásicos conservan formato; los netdev 25.12+ (sfp-lan/sfp-wan) y las
 // bocas sin dígitos (lan en UniFi 6 Lite) muestran su nombre real.

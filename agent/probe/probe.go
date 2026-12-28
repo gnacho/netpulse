@@ -1230,6 +1230,44 @@ func ParseWirelessClients(out string) map[string]WirelessClient {
 	return m
 }
 
+// ParseWirelessMesh (#2581): las interfaces con config.mode "mesh" de `ubus
+// call network.wireless status`, en orden determinista (radio, iface). Un
+// radio que no está up o una interfaz sin ifname (sección creada pero no
+// levantada) no cuentan. Error si la respuesta no es JSON.
+func ParseWirelessMesh(raw []byte) ([]MeshIface, error) {
+	var radios map[string]struct {
+		Up         bool `json:"up"`
+		Interfaces []struct {
+			Ifname string `json:"ifname"`
+			Config struct {
+				Mode   string `json:"mode"`
+				MeshID string `json:"mesh_id"`
+			} `json:"config"`
+		} `json:"interfaces"`
+	}
+	if err := json.Unmarshal(raw, &radios); err != nil {
+		return nil, err
+	}
+	var out []MeshIface
+	for radio, r := range radios {
+		if !r.Up {
+			continue
+		}
+		for _, itf := range r.Interfaces {
+			if itf.Config.Mode == "mesh" && itf.Ifname != "" {
+				out = append(out, MeshIface{Iface: itf.Ifname, Radio: radio, MeshID: itf.Config.MeshID})
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Radio != out[j].Radio {
+			return out[i].Radio < out[j].Radio
+		}
+		return out[i].Iface < out[j].Iface
+	})
+	return out, nil
+}
+
 // ParseWirelessUplink: alguna interfaz con config.mode "sta" activa (radio
 // up e ifname asignado = asociada) → uplink inalámbrico. Tolerante con
 // radios/entradas raras; error si la respuesta no es JSON.
