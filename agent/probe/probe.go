@@ -413,6 +413,12 @@ type WirelessClient struct {
 	// los expone (wl, iwinfo, drivers sin esa salida): el campo es opcional.
 	Iface string `json:"iface,omitempty"`
 	SSID  string `json:"ssid,omitempty"`
+	// ApBssid (#2570): BSSID del AP al que la estacion esta asociada (la MAC
+	// de su interfaz AP). El agente lo pone con la MAC de la interfaz; un
+	// pusher que habla por varios APs, con el ap_mac que ya conoce. Omitido
+	// cuando la fuente no lo expone: sin iface (iwinfo clasico, combinado)
+	// no se inventa.
+	ApBssid string `json:"apBssid,omitempty"`
 }
 
 // PortState es {name, up, speed} de una interfaz (/sys operstate+speed).

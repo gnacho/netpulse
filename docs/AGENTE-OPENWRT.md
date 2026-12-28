@@ -134,6 +134,19 @@ el campo (`omitempty`) y el server degrada al comportamiento previo sin
 error; un push sin sección `fdb` no limpia el último hint bueno (anti-flakeo),
 mientras que una sección `fdb` fresca sin hint sí lo limpia.
 
+## BSSID del AP de una estación (`data.wireless.clients.*.apBssid`)
+
+Cada cliente wifi del payload lleva, cuando se conoce, el BSSID del AP al
+que está asociado: la MAC de su interfaz AP. El agente lo rellena en el
+parser de `iw` (que ya trae la MAC de la interfaz) y, en las vías que lo
+callan (ubus hostapd), con `/sys/class/net/<iface>/address`. Las que no
+dicen la interfaz (`iwinfo` clásico, combinado) lo omiten: no se inventa.
+Un pusher que habla por varios APs lo manda con el `ap_mac` que ya conoce
+(#2570).
+
+**Versión mínima del agente: 3.0.62.** Agentes anteriores omiten el campo
+(`omitempty`).
+
 ## Mesh 802.11s (`data.system.meshIfaces`)
 
 El agente lista las interfaces de malla del equipo tal como salen en

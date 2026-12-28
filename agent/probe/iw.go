@@ -128,6 +128,9 @@ func ParseIwWireless(out string) (map[string]WirelessClient, []Radio) {
 					// #1757: sin SSID no se puede ubicar la estacion en una
 					// VLAN; se deja vacio antes que inventarlo.
 					c.SSID = ifaces[iface].ssid
+					// #2570: la MAC de la interfaz AP es su BSSID, y iw dev ya
+					// la trae al lado de cada phy.
+					c.ApBssid = ifaces[iface].addr
 					clients[station] = c
 				}
 			}
