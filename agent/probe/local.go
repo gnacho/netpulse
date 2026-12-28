@@ -660,6 +660,11 @@ func (p *Prober) probeSystem(ctx context.Context) *SystemData {
 			}
 			any = true
 		}
+		// #2581: las interfaces de malla 802.11s, tal como las ve el equipo.
+		if mesh, err := ParseWirelessMesh([]byte(out)); err == nil && len(mesh) > 0 {
+			sd.MeshIfaces = mesh
+			any = true
+		}
 	}
 	if out := p.runBest(ctx, CmdBridgeMAC, 0); out != "" {
 		sd.BridgeMAC = strings.ToUpper(strings.TrimSpace(out))
