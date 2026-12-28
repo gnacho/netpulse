@@ -21,6 +21,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - The panel shows the AP of a wireless station: its name (or BSSID) in the device detail, the AP in the presence timeline tooltip and a chip on each roam event that carries one (#2570).
 - The agent reports the 802.11s mesh interfaces of a unit in its payload, the first piece of the mesh topology work still open (#2581).
 - Telegram alerts can go to a topic of a group, and through a proxy (HTTP or SOCKS5) in networks that block Telegram. Both are optional fields in the Telegram settings (#2556).
+- An optional Apprise channel under Settings > Notifications: an administrator enters a saved Apprise API endpoint (`/notify/<key>`) and an optional destination tag, and can send a test with the saved settings. The endpoint is write-only and treated as a credential, redirects are not followed, the URL is not written to logs or errors, and the channel is off by default with its own urgency setting (#2574).
 - Channels marks the access points that are offline, since what it shows for them is their last known data (#2517).
 
 ### Fixed
