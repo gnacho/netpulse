@@ -41,6 +41,7 @@ import { PALETTES, type PaletteId, type ThemeMode } from '@/lib/theme-boot'
 import { updateErrorText } from '@/lib/updateErrors'
 import TelegramCard from '@/components/TelegramCard'
 import { EnrollCodeBox, type EnrollCodeData } from '@/components/routers/EnrollCodeBox'
+import AppriseCard from '@/components/AppriseCard'
 import NtfyCard from '@/components/NtfyCard'
 import MqttCard from '@/components/MqttCard'
 import HttpsCard from '@/components/HttpsCard'
@@ -4790,38 +4791,40 @@ function ServicesCard({
 
 // ---------------------------------------------------------------------------
 // Canales de envío de avisos dentro de la card de Notificaciones (#996):
-// ntfy y Telegram son canales de notificación, no integraciones de estado o
-// inventario (esas - MQTT y Proxmox - se quedan en Servicios). Mismos
-// toggles server-side settings.integrations.{ntfy,telegram} (#968) e icono
-// Settings2 que abre el Dialog con su card de configuración.
+// El interruptor y la configuración se gestionan en la misma fila.
 // ---------------------------------------------------------------------------
+type NotifChannel = 'ntfy' | 'telegram' | 'apprise'
+
 function NotifChannels({ onSaved, disabled = false }: { onSaved: () => void; disabled?: boolean }) {
   const { t } = useTranslation()
-  const { integrations, setIntegration } = useIntegrations(!disabled)
-  const [dialog, setDialog] = useState<'ntfy' | 'telegram' | null>(null)
-  // #1017: estado de configuración por canal para el chip "activado pero sin
-  // configurar" (ntfy sin topic; Telegram sin token o chat).
-  const [configured, setConfigured] = useState<{ ntfy: boolean; telegram: boolean } | null>(null)
-  // Se relee al abrir y cerrar cada ventana, que es donde cambia.
+  const { integrations, setIntegration, syncIntegration, loaded } = useIntegrations(!disabled)
+  const [dialog, setDialog] = useState<NotifChannel | null>(null)
+  const [configured, setConfigured] = useState<Partial<Record<NotifChannel, boolean>>>({})
+  const [toggling, setToggling] = useState<NotifChannel | null>(null)
+  const [toggleError, setToggleError] = useState(false)
   useEffect(() => {
+    if (disabled || dialog) return
     let alive = true
     void Promise.all([
       fetch('/api/settings/ntfy').then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch('/api/settings/telegram').then((r) => (r.ok ? r.json() : null)).catch(() => null),
-    ]).then(([n, g]) => {
+      fetch('/api/settings/apprise').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([n, g, a]) => {
       if (!alive) return
       setConfigured({
         ntfy: !!(n && typeof n.topic === 'string' && n.topic.trim() !== ''),
         telegram: !!(g && g.tokenSet && typeof g.chatId === 'string' && g.chatId.trim() !== ''),
+        apprise: a?.urlSet,
       })
     })
     return () => {
       alive = false
     }
-  }, [dialog])
-  const rows: { key: 'ntfy' | 'telegram'; label: string; caption: string }[] = [
+  }, [dialog, disabled])
+  const rows: { key: NotifChannel; label: string; caption: string }[] = [
     { key: 'ntfy', label: 'ntfy', caption: t('settings.notif.ntfyCaption') },
     { key: 'telegram', label: 'Telegram', caption: t('settings.notif.telegramCaption') },
+    { key: 'apprise', label: 'Apprise', caption: t('settings.notif.appriseCaption') },
   ]
   return (
     <div className="mt-4 grid grid-cols-1 gap-x-6 border-t border-border pt-4 sm:grid-cols-2">
@@ -4831,10 +4834,10 @@ function NotifChannels({ onSaved, disabled = false }: { onSaved: () => void; dis
           label={row.label}
           caption={row.caption}
           checked={integrations[row.key]}
-          disabled={disabled}
+          disabled={disabled || !loaded || toggling !== null || (row.key === 'apprise' && configured.apprise === undefined)}
           trailing={
             <span className="flex items-center gap-2.5">
-              {integrations[row.key] && configured && !configured[row.key] && (
+              {integrations[row.key] && configured[row.key] === false && !disabled && (
                 <button
                   type="button"
                   onClick={() => setDialog(row.key)}
@@ -4843,15 +4846,37 @@ function NotifChannels({ onSaved, disabled = false }: { onSaved: () => void; dis
                   {t('settings.notif.notConfigured')}
                 </button>
               )}
-              <ConfigGear label={t('settings.services.configure', { name: row.label })} onClick={() => setDialog(row.key)} />
+              <ConfigGear label={t('settings.services.configure', { name: row.label })} disabled={disabled || toggling !== null} onClick={() => setDialog(row.key)} />
             </span>
           }
-            onCheckedChange={(v) => {
-              setIntegration(row.key, v)
-              onSaved()
-            }}
-          />
-        ))}
+          onCheckedChange={async (v) => {
+            setToggleError(false)
+            if (row.key === 'apprise' && v && !configured.apprise) {
+              setDialog('apprise')
+              return
+            }
+            setToggling(row.key)
+            const ok = await setIntegration(row.key, v)
+            setToggling(null)
+            if (ok) onSaved()
+            else setToggleError(true)
+          }}
+        />
+      ))}
+      {toggleError && <p role="alert" className="text-caption text-danger">{t('settings.notif.toggleFailed')}</p>}
+      <Dialog open={dialog === 'apprise'} onOpenChange={(o) => { if (!o) setDialog(null) }}>
+        <DialogContent className={integrationDialogCls} aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>Apprise</DialogTitle>
+          </DialogHeader>
+          <AppriseCard onSaved={(enabled, urlSet) => {
+            syncIntegration('apprise', enabled)
+            setConfigured((prev) => ({ ...prev, apprise: urlSet }))
+            setToggleError(false)
+            onSaved()
+          }} />
+        </DialogContent>
+      </Dialog>
       <Dialog open={dialog === 'ntfy'} onOpenChange={(o) => { if (!o) setDialog(null) }}>
         <DialogContent className={integrationDialogCls} aria-describedby={undefined}>
           <DialogHeader>
@@ -6835,10 +6860,8 @@ export default function Settings() {
                 }
               />
             </div>
-            {/* Canales de envío server-side (#996): ntfy y Telegram con sus
-                toggles e icono de configuración, mismo patrón que el resto
-                de la sección. */}
-            <NotifChannels onSaved={notify} disabled={isDemo} />
+            {/* Los canales de envío se configuran en el servidor y requieren admin. */}
+            <NotifChannels onSaved={notify} disabled={isDemo || auth?.role !== 'admin'} />
 
             {/* Push + idioma en una fila de dos columnas (#1146) */}
             <div className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 border-t border-border pt-4 sm:grid-cols-2">

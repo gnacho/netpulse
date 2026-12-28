@@ -2266,6 +2266,8 @@
       "badgeCaption": "\"경보\" 옆의 카운터",
       "caption": "앱 내 알림과 이 기기의 푸시",
       "ntfyCaption": "ntfy를 통한 푸시 알림",
+      "appriseCaption": "Apprise 서버를 통해 경보 전송",
+      "toggleFailed": "알림 채널의 상태를 변경할 수 없습니다. 다시 시도하세요.",
       "pulse": "경고가 있는 장비에 깜박이는 점",
       "pulseCaption": "경고 카드에 애니메이션 점 표시",
       "sound": "경보 도착 시 소리",
@@ -2747,6 +2749,21 @@
       "resultCheckFailed": "확인 실패",
       "resultCannotApply": "적용 불가(readiness 또는 레이아웃)"
     },
+    "apprise": {
+      "url": "알림 URL",
+      "urlHint": "/notify/<key>로 끝나는 Apprise API의 전체 HTTP 또는 HTTPS URL을 입력하세요. 키는 다른 사람에게 공개하지 마세요.",
+      "urlKeep": "저장된 URL을 유지하려면 비워 두세요",
+      "tag": "대상 태그(선택 사항)",
+      "tagHint": "전송 대상을 선택하려면 Apprise 태그를 입력하세요. 비워 두면 태그 없이 전송됩니다.",
+      "saveEnable": "저장 후 활성화",
+      "sendTest": "테스트 전송",
+      "testHint": "테스트 알림을 보내려면 변경 사항을 저장하고 알림 설정에서 Apprise를 켜세요.",
+      "testSent": "테스트 알림을 보냈습니다.",
+      "testFailed": "테스트에 실패했습니다. 저장된 URL과 태그, Apprise 서버를 확인하세요.",
+      "saveFailed": "Apprise 설정을 저장할 수 없습니다. 알림 URL을 확인하고 다시 시도하세요.",
+      "clear": "설정 삭제",
+      "clearConfirm": "저장된 Apprise URL과 태그를 삭제하고 알림 전송을 중지할까요?"
+    },
     "ntfy": {
       "title": "ntfy",
       "description": "ntfy(ntfy.sh 또는 자체 서버)를 통한 푸시 알림. 제3자 없이 모바일과 데스크톱 앱으로 전달됩니다. 긴급 경보만 전송합니다.",
@@ -2809,7 +2826,7 @@
     },
     "alertsLang": {
       "title": "알림 언어",
-      "description": "ntfy, Telegram, 웹훅 경보에 사용하는 언어(경보는 스페인어로 작성되어 게시할 때 번역됩니다)."
+      "description": "ntfy, Telegram, Apprise, 웹훅 경보에 사용하는 언어(경보는 스페인어로 작성되어 게시할 때 번역됩니다)."
     },
     "https": {
       "title": "HTTPS",

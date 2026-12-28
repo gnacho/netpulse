@@ -13,6 +13,7 @@ import (
 
 	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/server-go/internal/adapters"
+	"github.com/gnacho/netpulse/server-go/internal/apprise"
 	"github.com/gnacho/netpulse/server-go/internal/auth"
 	"github.com/gnacho/netpulse/server-go/internal/db"
 	"github.com/gnacho/netpulse/server-go/internal/mqttpub"
@@ -192,6 +193,7 @@ func (s *server) registerSettingsRoutes(mux *http.ServeMux) {
 	// leen la kv por evento, así que el cambio aplica sin reiniciar.
 	mux.Handle("PUT /api/settings/integrations", auth.RequireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
+			Apprise        *bool `json:"apprise"`
 			Ntfy           *bool `json:"ntfy"`
 			Telegram       *bool `json:"telegram"`
 			Proxmox        *bool `json:"proxmox"`
@@ -203,7 +205,7 @@ func (s *server) registerSettingsRoutes(mux *http.ServeMux) {
 			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
-		if body.Ntfy == nil && body.Telegram == nil && body.Proxmox == nil && body.MQTT == nil && body.MCP == nil && body.ExternalAgents == nil {
+		if body.Apprise == nil && body.Ntfy == nil && body.Telegram == nil && body.Proxmox == nil && body.MQTT == nil && body.MCP == nil && body.ExternalAgents == nil {
 			writeError(w, http.StatusBadRequest, "invalid_input", "at least one integration key is required")
 			return
 		}
@@ -216,6 +218,7 @@ func (s *server) registerSettingsRoutes(mux *http.ServeMux) {
 			// (que lee la clave del canal) y el integrationGate nunca desincronicen.
 			channelKey string
 		}{
+			{body.Apprise, apprise.EnabledKey, ""},
 			{body.Ntfy, integrationNtfyKey, "ntfy.enabled"},
 			{body.Telegram, integrationTelegramKey, "telegram.enabled"},
 			{body.Proxmox, integrationProxmoxKey, ""},
@@ -352,6 +355,7 @@ func (s *server) registerSettingsRoutes(mux *http.ServeMux) {
 	s.registerKnownMacsRoutes(mux)
 	s.registerTelegramRoutes(mux)
 	s.registerNtfyRoutes(mux)
+	s.registerAppriseRoutes(mux)
 	s.registerAlertsLangRoutes(mux)
 	s.registerRoamingSettingsRoutes(mux)
 	s.registerThresholdsRoutes(mux)
@@ -367,6 +371,7 @@ func (s *server) integrationsView() map[string]any {
 		mqtt = s.mqtt.Config().Enabled
 	}
 	return map[string]any{
+		"apprise":        kvGet(s.db.DB, apprise.EnabledKey) == "true",
 		"ntfy":           kvGetDefaultOn(s.db.DB, integrationNtfyKey),
 		"telegram":       kvGetDefaultOn(s.db.DB, integrationTelegramKey),
 		"proxmox":        kvGetDefaultOn(s.db.DB, integrationProxmoxKey),

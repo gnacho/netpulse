@@ -143,8 +143,8 @@ while NetPulse maintains only the shared ingest contract.
   let NetPulse propose the cabling from the detected topology. Off by default.
 - **Alerts that find you**: temperature, new device, firmware available, WAN
   down, agent issues; bell feed plus notification channels (native Web Push,
-  ntfy, Telegram and outgoing webhook). Notification channels only carry
-  alerts marked as urgent; the feed level (none / urgent / all) is configured
+  Apprise, ntfy, Telegram and outgoing webhook). Channels default to urgent
+  alerts; the feed level (none / urgent / all) is configured
   separately in Alerts.
 - **Multi-user**: bcrypt passwords, admin and viewer roles, per-user language
   (ES/EN/ZH/RU).

@@ -2285,6 +2285,8 @@
       "badgeCaption": "Zähler neben „Alarme“",
       "caption": "Hinweise in der App und Push auf diesem Gerät",
       "ntfyCaption": "Push-Benachrichtigungen über ntfy",
+      "appriseCaption": "Alarme über deinen Apprise-Server senden",
+      "toggleFailed": "Der Benachrichtigungskanal konnte nicht umgeschaltet werden. Versuche es erneut.",
       "pulse": "Pulsierender Punkt bei Geräten mit Warnung",
       "pulseCaption": "Animierter Punkt auf Karten mit Warnung",
       "sound": "Ton bei eingehendem Alarm",
@@ -2766,6 +2768,21 @@
       "resultCheckFailed": "Prüfung fehlgeschlagen",
       "resultCannotApply": "nicht anwendbar (Readiness oder Layout)"
     },
+    "apprise": {
+      "url": "Benachrichtigungs-URL",
+      "urlHint": "Gib die vollständige HTTP- oder HTTPS-URL der Apprise-API ein. Sie muss auf /notify/<key> enden. Halte den Schlüssel geheim.",
+      "urlKeep": "URL gespeichert. Zum Beibehalten leer lassen",
+      "tag": "Ziel-Tag (optional)",
+      "tagHint": "Gib ein Apprise-Tag ein, um die Ziele auszuwählen. Lass das Feld leer, um ohne Tag zu senden.",
+      "saveEnable": "Speichern und aktivieren",
+      "sendTest": "Test senden",
+      "testHint": "Speichere deine Änderungen und aktiviere Apprise unter „Benachrichtigungen“, um einen Test zu senden.",
+      "testSent": "Testbenachrichtigung gesendet.",
+      "testFailed": "Der Test ist fehlgeschlagen. Prüfe die gespeicherte URL, das Tag und den Apprise-Server.",
+      "saveFailed": "Die Apprise-Einstellungen konnten nicht gespeichert werden. Prüfe die Benachrichtigungs-URL und versuche es erneut.",
+      "clear": "Konfiguration löschen",
+      "clearConfirm": "Gespeicherte Apprise-URL und Tag löschen und den Versand deaktivieren?"
+    },
     "ntfy": {
       "title": "ntfy",
       "description": "Push-Benachrichtigungen über ntfy (ntfy.sh oder eigener Server). Erreicht Mobil- und Desktop-Apps ohne Dritte. Es werden nur dringende Alarme gesendet.",
@@ -2828,7 +2845,7 @@
     },
     "alertsLang": {
       "title": "Sprache der Benachrichtigungen",
-      "description": "Sprache für Alarme per ntfy, Telegram und Webhook (Alarme werden auf Spanisch verfasst und beim Veröffentlichen übersetzt)."
+      "description": "Sprache für Alarme per ntfy, Telegram, Apprise und Webhook (Alarme werden auf Spanisch verfasst und beim Veröffentlichen übersetzt)."
     },
     "https": {
       "title": "HTTPS",
