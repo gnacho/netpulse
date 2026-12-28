@@ -4595,6 +4595,41 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			}
 		}
 	}
+	// Bocas locales de los satélites y MACs de bridge de todos los routers
+	// sondeados (#291/#656/#2533). Una boca de satélite que aprende una MAC de
+	// bridge de otro router es un UPLINK (enlaza con otro equipo de red) y lo
+	// que aprende por ahí es la LAN en tránsito, no clientes locales. En una
+	// boca local está el cable del cliente: el primer satélite (orden fijo por
+	// ID, sin el gateway) que la ve se la queda.
+	brMacByRouter := map[macaddr.MAC]bool{}
+	for _, pr := range polled {
+		if pr.brMac.IsValid() {
+			brMacByRouter[pr.brMac] = true
+		}
+	}
+	satIDs := make([]string, 0, len(polled))
+	for routerID := range polled {
+		if routerID != gwID {
+			satIDs = append(satIDs, routerID)
+		}
+	}
+	sort.Strings(satIDs)
+	satLocal := map[macaddr.MAC]string{}
+	for _, routerID := range satIDs {
+		p := polled[routerID]
+		if p == nil {
+			continue
+		}
+		infraPorts := l.uplinkPortsFor(routerID, p.fdb, brMacByRouter)
+		for mac, port := range p.fdb {
+			if infraPorts[port] {
+				continue // uplink: MACs en tránsito, no clientes de este equipo
+			}
+			if _, ok := satLocal[mac]; !ok {
+				satLocal[mac] = routerID
+			}
+		}
+	}
 	// (1b) hint wireless-side del FDB (#rotMAC): MACs que el bridge de un
 	// router aprende en sus propios puertos de radio pero que la tabla de
 	// estaciones no lista (MACs rotadas/aleatorias que siguen emitiendo,
@@ -4619,6 +4654,20 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			for mac, band := range p.wirelessSide {
 				if _, ok := seen[mac]; ok {
 					continue
+				}
+				// #2531: un cliente cableado a un satélite WDS. El AP de arriba
+				// aprende su MAC en el puerto del radio (este hint) y el
+				// satélite en una boca LAN local. Si el satélite tiene la MAC
+				// bridge de este router (la aprende por su radio o su FDB: es
+				// un equipo que cuelga de él), la boca local es la evidencia
+				// del cable y manda.
+				if sat, ok := satLocal[mac]; ok && sat != routerID && p.brMac.IsValid() {
+					sp := polled[sat]
+					_, inFdb := sp.fdb[p.brMac]
+					_, inSide := sp.wirelessSide[p.brMac]
+					if inFdb || inSide {
+						continue
+					}
 				}
 				seen[mac] = seenInfo{routerID: routerID, band: band}
 				// #1818: una MAC local sin IP ni lease no se recuerda.
@@ -4678,32 +4727,11 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	// y lo que aprende por ahí es el resto de la LAN en tránsito, no clientes
 	// locales. Sin esto, un switch agent-only (excepción de abajo) se
 	// atribuía toda la red vista por su uplink (#291).
-	brMacByRouter := map[macaddr.MAC]bool{}
-	for _, pr := range polled {
-		if pr.brMac.IsValid() {
-			brMacByRouter[pr.brMac] = true
+	for mac, routerID := range satLocal {
+		if _, ok := seen[mac]; ok {
+			continue
 		}
-	}
-	// Orden fijo (#2533): si dos satélites ven la misma MAC en una boca local,
-	// el orden del mapa la movía de una unidad a otra en cada sondeo.
-	satIDs := make([]string, 0, len(polled))
-	for routerID := range polled {
-		if routerID != gwID {
-			satIDs = append(satIDs, routerID)
-		}
-	}
-	sort.Strings(satIDs)
-	for _, routerID := range satIDs {
-		p := polled[routerID]
-		infraPorts := l.uplinkPortsFor(routerID, p.fdb, brMacByRouter)
-		for mac, port := range p.fdb {
-			if infraPorts[port] {
-				continue // uplink: MACs en tránsito, no clientes de este equipo
-			}
-			if _, ok := seen[mac]; !ok {
-				seen[mac] = seenInfo{routerID: routerID, band: "cable"}
-			}
-		}
+		seen[mac] = seenInfo{routerID: routerID, band: "cable"}
 	}
 	// (3) FDB del gateway (mala pista; no se guarda). La memoria WiFi solo
 	// descarta lo aprendido por un uplink: ahí el gateway sigue viendo en
