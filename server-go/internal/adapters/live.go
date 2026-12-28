@@ -4535,6 +4535,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		band      string
 		wifiIface string
 		ssid      string
+		apBssid   string
 		signal    *int
 	}
 	seen := map[macaddr.MAC]seenInfo{}
@@ -4542,17 +4543,56 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	// para derivar roams. Si aparece en más de uno el dato es ambiguo (el orden
 	// de iteración del mapa decide la atribución), así que no se emite nada.
 	assocSeen := map[macaddr.MAC][]seenInfo{}
+	// #2570: BSSID propio → unidad dueña, con su interfaz AP y SSID, de los
+	// OwnBssids que manda cada agente. Una estación cuyo ApBssid es el AP de
+	// otra unidad se atribuye a esa unidad aunque la reporte otro (un pusher
+	// que habla por varios APs).
+	type ownAp struct{ routerID, iface, ssid string }
+	ownAps := map[macaddr.MAC]ownAp{}
+	if l.agents != nil {
+		for routerID := range polled {
+			st := l.agents.Snapshot(routerID)
+			if st == nil || st.Payload == nil || st.Payload.Data.Wireless == nil {
+				continue
+			}
+			for _, ob := range st.Payload.Data.Wireless.OwnBssids {
+				m, ok := macaddr.ParseOrWarn(macWarn, "agent.own_bssid", ob.BSSID)
+				if !ok {
+					continue
+				}
+				if _, dup := ownAps[m]; !dup {
+					ownAps[m] = ownAp{routerID: routerID, iface: ob.Iface, ssid: ob.SSID}
+				}
+			}
+		}
+	}
 	// (1) wireless de cualquier router: la ÚNICA que se persiste
 	for routerID, p := range polled {
 		for mac, w := range p.wireless {
+			attRouter, attIface, attSSID := routerID, w.Iface, w.SSID
+			apBssid := ""
+			if raw := strings.TrimSpace(w.ApBssid); raw != "" {
+				if apMac, err := macaddr.Parse(raw); err == nil {
+					apBssid = apMac.String()
+					if own, ok := ownAps[apMac]; ok && own.routerID != routerID {
+						attRouter = own.routerID
+						if own.iface != "" {
+							attIface = own.iface
+						}
+						if own.ssid != "" {
+							attSSID = own.ssid
+						}
+					}
+				}
+			}
 			sig := w.SignalDbm
-			seen[mac] = seenInfo{routerID: routerID, band: w.Band, wifiIface: w.Iface, ssid: w.SSID, signal: &sig}
-			assocSeen[mac] = append(assocSeen[mac], seenInfo{routerID: routerID, band: w.Band, wifiIface: w.Iface, ssid: w.SSID, signal: &sig})
+			seen[mac] = seenInfo{routerID: attRouter, band: w.Band, wifiIface: attIface, ssid: attSSID, apBssid: apBssid, signal: &sig}
+			assocSeen[mac] = append(assocSeen[mac], seenInfo{routerID: attRouter, band: w.Band, wifiIface: attIface, ssid: attSSID, apBssid: apBssid, signal: &sig})
 			if l.db != nil {
 				_, _ = l.db.Exec(
 					`INSERT INTO device_attrib (mac, router_id, band, signal_dbm, last_seen) VALUES (?, ?, ?, ?, ?)
 					 ON CONFLICT(mac) DO UPDATE SET router_id=excluded.router_id, band=excluded.band, signal_dbm=excluded.signal_dbm, last_seen=excluded.last_seen`,
-					mac, routerID, w.Band, w.SignalDbm, now)
+					mac, attRouter, w.Band, w.SignalDbm, now)
 			}
 		}
 	}
@@ -5232,6 +5272,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			d.Band = s.band
 			d.WifiIface = s.wifiIface
 			d.SSID = s.ssid
+			d.ApBssid = s.apBssid
 			d.SignalDbm = s.signal
 		} else if k, ok := known[mac]; ok {
 			d.RouterID = k.routerID
@@ -5738,6 +5779,7 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	built := l.buildDeviceSet(polled, gwID, wanPort)
 	stickyPolled := overlayStickyFdb(polled, memo, nowMs)
 	devices, distNodes := inferTopology(stickyPolled, built.devices)
+	resolveApNodes(devices, distNodes)
 	// Capa 2 manual (issue #142): overrides de topología tras el autodiscover.
 	// Sin BD (tests/demo) → no-op.
 	var overrides []TopologyOverride
@@ -6423,7 +6465,8 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 		return out
 	}
 	clients := []Device{}
-	detDevices, _ := inferTopology(polledAll, l.buildDevices(polledAll, ""))
+	detDevices, detDists := inferTopology(polledAll, l.buildDevices(polledAll, ""))
+	resolveApNodes(detDevices, detDists)
 	// #954: first/last seen también en los clientes del detalle del router.
 	// #1818: mismo gate de permanencia que el overview.
 	detDevices = l.settleTransient(detDevices, time.Now().UnixMilli())
@@ -6625,10 +6668,11 @@ func (l *Live) attributedDevices() []Device {
 		}
 	}
 	built := l.buildDeviceSet(polled, detailGwID, detailWanPort)
-	devices, _ := inferTopology(
+	devices, detailDists := inferTopology(
 		overlayStickyFdb(polled, detailMemo, detailNowMs),
 		built.devices,
 	)
+	resolveApNodes(devices, detailDists)
 	// #1292: lápidas fuera de la lista del detalle (la fuente viva puede
 	// seguir emitiendo la MAC borrada).
 	devices = l.filterTombstoned(devices)
