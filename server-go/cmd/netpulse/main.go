@@ -37,6 +37,7 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/alertlang"
 	"github.com/gnacho/netpulse/server-go/internal/alerts"
 	"github.com/gnacho/netpulse/server-go/internal/apitoken"
+	"github.com/gnacho/netpulse/server-go/internal/apprise"
 	"github.com/gnacho/netpulse/server-go/internal/auth"
 	"github.com/gnacho/netpulse/server-go/internal/baselines"
 	"github.com/gnacho/netpulse/server-go/internal/channelplan"
@@ -450,53 +451,47 @@ func run() error {
 
 	// Telegram (#326): transport nativo si está configurado en kv.
 	var telegramNotifier *telegram.Notifier
-	tgKV := &mainKVAdapter{db: dbHandle.DB}
-	tgCfg := telegram.LoadConfig(tgKV)
+	channelKV := &mainKVAdapter{db: dbHandle.DB}
+	tgCfg := telegram.LoadConfig(channelKV)
 	if tgCfg.Enabled && tgCfg.BotToken != "" && tgCfg.ChatID != "" {
-		telegramNotifier = telegram.NewNotifier(tgKV)
+		telegramNotifier = telegram.NewNotifier(channelKV)
 		log.Printf("[netpulse] telegram active: chat %s", tgCfg.ChatID)
 	}
 
 	// ntfy (#766): el notifier vive SIEMPRE (el worker decide por config en
 	// cada evento): activable desde la UI sin reiniciar el servicio.
-	ntfyNotifier := ntfy.NewNotifier(&mainKVAdapter{db: dbHandle.DB})
-	if ntfyCfg := ntfy.LoadConfig(&mainKVAdapter{db: dbHandle.DB}); ntfyCfg.Enabled && ntfyCfg.Topic != "" {
+	ntfyNotifier := ntfy.NewNotifier(channelKV)
+	if ntfyCfg := ntfy.LoadConfig(channelKV); ntfyCfg.Enabled && ntfyCfg.Topic != "" {
 		log.Printf("[netpulse] ntfy active: %s/%s", ntfyCfg.Server, ntfy.MaskTopic(ntfyCfg.Topic))
 	}
 
-	// Notifier compuesto: push + webhook + telegram + ntfy (SetNotifier solo admite UNO).
+	appriseNotifier := apprise.NewNotifier(channelKV)
+
+	// SetNotifier accepts one notifier; each channel applies its own policy.
 	// OJO nil-encapsulado (issue #57): meter un `(*webhook.Notifier)(nil)` en
 	// la cadena lo empaqueta en la interfaz con tipo pero valor nil → la
 	// interfaz NO es nil y `if n != nil` de notifierChain no lo filtra →
 	// panic al Notify. Filtrar ANTES de empaquetar.
-	var notifyChain alerts.Notifier
-	if pushNotifier != nil || webhookNotifier != nil || telegramNotifier != nil || ntfyNotifier != nil {
-		// #874: el filtro de urgencia vive en cada canal (default: solo
-		// urgentes, comportamiento de siempre). El engine dispara todo lo que
-		// pasa config; cada gate recorta según su kv <canal>.urgent_only.
-		kv := &mainKVAdapter{db: dbHandle.DB}
-		chain := notifierChain{}
-		if pushNotifier != nil {
-			chain = append(chain, urgencyGate{n: pushNotifier, kv: kv, key: "push.urgent_only"})
-		}
-		if webhookNotifier != nil {
-			chain = append(chain, urgencyGate{n: webhookNotifier, kv: kv, key: "webhook.urgent_only"})
-		}
-		if telegramNotifier != nil {
-			chain = append(chain, integrationGate{
-				n:   urgencyGate{n: telegramNotifier, kv: kv, key: "telegram.urgent_only"},
-				kv:  kv,
-				key: "settings.integrations.telegram",
-			})
-		}
-		if ntfyNotifier != nil {
-			chain = append(chain, integrationGate{
-				n:   urgencyGate{n: ntfyNotifier, kv: kv, key: "ntfy.urgent_only"},
-				kv:  kv,
-				key: "settings.integrations.ntfy",
-			})
-		}
-		notifyChain = chain
+	notifyChain := notifierChain{
+		urgencyGate{n: appriseNotifier, kv: channelKV, key: apprise.UrgentOnlyKey},
+		integrationGate{
+			n:   urgencyGate{n: ntfyNotifier, kv: channelKV, key: "ntfy.urgent_only"},
+			kv:  channelKV,
+			key: "settings.integrations.ntfy",
+		},
+	}
+	if pushNotifier != nil {
+		notifyChain = append(notifyChain, urgencyGate{n: pushNotifier, kv: channelKV, key: "push.urgent_only"})
+	}
+	if webhookNotifier != nil {
+		notifyChain = append(notifyChain, urgencyGate{n: webhookNotifier, kv: channelKV, key: "webhook.urgent_only"})
+	}
+	if telegramNotifier != nil {
+		notifyChain = append(notifyChain, integrationGate{
+			n:   urgencyGate{n: telegramNotifier, kv: channelKV, key: "telegram.urgent_only"},
+			kv:  channelKV,
+			key: "settings.integrations.telegram",
+		})
 	}
 
 	// Dependencia sse↔poller resuelta con un holder (como index.js:40-45).
@@ -520,11 +515,8 @@ func run() error {
 	// #888/#889: los pushes (ntfy/telegram/webhook/push) salen traducidos al
 	// idioma del ajuste alerts.lang, con los catálogos embebidos del dist.
 	// El wrap debe hacerse DESPUÉS de construir la cadena y de tener el FS.
-	if notifyChain != nil {
-		mainKV := &mainKVAdapter{db: dbHandle.DB}
-		alertlang.SetLocalesFS(staticspa.LocalesFS())
-		adapter.AlertsEngine().SetNotifier(alertlang.Notifier(mainKV, notifyChain))
-	}
+	alertlang.SetLocalesFS(staticspa.LocalesFS())
+	adapter.AlertsEngine().SetNotifier(alertlang.Notifier(channelKV, notifyChain))
 
 	// Actualizador: repoRoot = padre de serverRoot (paridad index.js:49-53).
 	// La versión embebida (httpapi.Version) se usa para comparar contra el
@@ -1045,6 +1037,7 @@ func run() error {
 		if ntfyNotifier != nil {
 			ntfyNotifier.Close()
 		}
+		appriseNotifier.Close()
 		// Salvavidas de 3 s: salir igualmente aunque el server no cierre.
 		lifeline := time.AfterFunc(3*time.Second, func() {
 			flushAndClose(baseStore, dbHandle)

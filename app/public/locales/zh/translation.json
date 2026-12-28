@@ -1930,6 +1930,8 @@
       "badgeCaption": "“告警”旁的计数",
       "caption": "应用内提示与此设备上的推送",
       "ntfyCaption": "通过 ntfy 推送通知",
+      "appriseCaption": "通过你的 Apprise 服务器发送告警",
+      "toggleFailed": "无法更改通知渠道的状态，请重试。",
       "pulse": "有警告的设备上脉动圆点",
       "pulseCaption": "有警告的卡片上的动画圆点",
       "sound": "告警到达时声音",
@@ -2396,6 +2398,21 @@
       "resultCheckFailed": "检查失败",
       "resultCannotApply": "无法应用（就绪或布局）"
     },
+    "apprise": {
+      "url": "通知 URL",
+      "urlHint": "请输入 Apprise API 的完整 HTTP 或 HTTPS 地址，路径以 /notify/<key> 结尾。请勿泄露密钥。",
+      "urlKeep": "已保存 URL，留空以保留原值",
+      "tag": "目标标签（可选）",
+      "tagHint": "输入 Apprise 标签来选择接收目标；留空则不使用标签。",
+      "saveEnable": "保存并启用",
+      "sendTest": "发送测试通知",
+      "testHint": "要发送测试通知，请先保存更改并在「通知」中打开 Apprise 开关。",
+      "testSent": "测试通知已发送。",
+      "testFailed": "测试失败。请检查已保存的 URL、标签和 Apprise 服务器。",
+      "saveFailed": "无法保存 Apprise 设置。请检查通知 URL 后重试。",
+      "clear": "清除配置",
+      "clearConfirm": "要删除已保存的 Apprise URL 和标签并停用通知投递吗？"
+    },
     "ntfy": {
       "title": "ntfy",
       "description": "通过 ntfy 推送通知（ntfy.sh 或你自己的服务器）。无需第三方即可触达手机和桌面应用。只发送紧急告警。",
@@ -2458,7 +2475,7 @@
     },
     "alertsLang": {
       "title": "通知语言",
-      "description": "ntfy、Telegram 和 webhook 告警使用的语言（告警以西语组织，发布时翻译）。"
+      "description": "ntfy、Telegram、Apprise 和 webhook 告警使用的语言（告警以西语组织，发布时翻译）。"
     },
     "https": {
       "title": "HTTPS",
