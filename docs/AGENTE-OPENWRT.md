@@ -134,6 +134,34 @@ el campo (`omitempty`) y el server degrada al comportamiento previo sin
 error; un push sin sección `fdb` no limpia el último hint bueno (anti-flakeo),
 mientras que una sección `fdb` fresca sin hint sí lo limpia.
 
+## BSSID del AP de una estación (`data.wireless.clients.*.apBssid`)
+
+Cada cliente wifi del payload lleva, cuando se conoce, el BSSID del AP al
+que está asociado: la MAC de su interfaz AP. El agente lo rellena en el
+parser de `iw` (que ya trae la MAC de la interfaz) y, en las vías que lo
+callan (ubus hostapd), con `/sys/class/net/<iface>/address`. Las que no
+dicen la interfaz (`iwinfo` clásico, combinado) lo omiten: no se inventa.
+Un pusher que habla por varios APs lo manda con el `ap_mac` que ya conoce
+(#2570).
+
+**Versión mínima del agente: 3.0.62.** Agentes anteriores omiten el campo
+(`omitempty`).
+
+## Mesh 802.11s (`data.system.meshIfaces`)
+
+El agente lista las interfaces de malla del equipo tal como salen en
+`ubus call network.wireless status`: las que tienen `config.mode = "mesh"`
+y un `ifname` asignado, con su radio (la sección, p. ej. `radio1`) y el
+`mesh_id`. Es un array de `{iface, radio, meshId}`; no incluye radios
+apagados ni interfaces sin `ifname`.
+
+El agente no decide si la malla es su uplink ni con qué otro equipo habla:
+`backhaul` sigue saliendo solo de una interfaz en modo `sta` (#2581). El
+servidor lo resolverá con esto y con la evidencia de FDB/LLDP.
+
+**Versión mínima del agente: 3.0.61.** Agentes anteriores omiten el campo
+(`omitempty`) y nada cambia en el servidor.
+
 ## lldpd en puertos físicos (#1369)
 
 La sonda LLDP del agente lee vecinos de `lldpd`. OJO con el binding: en

@@ -113,8 +113,14 @@ func TestParseIwWirelessAsuswrt(t *testing.T) {
 	if c.SignalDbm != -56 || c.Band != "2.4 GHz" || c.RxBytes != 1889632 || c.TxBytes != 10787545 {
 		t.Fatalf("estación wl3.1 mal parseada: %+v", c)
 	}
+	// #2570: el BSSID del AP es la MAC de su interfaz, que iw dev trae al lado.
+	if c.ApBssid != "9A:7C:61:8F:37:E9" {
+		t.Fatalf("ApBssid wl3.1 = %q, quiero la MAC de la interfaz", c.ApBssid)
+	}
 	if c := clients["1C:5E:E6:38:36:7C"]; c.Band != "5 GHz" || c.SignalDbm != -42 {
 		t.Fatalf("estación wl0 mal parseada: %+v", c)
+	} else if c.ApBssid != "10:7C:61:8F:37:EC" {
+		t.Fatalf("ApBssid wl0 = %q, quiero la MAC de wl0", c.ApBssid)
 	}
 	if len(radios) != 2 {
 		t.Fatalf("radios = %d, want 2: %+v", len(radios), radios)

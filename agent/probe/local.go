@@ -660,6 +660,11 @@ func (p *Prober) probeSystem(ctx context.Context) *SystemData {
 			}
 			any = true
 		}
+		// #2581: las interfaces de malla 802.11s, tal como las ve el equipo.
+		if mesh, err := ParseWirelessMesh([]byte(out)); err == nil && len(mesh) > 0 {
+			sd.MeshIfaces = mesh
+			any = true
+		}
 	}
 	if out := p.runBest(ctx, CmdBridgeMAC, 0); out != "" {
 		sd.BridgeMAC = strings.ToUpper(strings.TrimSpace(out))
@@ -938,10 +943,47 @@ func (p *Prober) probeWireless(ctx context.Context, full bool) *WirelessData {
 	if wd.Clients == nil {
 		wd.Clients = map[string]WirelessClient{}
 	}
+	fillApBssid(wd.Clients, sysIfaceAddr)
 	if wd.Radios == nil {
 		wd.Radios = []Radio{}
 	}
 	return wd
+}
+
+// sysIfaceAddr: MAC de la interfaz en mayusculas, o "" si no se puede leer o
+// no es una direccion utilizable (todo ceros, como loopback).
+func sysIfaceAddr(iface string) string {
+	b, err := os.ReadFile("/sys/class/net/" + iface + "/address")
+	if err != nil {
+		return ""
+	}
+	m, err := macaddr.Parse(strings.TrimSpace(string(b)))
+	if err != nil || m.String() == "00:00:00:00:00:00" {
+		return ""
+	}
+	return m.String()
+}
+
+// fillApBssid (#2570): rellena el BSSID del AP de cada estacion con la MAC de
+// su interfaz AP. Las vias que ya lo traen (iw) lo dan en su parser; las que
+// no (ubus hostapd) pasan por aqui. Una estacion sin iface se queda sin el:
+// no se inventa. Una lectura por interfaz.
+func fillApBssid(clients map[string]WirelessClient, readAddr func(string) string) {
+	addrs := map[string]string{}
+	for mac, c := range clients {
+		if c.Iface == "" || c.ApBssid != "" {
+			continue
+		}
+		addr, ok := addrs[c.Iface]
+		if !ok {
+			addr = readAddr(c.Iface)
+			addrs[c.Iface] = addr
+		}
+		if addr != "" {
+			c.ApBssid = addr
+			clients[mac] = c
+		}
+	}
 }
 
 // probeDHCP: ubus dhcp ipv4leases con fallback a /tmp/dhcp.leases, más

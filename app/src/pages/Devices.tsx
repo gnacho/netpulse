@@ -978,6 +978,18 @@ function DeviceDetail({
           )}
         </DetailItem>
       )}
+      {(device.apName || device.apBssid) && (
+        <DetailItem label={t('devices.detail.ap')}>
+          {device.apName ? (
+            <>
+              {device.apName}
+              {device.apBssid && <span className="ml-1.5 font-mono text-caption text-text-muted">{device.apBssid}</span>}
+            </>
+          ) : (
+            <span className="font-mono">{device.apBssid}</span>
+          )}
+        </DetailItem>
+      )}
       {infra && (
         <DetailItem label={t('devices.detail.infra')}>
           <InfraBadge info={infra} />

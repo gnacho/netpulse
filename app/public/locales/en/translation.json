@@ -615,6 +615,7 @@
       "vlan": "VLAN",
       "vlanNone": "No VLAN",
       "vlanTip": "VLAN {{id}}",
+      "ap": "Access point",
       "lastSeen": "Last seen",
       "infra": "Infrastructure",
       "manufacturer": "Manufacturer (OUI)",
@@ -2284,6 +2285,8 @@
       "badgeCaption": "Counter next to \"Alerts\"",
       "caption": "In-app notices and push on this device",
       "ntfyCaption": "Push notifications via ntfy",
+      "appriseCaption": "Send alerts through your Apprise server",
+      "toggleFailed": "Could not change the notification channel. Try again.",
       "pulse": "Pulsing dot on units with warnings",
       "pulseCaption": "Animated dot on cards with warn",
       "sound": "Sound when an alert arrives",
@@ -2765,6 +2768,21 @@
       "resultCheckFailed": "check failed",
       "resultCannotApply": "could not apply (readiness or layout)"
     },
+    "apprise": {
+      "url": "Notification URL",
+      "urlHint": "Enter the full HTTP or HTTPS URL of your Apprise API endpoint ending in /notify/<key>. The key is a secret.",
+      "urlKeep": "URL saved. Leave blank to keep it",
+      "tag": "Destination tag (optional)",
+      "tagHint": "Enter an Apprise tag to select destinations, or leave blank to send without a tag.",
+      "saveEnable": "Save and enable",
+      "sendTest": "Send test",
+      "testHint": "To send a test, save your changes and turn on the Apprise switch in Notifications.",
+      "testSent": "Test notification sent.",
+      "testFailed": "The test failed. Check the saved URL, tag and Apprise server.",
+      "saveFailed": "Could not save the Apprise settings. Check the notification URL and try again.",
+      "clear": "Clear configuration",
+      "clearConfirm": "Remove the saved Apprise URL and tag and turn off delivery?"
+    },
     "ntfy": {
       "title": "ntfy",
       "description": "Push notifications via ntfy (ntfy.sh or your own server). Reaches mobile and desktop apps without third parties. Only urgent alerts are sent.",
@@ -2827,7 +2845,7 @@
     },
     "alertsLang": {
       "title": "Notification language",
-      "description": "Language used for ntfy, Telegram and webhook alerts (alerts are composed in Spanish and translated when published)."
+      "description": "Language used for ntfy, Telegram, Apprise and webhook alerts (alerts are composed in Spanish and translated when published)."
     },
     "https": {
       "title": "HTTPS",
@@ -3879,6 +3897,21 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "internet-health": {
+        "title": "The line tells you when it goes down",
+        "body": "Internet health pings two addresses from the main router once a minute and keeps the latency, the loss and every outage with its start and length. When an outage is confirmed the router traces the route, so each outage also says where the connection stopped. It closes the alert when the line is back and sends an \"Internet is back\" notice. A DNS check is optional and shows when the line works but names do not resolve.",
+        "caption": "An outage marked on the chart, with where the route stopped."
+      },
+      "modem-signal": {
+        "title": "The mobile connection has its own panel",
+        "body": "A unit with a modem managed by wwand shows the signal of LTE and 5G apart, the active carriers with their band and total bandwidth, and the temperature. Each figure keeps its history for a day, a week, a month and a year, with a daily average after thirty days. The modem is read without touching the SIM or any device identifier.",
+        "caption": "Signal, carriers and history, refreshed as the modem is read."
+      },
+      "access-point": {
+        "title": "Every client names the access point it is on",
+        "body": "A wireless station can report the AP it is attached to, from the agent or from a UniFi controller. NetPulse uses it to attribute the client to the unit that owns the AP, to record a roam between access points of the same router, and to cut the presence timeline at each change. The device detail, the presence spans and the roam events all show the AP now.",
+        "caption": "A client moving between two access points of one controller."
+      },
       "ten-languages": {
         "title": "Ten languages",
         "body": "German, French, Italian, Portuguese, Japanese and Korean join Spanish, English, Chinese and Russian, with every catalog complete and with the plural forms each grammar needs. From now on an English string that lands without its nine translations fails the tests, so no screen ships half in English.",

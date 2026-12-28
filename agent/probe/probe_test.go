@@ -331,6 +331,83 @@ func TestParseWireless(t *testing.T) {
 	}
 }
 
+// fillApBssid (#2570): el BSSID sale de la MAC de la interfaz AP del cliente,
+// una sola lectura por interfaz, y no pisa el que ya llegue ni inventa uno
+// para una estacion sin iface o con una interfaz cuya MAC no se puede leer.
+func TestFillApBssid(t *testing.T) {
+	clients := map[string]WirelessClient{
+		"AA:BB:CC:DD:EE:01": {Iface: "phy1-ap0"},
+		"AA:BB:CC:DD:EE:02": {Iface: "phy1-ap0", ApBssid: "11:22:33:44:55:66"},
+		"AA:BB:CC:DD:EE:03": {Iface: "phy1-ap0"},
+		"AA:BB:CC:DD:EE:04": {},
+		"AA:BB:CC:DD:EE:05": {Iface: "sin-sysfs"},
+	}
+	calls := map[string]int{}
+	fillApBssid(clients, func(iface string) string {
+		calls[iface]++
+		if iface == "phy1-ap0" {
+			return "A8:BB:CC:00:00:10"
+		}
+		return ""
+	})
+	for _, mac := range []string{"AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:03"} {
+		if got := clients[mac].ApBssid; got != "A8:BB:CC:00:00:10" {
+			t.Fatalf("%s: ApBssid = %q", mac, got)
+		}
+	}
+	if got := clients["AA:BB:CC:DD:EE:02"].ApBssid; got != "11:22:33:44:55:66" {
+		t.Fatalf("el que ya venia cambio: %q", got)
+	}
+	if got := clients["AA:BB:CC:DD:EE:04"].ApBssid; got != "" {
+		t.Fatalf("sin iface: ApBssid = %q, quiero vacio", got)
+	}
+	if got := clients["AA:BB:CC:DD:EE:05"].ApBssid; got != "" {
+		t.Fatalf("interfaz ilegible: ApBssid = %q, quiero vacio", got)
+	}
+	if calls["phy1-ap0"] != 1 {
+		t.Fatalf("lecturas de phy1-ap0 = %d, quiero 1", calls["phy1-ap0"])
+	}
+}
+
+// sysIfaceAddr no devuelve la MAC todo ceros (loopback) ni nada para una
+// interfaz que no existe.
+func TestSysIfaceAddr(t *testing.T) {
+	if got := sysIfaceAddr("no-existe-esta-iface"); got != "" {
+		t.Fatalf("interfaz inexistente: %q", got)
+	}
+	if got := sysIfaceAddr("lo"); got != "" {
+		t.Fatalf("loopback: %q, quiero vacio", got)
+	}
+}
+
+// ParseWirelessMesh (#2581): las interfaces en modo mesh salen con su radio y
+// su mesh_id, en orden fijo; un radio apagado o una interfaz sin ifname no
+// cuentan. Sin malla devuelve vacío, y un JSON roto es error.
+func TestParseWirelessMesh(t *testing.T) {
+	raw := `{
+	  "radio0":{"up":true,"interfaces":[{"ifname":"phy0-ap0","config":{"mode":"ap","ssid":"casa"}}]},
+	  "radio1":{"up":true,"interfaces":[
+	    {"section":"mesh1","ifname":"mesh0","config":{"mode":"mesh","mesh_id":"backhaul","network":["lan"]}},
+	    {"section":"default_radio1","ifname":"phy1-ap0","config":{"mode":"ap","ssid":"casa"}}]},
+	  "radio2":{"up":false,"interfaces":[{"ifname":"mesh1","config":{"mode":"mesh","mesh_id":"apagada"}}]},
+	  "radio3":{"up":true,"interfaces":[{"ifname":"","config":{"mode":"mesh","mesh_id":"sin-ifname"}}]}
+	}`
+	got, err := ParseWirelessMesh([]byte(raw))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if len(got) != 1 || got[0].Iface != "mesh0" || got[0].Radio != "radio1" || got[0].MeshID != "backhaul" {
+		t.Fatalf("mesh: %+v", got)
+	}
+	noMesh := `{"radio0":{"up":true,"interfaces":[{"ifname":"wlan0","config":{"mode":"sta"}}]}}`
+	if m, err := ParseWirelessMesh([]byte(noMesh)); err != nil || len(m) != 0 {
+		t.Fatalf("sin malla: %+v %v", m, err)
+	}
+	if _, err := ParseWirelessMesh([]byte("no es json")); err == nil {
+		t.Fatal("json roto: quería error")
+	}
+}
+
 // TestPortPrettyLabel (#1200): etiquetas del panel de bocas. Los patrones
 // clásicos conservan formato; los netdev 25.12+ (sfp-lan/sfp-wan) y las
 // bocas sin dígitos (lan en UniFi 6 Lite) muestran su nombre real.

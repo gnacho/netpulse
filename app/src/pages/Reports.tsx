@@ -548,6 +548,8 @@ export default function Reports() {
 // ---------------------------------------------------------------------------
 interface PresenceInterval {
   routerId: string
+  /** AP dentro del router cuando se conoce (#2570). */
+  ap?: string
   startMs: number
   endMs: number | null
 }
@@ -634,7 +636,7 @@ function ClientPresenceSection() {
   const dayStarts = Array.from({ length: days }, (_, i) => startOfDayMs(now) - (days - 1 - i) * 86_400_000)
   const rangeStart = dayStarts[0] ?? startOfDayMs(now) - (days - 1) * 86_400_000
   const spans = (data?.intervals ?? [])
-    .map((iv) => ({ routerId: iv.routerId, s: Math.max(iv.startMs, rangeStart), e: Math.min(iv.endMs ?? now, now) }))
+    .map((iv) => ({ routerId: iv.routerId, ap: iv.ap, s: Math.max(iv.startMs, rangeStart), e: Math.min(iv.endMs ?? now, now) }))
     .filter((iv) => iv.e > iv.s)
   const totalMs = spans.reduce((acc, iv) => acc + (iv.e - iv.s), 0)
 
@@ -747,7 +749,7 @@ function ClientPresenceSection() {
                             left: `${((iv.s - dayStart) / 86_400_000) * 100}%`,
                             width: `${((iv.e - iv.s) / 86_400_000) * 100}%`,
                           }}
-                          title={`${timeFmt.format(iv.s)} - ${timeFmt.format(iv.e)}${iv.routerId ? ` · ${iv.routerId}` : ''}`}
+                          title={`${timeFmt.format(iv.s)} - ${timeFmt.format(iv.e)}${iv.routerId ? ` · ${iv.routerId}` : ''}${iv.ap ? ` · ${t('devices.detail.ap')} ${iv.ap}` : ''}`}
                         />
                       ))}
                     </div>

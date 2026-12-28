@@ -615,6 +615,7 @@
       "vlan": "VLAN",
       "vlanNone": "Sem VLAN",
       "vlanTip": "VLAN {{id}}",
+      "ap": "Ponto de acesso",
       "lastSeen": "Última vez visto",
       "infra": "Infraestrutura",
       "manufacturer": "Fabricante (OUI)",
@@ -2284,6 +2285,8 @@
       "badgeCaption": "Contador junto a «Alertas»",
       "caption": "Avisos dentro da app e push neste dispositivo",
       "ntfyCaption": "Notificações push via ntfy",
+      "appriseCaption": "Enviar alertas através do seu servidor Apprise",
+      "toggleFailed": "Não foi possível alterar o estado do canal de notificações. Tente novamente.",
       "pulse": "Ponto a pulsar nos equipamentos com avisos",
       "pulseCaption": "Ponto animado nos cartões com aviso",
       "sound": "Som quando chega um alerta",
@@ -2765,6 +2768,21 @@
       "resultCheckFailed": "verificação falhada",
       "resultCannotApply": "não foi possível aplicar (readiness ou layout)"
     },
+    "apprise": {
+      "url": "URL de notificação",
+      "urlHint": "Introduza o URL HTTP ou HTTPS completo da API do Apprise. O URL deve terminar em /notify/<key>. Mantenha a chave em segredo.",
+      "urlKeep": "URL guardado. Deixe em branco para o manter",
+      "tag": "Etiqueta de destino (opcional)",
+      "tagHint": "Introduza uma etiqueta do Apprise para selecionar os destinos ou deixe o campo em branco para enviar sem etiqueta.",
+      "saveEnable": "Guardar e ativar",
+      "sendTest": "Enviar teste",
+      "testHint": "Para enviar um teste, guarde as alterações e ative o Apprise em Notificações.",
+      "testSent": "Notificação de teste enviada.",
+      "testFailed": "O teste falhou. Verifique o URL guardado, a etiqueta e o servidor Apprise.",
+      "saveFailed": "Não foi possível guardar as definições do Apprise. Verifique o URL de notificação e tente novamente.",
+      "clear": "Limpar configuração",
+      "clearConfirm": "Remover o URL e a etiqueta do Apprise guardados e desativar o envio?"
+    },
     "ntfy": {
       "title": "ntfy",
       "description": "Notificações push via ntfy (ntfy.sh ou o seu próprio servidor). Chega às apps de telemóvel e de computador sem depender de terceiros. Só são enviados os alertas urgentes.",
@@ -2827,7 +2845,7 @@
     },
     "alertsLang": {
       "title": "Idioma das notificações",
-      "description": "Idioma usado nos avisos de ntfy, Telegram e webhook (os alertas são compostos em espanhol e traduzidos ao publicar)."
+      "description": "Idioma usado nos avisos de ntfy, Telegram, Apprise e webhook (os alertas são compostos em espanhol e traduzidos ao publicar)."
     },
     "https": {
       "title": "HTTPS",
@@ -3879,6 +3897,21 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "internet-health": {
+        "title": "A linha avisa quando cai",
+        "body": "A saúde da Internet faz ping a dois endereços a partir do router principal uma vez por minuto e guarda a latência, a perda e cada falha com o início e a duração. Quando uma falha é confirmada, o router traça a rota, por isso cada uma diz também onde a ligação parou. Fecha o alerta quando a linha regressa e envia um aviso de \"A Internet voltou\". A verificação de DNS é opcional e mostra quando a linha funciona mas os nomes não resolvem.",
+        "caption": "Uma falha marcada no gráfico, com o ponto onde a rota parou."
+      },
+      "modem-signal": {
+        "title": "A ligação móvel tem o seu próprio painel",
+        "body": "Uma unidade com um modem gerido por wwand mostra agora o sinal de LTE e 5G em separado, as portadoras ativas com a banda e a largura total, e a temperatura. Cada valor guarda o histórico de um dia, uma semana, um mês e um ano, com média diária a partir dos trinta dias. O modem é lido sem tocar no SIM nem em qualquer identificador do dispositivo.",
+        "caption": "Sinal, portadoras e histórico, atualizados a cada leitura do modem."
+      },
+      "access-point": {
+        "title": "Cada cliente indica o ponto de acesso onde está",
+        "body": "Uma estação sem fios pode declarar o ponto de acesso a que está ligada, a partir do agente ou de um controlador UniFi. O NetPulse usa isso para atribuir o cliente à unidade dona do ponto de acesso, para registar um roaming entre pontos de acesso do mesmo router e para cortar a linha de presença a cada mudança. O detalhe do dispositivo, os troços de presença e os eventos de roaming já mostram o ponto de acesso.",
+        "caption": "Um cliente que passa entre dois pontos de acesso do mesmo controlador."
+      },
       "ten-languages": {
         "title": "Dez idiomas",
         "body": "Alemão, francês, italiano, português, japonês e coreano juntam-se a espanhol, inglês, chinês e russo, com cada catálogo completo e com as formas de plural que cada gramática exige. A partir de agora uma cadeia em inglês que entre sem as suas nove traduções faz falhar os testes, por isso nenhum ecrã sai traduzido pela metade.",

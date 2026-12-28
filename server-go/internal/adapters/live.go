@@ -4518,19 +4518,21 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	type knownInfo struct {
 		routerID string
 		band     string
+		ap       string // #2570: BSSID del AP del último ciclo con asociación
 		signal   *int
 	}
 	known := map[macaddr.MAC]knownInfo{}
 	if l.db != nil {
-		rows, err := l.db.Query("SELECT mac, router_id, band, signal_dbm FROM device_attrib")
+		rows, err := l.db.Query("SELECT mac, router_id, band, signal_dbm, ap FROM device_attrib")
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var mac macaddr.MAC
 				var routerID, band string
 				var signal sql.NullInt64
-				if rows.Scan(&mac, &routerID, &band, &signal) == nil && mac.IsValid() {
-					k := knownInfo{routerID: routerID, band: band}
+				var ap sql.NullString
+				if rows.Scan(&mac, &routerID, &band, &signal, &ap) == nil && mac.IsValid() {
+					k := knownInfo{routerID: routerID, band: band, ap: ap.String}
 					if signal.Valid {
 						v := int(signal.Int64)
 						k.signal = &v
@@ -4547,6 +4549,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 		band      string
 		wifiIface string
 		ssid      string
+		apBssid   string
 		signal    *int
 	}
 	seen := map[macaddr.MAC]seenInfo{}
@@ -4554,17 +4557,56 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	// para derivar roams. Si aparece en más de uno el dato es ambiguo (el orden
 	// de iteración del mapa decide la atribución), así que no se emite nada.
 	assocSeen := map[macaddr.MAC][]seenInfo{}
+	// #2570: BSSID propio → unidad dueña, con su interfaz AP y SSID, de los
+	// OwnBssids que manda cada agente. Una estación cuyo ApBssid es el AP de
+	// otra unidad se atribuye a esa unidad aunque la reporte otro (un pusher
+	// que habla por varios APs).
+	type ownAp struct{ routerID, iface, ssid string }
+	ownAps := map[macaddr.MAC]ownAp{}
+	if l.agents != nil {
+		for routerID := range polled {
+			st := l.agents.Snapshot(routerID)
+			if st == nil || st.Payload == nil || st.Payload.Data.Wireless == nil {
+				continue
+			}
+			for _, ob := range st.Payload.Data.Wireless.OwnBssids {
+				m, ok := macaddr.ParseOrWarn(macWarn, "agent.own_bssid", ob.BSSID)
+				if !ok {
+					continue
+				}
+				if _, dup := ownAps[m]; !dup {
+					ownAps[m] = ownAp{routerID: routerID, iface: ob.Iface, ssid: ob.SSID}
+				}
+			}
+		}
+	}
 	// (1) wireless de cualquier router: la ÚNICA que se persiste
 	for routerID, p := range polled {
 		for mac, w := range p.wireless {
+			attRouter, attIface, attSSID := routerID, w.Iface, w.SSID
+			apBssid := ""
+			if raw := strings.TrimSpace(w.ApBssid); raw != "" {
+				if apMac, err := macaddr.Parse(raw); err == nil {
+					apBssid = apMac.String()
+					if own, ok := ownAps[apMac]; ok && own.routerID != routerID {
+						attRouter = own.routerID
+						if own.iface != "" {
+							attIface = own.iface
+						}
+						if own.ssid != "" {
+							attSSID = own.ssid
+						}
+					}
+				}
+			}
 			sig := w.SignalDbm
-			seen[mac] = seenInfo{routerID: routerID, band: w.Band, wifiIface: w.Iface, ssid: w.SSID, signal: &sig}
-			assocSeen[mac] = append(assocSeen[mac], seenInfo{routerID: routerID, band: w.Band, wifiIface: w.Iface, ssid: w.SSID, signal: &sig})
+			seen[mac] = seenInfo{routerID: attRouter, band: w.Band, wifiIface: attIface, ssid: attSSID, apBssid: apBssid, signal: &sig}
+			assocSeen[mac] = append(assocSeen[mac], seenInfo{routerID: attRouter, band: w.Band, wifiIface: attIface, ssid: attSSID, apBssid: apBssid, signal: &sig})
 			if l.db != nil {
 				_, _ = l.db.Exec(
-					`INSERT INTO device_attrib (mac, router_id, band, signal_dbm, last_seen) VALUES (?, ?, ?, ?, ?)
-					 ON CONFLICT(mac) DO UPDATE SET router_id=excluded.router_id, band=excluded.band, signal_dbm=excluded.signal_dbm, last_seen=excluded.last_seen`,
-					mac, routerID, w.Band, w.SignalDbm, now)
+					`INSERT INTO device_attrib (mac, router_id, band, signal_dbm, ap, last_seen) VALUES (?, ?, ?, ?, ?, ?)
+					 ON CONFLICT(mac) DO UPDATE SET router_id=excluded.router_id, band=excluded.band, signal_dbm=excluded.signal_dbm, ap=excluded.ap, last_seen=excluded.last_seen`,
+					mac, attRouter, w.Band, w.SignalDbm, apBssid, now)
 			}
 		}
 	}
@@ -4588,6 +4630,10 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			switch {
 			case prev.routerID != cur.routerID:
 				detail = fmt.Sprintf("roamed from %s to %s", prev.routerID, cur.routerID)
+			case prev.ap != "" && cur.apBssid != "" && prev.ap != cur.apBssid:
+				// #2570: mismo router (un controlador que habla por varios
+				// APs), otro AP.
+				detail = fmt.Sprintf("roamed from %s to %s", prev.ap, cur.apBssid)
 			case prev.band != "" && cur.band != "" && prev.band != cur.band:
 				detail = fmt.Sprintf("changed band from %s to %s on %s", prev.band, cur.band, cur.routerID)
 			default:
@@ -4601,9 +4647,45 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 				RouterID: cur.routerID,
 				Type:     roamevents.TypeConnected,
 				MAC:      mac,
+				Ap:       cur.apBssid,
 				Detail:   detail,
 			}); err == nil {
 				l.markRoam(mac, prev.routerID, cur.routerID, time.UnixMilli(now))
+			}
+		}
+	}
+	// Bocas locales de los satélites y MACs de bridge de todos los routers
+	// sondeados (#291/#656/#2533). Una boca de satélite que aprende una MAC de
+	// bridge de otro router es un UPLINK (enlaza con otro equipo de red) y lo
+	// que aprende por ahí es la LAN en tránsito, no clientes locales. En una
+	// boca local está el cable del cliente: el primer satélite (orden fijo por
+	// ID, sin el gateway) que la ve se la queda.
+	brMacByRouter := map[macaddr.MAC]bool{}
+	for _, pr := range polled {
+		if pr.brMac.IsValid() {
+			brMacByRouter[pr.brMac] = true
+		}
+	}
+	satIDs := make([]string, 0, len(polled))
+	for routerID := range polled {
+		if routerID != gwID {
+			satIDs = append(satIDs, routerID)
+		}
+	}
+	sort.Strings(satIDs)
+	satLocal := map[macaddr.MAC]string{}
+	for _, routerID := range satIDs {
+		p := polled[routerID]
+		if p == nil {
+			continue
+		}
+		infraPorts := l.uplinkPortsFor(routerID, p.fdb, brMacByRouter)
+		for mac, port := range p.fdb {
+			if infraPorts[port] {
+				continue // uplink: MACs en tránsito, no clientes de este equipo
+			}
+			if _, ok := satLocal[mac]; !ok {
+				satLocal[mac] = routerID
 			}
 		}
 	}
@@ -4631,6 +4713,20 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			for mac, band := range p.wirelessSide {
 				if _, ok := seen[mac]; ok {
 					continue
+				}
+				// #2531: un cliente cableado a un satélite WDS. El AP de arriba
+				// aprende su MAC en el puerto del radio (este hint) y el
+				// satélite en una boca LAN local. Si el satélite tiene la MAC
+				// bridge de este router (la aprende por su radio o su FDB: es
+				// un equipo que cuelga de él), la boca local es la evidencia
+				// del cable y manda.
+				if sat, ok := satLocal[mac]; ok && sat != routerID && p.brMac.IsValid() {
+					sp := polled[sat]
+					_, inFdb := sp.fdb[p.brMac]
+					_, inSide := sp.wirelessSide[p.brMac]
+					if inFdb || inSide {
+						continue
+					}
 				}
 				seen[mac] = seenInfo{routerID: routerID, band: band}
 				// #1818: una MAC local sin IP ni lease no se recuerda.
@@ -4690,32 +4786,11 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	// y lo que aprende por ahí es el resto de la LAN en tránsito, no clientes
 	// locales. Sin esto, un switch agent-only (excepción de abajo) se
 	// atribuía toda la red vista por su uplink (#291).
-	brMacByRouter := map[macaddr.MAC]bool{}
-	for _, pr := range polled {
-		if pr.brMac.IsValid() {
-			brMacByRouter[pr.brMac] = true
+	for mac, routerID := range satLocal {
+		if _, ok := seen[mac]; ok {
+			continue
 		}
-	}
-	// Orden fijo (#2533): si dos satélites ven la misma MAC en una boca local,
-	// el orden del mapa la movía de una unidad a otra en cada sondeo.
-	satIDs := make([]string, 0, len(polled))
-	for routerID := range polled {
-		if routerID != gwID {
-			satIDs = append(satIDs, routerID)
-		}
-	}
-	sort.Strings(satIDs)
-	for _, routerID := range satIDs {
-		p := polled[routerID]
-		infraPorts := l.uplinkPortsFor(routerID, p.fdb, brMacByRouter)
-		for mac, port := range p.fdb {
-			if infraPorts[port] {
-				continue // uplink: MACs en tránsito, no clientes de este equipo
-			}
-			if _, ok := seen[mac]; !ok {
-				seen[mac] = seenInfo{routerID: routerID, band: "cable"}
-			}
-		}
+		seen[mac] = seenInfo{routerID: routerID, band: "cable"}
 	}
 	// (3) FDB del gateway (mala pista; no se guarda). La memoria WiFi solo
 	// descarta lo aprendido por un uplink: ahí el gateway sigue viendo en
@@ -5216,6 +5291,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			d.Band = s.band
 			d.WifiIface = s.wifiIface
 			d.SSID = s.ssid
+			d.ApBssid = s.apBssid
 			d.SignalDbm = s.signal
 		} else if k, ok := known[mac]; ok {
 			d.RouterID = k.routerID
@@ -6550,6 +6626,8 @@ func (l *Live) latencySpark24h(routerID string) []float64 {
 //     también de overlay de inferTopology (puerto/attachTo).
 //   - #1485: buildDevices necesita la boca WAN del gateway (ARP del primer
 //     salto del enlace); sin ella la ONT bridged sale como cliente cableado.
+//   - #2570: con los nodos ya inferidos, el apBssid de cada estación se
+//     resuelve al id y nombre de su AP.
 //
 // gwID lo fija quien llama, con la misma lectura del gateway que usa para el
 // resto del tick: un SetRouters entre medias podría cambiar l.gatewayCfg.
@@ -6562,6 +6640,7 @@ func (l *Live) attributeDeviceSet(polled map[string]*routerPolled, gwID string, 
 	built := l.buildDeviceSet(polled, gwID, wanPort)
 	var dists []DistributionNode
 	built.devices, dists = inferTopology(overlayStickyFdb(polled, memo, nowMs), built.devices)
+	resolveApNodes(built.devices, dists)
 	return built, dists
 }
 

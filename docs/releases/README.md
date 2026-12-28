@@ -109,12 +109,12 @@ all it takes. In the app the URL is built by `changelogUrl()` in
 
 ## Checklist
 
-- [ ] Cards added to `app/src/whatsnew/registry.tsx` with their demos and copy in the four catalogs, so `/whatsnew` shows the release when the app updates.
+- [ ] Cards added to `app/src/whatsnew/registry.tsx` with their demos and copy in every UI language, so `/whatsnew` shows the release when the app updates.
 - [ ] One capture per headline change, generated from the app, not recorded.
 - [ ] English, plain, no em dash, no semicolon.
 - [ ] Every fixed entry names the symptom, with the issue number.
 - [ ] Thanks section with the reporters.
 - [ ] `CHANGELOG.md` `[Unreleased]` complete for the same set.
-- [ ] In-app Help reviewed: a flow for each screen the release adds or renames, in the four catalogs.
+- [ ] In-app Help reviewed: a flow for each screen the release adds or renames, in every UI language.
 - [ ] The notes end with a link to the changelog, for everything that is not a card.
 - [ ] Links use the final tag, and the tag exists before the release is published.

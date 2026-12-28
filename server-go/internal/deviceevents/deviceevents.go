@@ -84,8 +84,12 @@ func ListEvents(db *sql.DB, limit int, sinceMs int64, routerID string, mac macad
 // router desde StartMs hasta EndMs. EndMs == nil ⇒ sigue conectada ahora.
 type Interval struct {
 	RouterID string `json:"routerId"`
-	StartMs  int64  `json:"startMs"`
-	EndMs    *int64 `json:"endMs"`
+	// Ap (#2570): BSSID del AP dentro del router cuando se conoce (p. ej. el
+	// AP de un controlador que habla por varios). Vacío con los eventos que
+	// no lo dicen.
+	Ap      string `json:"ap,omitempty"`
+	StartMs int64  `json:"startMs"`
+	EndMs   *int64 `json:"endMs"`
 }
 
 // Intervals construye los tramos de presencia de una MAC a partir de
@@ -124,24 +128,34 @@ func Intervals(db *sql.DB, mac macaddr.MAC, sinceMs int64) ([]Interval, error) {
 	for i < len(devEv) || j < len(roamEv) {
 		var ts int64
 		var kind string // "online" | "offline" | "connected"
-		var router string
+		var router, ap string
 		switch {
 		case j >= len(roamEv) || (i < len(devEv) && devEv[i].TsMs <= roamEv[j].TsMs):
 			ts, kind, router = devEv[i].TsMs, devEv[i].State, devEv[i].RouterID
 			i++
 		default:
-			ts, kind, router = roamEv[j].TsMs, "connected", roamEv[j].RouterID
+			ts, kind, router, ap = roamEv[j].TsMs, "connected", roamEv[j].RouterID, roamEv[j].Ap
 			j++
 		}
 		switch kind {
 		case StateOnline, "connected":
 			if curIdx < 0 {
-				out = append(out, Interval{RouterID: router, StartMs: ts})
+				out = append(out, Interval{RouterID: router, Ap: ap, StartMs: ts})
 				curIdx = len(out) - 1
 			} else if router != "" && out[curIdx].RouterID != router {
 				closeAt(ts)
-				out = append(out, Interval{RouterID: router, StartMs: ts})
+				out = append(out, Interval{RouterID: router, Ap: ap, StartMs: ts})
 				curIdx = len(out) - 1
+			} else if ap != "" && out[curIdx].Ap != "" && out[curIdx].Ap != ap {
+				// #2570: mismo router, otro AP (un controlador que habla por
+				// varios APs): cierra el tramo y abre uno en el AP nuevo.
+				closeAt(ts)
+				out = append(out, Interval{RouterID: router, Ap: ap, StartMs: ts})
+				curIdx = len(out) - 1
+			} else if ap != "" && out[curIdx].Ap == "" {
+				// Un tramo abierto por un online sin AP aprende el del primer
+				// connected que lo confirma.
+				out[curIdx].Ap = ap
 			}
 		case StateOffline:
 			closeAt(ts)
@@ -184,21 +198,30 @@ func listEventsAsc(db *sql.DB, mac macaddr.MAC, sinceMs int64) ([]Event, error) 
 // listConnectedAsc devuelve los roam_events 'connected' de la MAC en
 // ascendente (el feed hostapd/DAWN tiene la MAC tal cual la loguea hostapd:
 // mayúsculas con ':').
-func listConnectedAsc(db *sql.DB, mac macaddr.MAC, sinceMs int64) ([]Event, error) {
-	rows, err := db.Query(`SELECT ts_ms, router_id FROM roam_events
+func listConnectedAsc(db *sql.DB, mac macaddr.MAC, sinceMs int64) ([]roamConnected, error) {
+	rows, err := db.Query(`SELECT ts_ms, router_id, COALESCE(ap,'') FROM roam_events
 		WHERE mac = ? AND type = 'connected' AND ts_ms >= ? ORDER BY ts_ms ASC`, mac, sinceMs)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []Event{}
+	out := []roamConnected{}
 	for rows.Next() {
-		var ev Event
-		if err := rows.Scan(&ev.TsMs, &ev.RouterID); err == nil {
+		var ev roamConnected
+		if err := rows.Scan(&ev.TsMs, &ev.RouterID, &ev.Ap); err == nil {
 			out = append(out, ev)
 		}
 	}
 	return out, nil
+}
+
+// roamConnected es un evento 'connected' de roam_events reducido a lo que
+// necesita la línea de presencia: cuándo, en qué router y, si se sabe, en
+// qué AP (#2570).
+type roamConnected struct {
+	TsMs     int64
+	RouterID string
+	Ap       string
 }
 
 // RoamCount resume la actividad de roaming de una MAC en la ventana pedida.

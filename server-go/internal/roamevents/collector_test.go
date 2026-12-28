@@ -14,6 +14,37 @@ import (
 // TestListEventsSameSecondOrdering (#1097): los logs de OpenWrt no llevan
 // millis, y un burst del mismo segundo debe conservar el orden del log:
 // el desempate es el id autoincrement (orden de inserción), no el azar.
+// #2570: el AP de un evento se guarda y vuelve en ListEvents; dos eventos
+// del mismo minuto con AP distinto no se deduplican (el hash lo incluye).
+func TestEventAPStoredAndDeduped(t *testing.T) {
+	db := openMemDB(t)
+	mac := macaddr.MustParse("AA:AA:AA:AA:AA:02")
+	base := int64(1_700_000_000_000)
+	ev := func(ts int64, ap, detail string) {
+		t.Helper()
+		if err := InsertEvent(db, Event{TsMs: ts, RouterID: "unifi", Type: TypeConnected, MAC: mac, Ap: ap, Detail: detail}); err != nil {
+			t.Fatalf("InsertEvent: %v", err)
+		}
+	}
+	ev(base, "74:AC:B9:00:00:01", "roamed from A to B")
+	ev(base+5_000, "74:AC:B9:00:00:02", "roamed from B to C")
+	ev(base+1_000, "74:AC:B9:00:00:01", "duplicado del primero")
+	evs, err := ListEvents(db, 10, base-1, "", "", nil)
+	if err != nil {
+		t.Fatalf("ListEvents: %v", err)
+	}
+	if len(evs) != 2 {
+		t.Fatalf("eventos = %d, quiero 2: %+v", len(evs), evs)
+	}
+	aps := map[string]bool{}
+	for _, e := range evs {
+		aps[e.Ap] = true
+	}
+	if !aps["74:AC:B9:00:00:01"] || !aps["74:AC:B9:00:00:02"] {
+		t.Fatalf("los eventos no traen su AP: %+v", evs)
+	}
+}
+
 func TestListEventsSameSecondOrdering(t *testing.T) {
 	db := openMemDB(t)
 	m1 := macaddr.MustParse("AA:AA:AA:AA:AA:01")
@@ -291,7 +322,7 @@ CREATE TABLE roam_events (
   ts_ms INTEGER NOT NULL,
   router_id TEXT NOT NULL,
   type TEXT NOT NULL,
-  mac TEXT, iface TEXT, detail TEXT,
+  mac TEXT, iface TEXT, ap TEXT, detail TEXT,
   content_hash TEXT NOT NULL
 );
 CREATE UNIQUE INDEX idx_roam_events_dedup ON roam_events(content_hash);

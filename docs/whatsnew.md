@@ -27,8 +27,8 @@ Three edits, no more:
    the animation loops without piling up timers, and remember that with
    `prefers-reduced-motion` the clock freezes on the last step: draw that step
    as the finished state.
-3. **The four catalogs**: `whatsnew.cards.<id>.{title,body}` (and `caption`
-   if the demo needs a note) in `app/public/locales/{en,es,zh,ru}`.
+3. **Every UI catalog**: `whatsnew.cards.<id>.{title,body}` (and `caption`
+   if the demo needs a note) in `app/public/locales/<lang>/` for the ten languages.
 
 Nothing else. The page groups by version, the newest first, and the sidebar
 version stamp shows a dot until the running version has been opened once.

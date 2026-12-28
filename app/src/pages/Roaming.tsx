@@ -113,6 +113,8 @@ interface RoamEvent {
   type: 'connected' | 'disconnected' | 'dawn_decision'
   mac?: string
   iface?: string
+  /** AP dentro del router cuando la fuente lo dice (#2570). */
+  ap?: string
   detail?: string
 }
 
@@ -1300,6 +1302,14 @@ function EventsPanel({
                       )}
                       {ev.iface && (
                         <span className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-text-secondary">{ev.iface}</span>
+                      )}
+                      {ev.ap && (
+                        <span
+                          className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-text-secondary"
+                          title={t('roaming.matrix.colAp')}
+                        >
+                          {ev.ap}
+                        </span>
                       )}
                       <span className="font-mono text-caption text-text-muted">{ev.router_id}</span>
                     </div>

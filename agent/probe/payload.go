@@ -131,10 +131,15 @@ type SystemData struct {
 	Temp      *int       `json:"temp"` // null si no hay thermal zone
 	RxBps     *float64   `json:"rxBps"`
 	TxBps     *float64   `json:"txBps"`
-	LatencyMs *float64   `json:"latencyMs"`           // gateway: ping WAN; AP: ping al gateway
-	LossPct   *float64   `json:"lossPct"`             // solo gateway (ping WAN)
-	Backhaul  string     `json:"backhaul,omitempty"`  // "cable"|"wifi" (ausente = desconocido)
-	BridgeMAC string     `json:"bridgeMac,omitempty"` // MAC de br-lan (uplinks/topología)
+	LatencyMs *float64   `json:"latencyMs"`          // gateway: ping WAN; AP: ping al gateway
+	LossPct   *float64   `json:"lossPct"`            // solo gateway (ping WAN)
+	Backhaul  string     `json:"backhaul,omitempty"` // "cable"|"wifi" (ausente = desconocido)
+	// MeshIfaces (#2581): las interfaces de malla 802.11s del equipo (mode
+	// "mesh" en `ubus call network.wireless status`). El agente no decide si
+	// alguna es su uplink ni a qué otro equipo llega: lo dice y el servidor
+	// lo resuelve. Ausente con agentes antiguos y en equipos sin malla.
+	MeshIfaces []MeshIface `json:"meshIfaces,omitempty"`
+	BridgeMAC  string      `json:"bridgeMac,omitempty"` // MAC de br-lan (uplinks/topología)
 	// IfaceMACs (#1765): MACs de TODAS las interfaces del propio equipo
 	// (bridge, VLANs, puerto CPU de un switch DSA, radios). El servidor las
 	// absorbe como identidades de la unidad aunque las aprenda un vecino.
@@ -206,6 +211,13 @@ func (w *WirelessData) GetRadios() []Radio {
 		return nil
 	}
 	return w.Radios
+}
+
+// MeshIface: una interfaz de malla 802.11s local (#2581).
+type MeshIface struct {
+	Iface  string `json:"iface"`            // ifname asignado, p. ej. mesh0
+	Radio  string `json:"radio"`            // sección del radio, p. ej. radio1
+	MeshID string `json:"meshId,omitempty"` // nombre de la malla (config.mesh_id)
 }
 
 // OwnBSSID: una interfaz AP local con su BSSID y SSID (#1087).
