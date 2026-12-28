@@ -424,6 +424,14 @@ export interface Device {
    */
   wifiIface?: string
   ssid?: string
+  /**
+   * #2570: AP al que está asociada la estación cuando la fuente lo dice
+   * (`apBssid`, su MAC) y, si es un AP del mismo router en el grafo, su nodo
+   * (`apId`, `apName`). Vacíos con las fuentes que no lo dicen.
+   */
+  apBssid?: string
+  apId?: string
+  apName?: string
   /** Datos LLDP cuando el vecino se anuncia (switch gestionado identificado). */
   lldp?: LldpInfo | null
   /**
