@@ -1,0 +1,161 @@
+# Does the public demo still work, rather than still answer?
+#
+# Everything on that host answers 200, including URLs that do not exist,
+# because anything unmatched falls back to the index page (#2579). Measured:
+# /, /api/health and /api/public/demo all return 200, text/html, 1168 bytes.
+# So a status code proves nothing, and the realistic failure, a deploy that
+# leaves the index in place pointing at hashed assets that are no longer
+# there, would be invisible: Vite's index-XXXX.js would come back as the index
+# page, 200 and text/html, the browser would get HTML where it expected a
+# module, the page would render nothing, and every probe would stay green.
+#
+# Hence this asks for the assets the index itself references and requires them
+# to be served as what they are.
+name: demo
+
+on:
+  schedule:
+    # 06:41 UTC, off the hour: GitHub delays scheduled runs that pile up on
+    # round minutes.
+    - cron: '41 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: demo-check
+  cancel-in-progress: false
+
+jobs:
+  works:
+    name: The demo serves a working page
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the demo for its index and for every asset it references
+        id: probe
+        run: |
+          url=https://demo.netpulse.cloudless.club
+
+          # "|| true" because Actions runs steps under "bash -eo pipefail" and
+          # curl prints 000 by itself when it cannot connect: a non-zero exit
+          # would kill the step before it could say what went wrong.
+          code=$(curl -sS -o /tmp/index.html -w '%{http_code}' -m 30 "$url/" || true)
+          code=${code:-000}
+          echo "index: HTTP $code"
+
+          if [ "$code" != "200" ]; then
+            {
+              echo "ok=false"
+              echo "reason=the demo did not answer: HTTP $code"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # The assets the page itself says it needs, so this does not go
+          # stale when the hash changes on every build, which it does.
+          #
+          # Only the ones served from this host: a script loaded from another
+          # domain is not something the demo needs to render.
+          #
+          # "|| true" is load-bearing: grep exits 1 when it matches nothing,
+          # and under "set -e" that kills the step before the check below can
+          # report an index with no assets in it at all.
+          scripts=$(grep -oE '<script[^>]+src="/[^"]+"' /tmp/index.html \
+            | sed -E 's/.*src="([^"]+)".*/\1/' | sort -u || true)
+          styles=$(grep -oE '<link[^>]+href="/assets/[^"]+"' /tmp/index.html \
+            | sed -E 's/.*href="([^"]+)".*/\1/' | sort -u || true)
+
+          if [ -z "$scripts" ]; then
+            {
+              echo "ok=false"
+              echo "reason=the index came back with no script of its own in it at all"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          broken=""
+          # The kind is a word and not the pattern itself: bash parses the
+          # alternation in a case pattern before expanding it, so a "$2"
+          # holding '*javascript*|*ecmascript*' matches a literal pipe and
+          # nothing else. It would call the live demo's own bundle broken and
+          # open an issue a day about a demo that works.
+          check() {
+            ct=$(curl -sS -o /dev/null -m 30 -w '%{content_type}' "$url$1" || true)
+            echo "  $1 -> ${ct:-<no answer>}"
+            # HTML here means the fallback served the index page instead of
+            # the asset, which is exactly the failure that answers 200.
+            case "$2" in
+              js) case "$ct" in *javascript*|*ecmascript*) return 0 ;; esac ;;
+              css) case "$ct" in *css*) return 0 ;; esac ;;
+            esac
+            broken="$broken $1"
+          }
+
+          for s in $scripts; do check "$s" js; done
+          for s in $styles; do check "$s" css; done
+
+          if [ -n "$broken" ]; then
+            {
+              echo "ok=false"
+              echo "reason=the index asks for assets the demo is not serving:$broken"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Say so on an issue, once, when it is broken
+        if: steps.probe.outputs.ok != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Without this, gh asks git which repository it is in, and there is
+          # no checkout here on purpose: the check needs no source.
+          GH_REPO: ${{ github.repository }}
+          REASON: ${{ steps.probe.outputs.reason }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='The public demo is not serving a working page'
+
+          cat > /tmp/note.md <<EOF
+          $REASON
+
+          - [run log]($RUN_URL)
+          EOF
+
+          # One issue, not one a day. If it is already open, add a comment.
+          existing=$(gh issue list --state open --search "\"$title\" in:title" \
+            --json number,title \
+            --jq "[.[] | select(.title == \"$title\")] | .[0].number // empty")
+
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file /tmp/note.md
+            echo "commented on #$existing"
+            exit 0
+          fi
+
+          cat >> /tmp/note.md <<'EOF'
+
+          Opened by the scheduled demo check, which asks whether the demo
+          serves a working page rather than whether it answers. Every URL on
+          that host returns 200, including ones that do not exist, so a status
+          code cannot tell this apart (#2579).
+
+          Close this once the index and the assets it references are being
+          served again.
+          EOF
+
+          gh issue create --title "$title" --body-file /tmp/note.md
+          echo "issue opened"
+
+      - name: Fail the run, so it shows without anyone reading issues
+        if: steps.probe.outputs.ok != 'true'
+        env:
+          # Through the environment rather than interpolated into the script:
+          # the reason carries asset paths read out of the page the demo
+          # served, which is not something to paste into a shell.
+          REASON: ${{ steps.probe.outputs.reason }}
+        run: |
+          echo "::error::$REASON"
+          exit 1
