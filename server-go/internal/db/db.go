@@ -721,6 +721,11 @@ func Open(dir string, opts ...OpenOption) (*DB, error) {
 	// que ya cambió (plan_stale). '' = sin baseline (compatibilidad).
 	migrate(sqldb, "orchestr_plans", "verify", "ALTER TABLE orchestr_plans ADD COLUMN verify TEXT NOT NULL DEFAULT ''")
 	migrate(sqldb, "sessions", "ua", "ALTER TABLE sessions ADD COLUMN ua TEXT")
+	// #2570: AP de la estación (BSSID normalizado) en la atribución y en los
+	// eventos de roaming, para ver los roams dentro de un mismo router (un
+	// controlador que habla por varios APs).
+	migrate(sqldb, "device_attrib", "ap", "ALTER TABLE device_attrib ADD COLUMN ap TEXT")
+	migrate(sqldb, "roam_events", "ap", "ALTER TABLE roam_events ADD COLUMN ap TEXT")
 	migrate(sqldb, "sessions", "user_id", "ALTER TABLE sessions ADD COLUMN user_id INTEGER")
 	// #1334: dueño autenticado e idioma efectivo de la UI por suscripción push.
 	migrate(sqldb, "push_subscriptions", "user_id", "ALTER TABLE push_subscriptions ADD COLUMN user_id INTEGER")

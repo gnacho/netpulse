@@ -20,7 +20,7 @@ func openTestDB(t *testing.T) *sql.DB {
 		router_id TEXT, state TEXT NOT NULL, signal_dbm INTEGER, detail TEXT);
 	CREATE TABLE roam_events (
 		id INTEGER PRIMARY KEY AUTOINCREMENT, ts_ms INTEGER NOT NULL, router_id TEXT NOT NULL,
-		type TEXT NOT NULL, mac TEXT, iface TEXT, detail TEXT, content_hash TEXT NOT NULL)`)
+		type TEXT NOT NULL, mac TEXT, iface TEXT, ap TEXT, detail TEXT, content_hash TEXT NOT NULL)`)
 	if err != nil {
 		t.Fatalf("schema: %v", err)
 	}
@@ -32,6 +32,54 @@ func insertDev(t *testing.T, db *sql.DB, ts int64, mac macaddr.MAC, router, stat
 	t.Helper()
 	if _, err := db.Exec("INSERT INTO device_events (ts_ms, mac, router_id, state) VALUES (?,?,?,?)", ts, mac, router, state); err != nil {
 		t.Fatalf("insert device_event: %v", err)
+	}
+}
+
+func insertRoamAP(t *testing.T, db *sql.DB, ts int64, mac macaddr.MAC, router, typ, ap string) {
+	t.Helper()
+	if _, err := db.Exec("INSERT INTO roam_events (ts_ms, router_id, type, mac, ap, content_hash) VALUES (?,?,?,?,?,?)", ts, router, typ, mac, ap, typ+router+ap+string(rune(ts%256))); err != nil {
+		t.Fatalf("insert roam_event ap: %v", err)
+	}
+}
+
+// #2570: dentro del mismo router (un controlador que habla por varios APs),
+// un cambio de AP corta el tramo de presencia y abre uno con el AP nuevo.
+func TestIntervalsCutsOnAPChange(t *testing.T) {
+	db := openTestDB(t)
+	base := time.Now().Add(-time.Hour).UnixMilli()
+	mac := macaddr.MustParse("AA:BB:CC:DD:EE:0A")
+	insertRoamAP(t, db, base, mac, "unifi", "connected", "74:AC:B9:00:00:01")
+	t2 := base + 10*60*1000
+	insertRoamAP(t, db, t2, mac, "unifi", "connected", "74:AC:B9:00:00:02")
+
+	ivs, err := Intervals(db, mac, 0)
+	if err != nil {
+		t.Fatalf("Intervals: %v", err)
+	}
+	if len(ivs) != 2 {
+		t.Fatalf("tramos = %d, quiero 2: %+v", len(ivs), ivs)
+	}
+	if ivs[0].RouterID != "unifi" || ivs[0].Ap != "74:AC:B9:00:00:01" || ivs[0].StartMs != base || ivs[0].EndMs == nil || *ivs[0].EndMs != t2 {
+		t.Fatalf("tramo 0 = %+v", ivs[0])
+	}
+	if ivs[1].RouterID != "unifi" || ivs[1].Ap != "74:AC:B9:00:00:02" || ivs[1].StartMs != t2 || ivs[1].EndMs != nil {
+		t.Fatalf("tramo 1 = %+v", ivs[1])
+	}
+}
+
+// Un connected en el mismo AP no parte el tramo.
+func TestIntervalsSameAPKeepsTheSpan(t *testing.T) {
+	db := openTestDB(t)
+	base := time.Now().Add(-time.Hour).UnixMilli()
+	mac := macaddr.MustParse("AA:BB:CC:DD:EE:0B")
+	insertRoamAP(t, db, base, mac, "unifi", "connected", "74:AC:B9:00:00:01")
+	insertRoamAP(t, db, base+5*60*1000, mac, "unifi", "connected", "74:AC:B9:00:00:01")
+	ivs, err := Intervals(db, mac, 0)
+	if err != nil {
+		t.Fatalf("Intervals: %v", err)
+	}
+	if len(ivs) != 1 || ivs[0].Ap != "74:AC:B9:00:00:01" {
+		t.Fatalf("tramos = %+v, quiero uno en el mismo AP", ivs)
 	}
 }
 

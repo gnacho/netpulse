@@ -43,7 +43,11 @@ type Event struct {
 	Type     string      `json:"type"`
 	MAC      macaddr.MAC `json:"mac,omitzero"`
 	Iface    string      `json:"iface,omitempty"`
-	Detail   string      `json:"detail,omitempty"`
+	// Ap (#2570): BSSID del AP del router al que se conectó la estación,
+	// cuando la fuente lo dice. Vacío en el colector hostapd y en los eventos
+	// de antes de este campo.
+	Ap     string `json:"ap,omitempty"`
+	Detail string `json:"detail,omitempty"`
 }
 
 // RouterHost resuelve router_id → host para que el Collector haga SSH.
@@ -183,9 +187,9 @@ func (c *Collector) collectRouter(h RouterHost) {
 func InsertEvent(db *sql.DB, ev Event) error {
 	hash := contentHash(ev)
 	_, err := db.Exec(
-		`INSERT OR IGNORE INTO roam_events (ts_ms, router_id, type, mac, iface, detail, content_hash)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		ev.TsMs, ev.RouterID, ev.Type, ev.MAC, ev.Iface, ev.Detail, hash,
+		`INSERT OR IGNORE INTO roam_events (ts_ms, router_id, type, mac, iface, ap, detail, content_hash)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		ev.TsMs, ev.RouterID, ev.Type, ev.MAC, ev.Iface, ev.Ap, ev.Detail, hash,
 	)
 	return err
 }
@@ -214,13 +218,14 @@ func placeholders(n int) string {
 	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
 }
 
-// contentHash calcula el hash de dedup: minute + router + type + mac + iface.
-// Granularidad minuto: dos eventos idénticos en el mismo minuto = dup.
-// En práctica raro (un cliente no se conecta dos veces en 60s al mismo AP).
+// contentHash calcula el hash de dedup: minute + router + type + mac + iface
+// + ap. Granularidad minuto: dos eventos idénticos en el mismo minuto = dup.
+// Con ap, un cambio de AP dentro del mismo router en el mismo minuto no se
+// come el segundo evento (#2570).
 func contentHash(ev Event) string {
 	minute := ev.TsMs / 60_000
 	h := sha1.New()
-	fmt.Fprintf(h, "%d|%s|%s|%s|%s", minute, ev.RouterID, ev.Type, ev.MAC, ev.Iface)
+	fmt.Fprintf(h, "%d|%s|%s|%s|%s|%s", minute, ev.RouterID, ev.Type, ev.MAC, ev.Iface, ev.Ap)
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -229,7 +234,7 @@ func ListEvents(db *sql.DB, limit int, sinceMs int64, routerID, eventType string
 	if limit <= 0 || limit > 1000 {
 		limit = 100
 	}
-	q := "SELECT id, ts_ms, router_id, type, COALESCE(mac,''), COALESCE(iface,''), COALESCE(detail,'') FROM roam_events WHERE ts_ms >= ?"
+	q := "SELECT id, ts_ms, router_id, type, COALESCE(mac,''), COALESCE(iface,''), COALESCE(ap,''), COALESCE(detail,'') FROM roam_events WHERE ts_ms >= ?"
 	args := []any{sinceMs}
 	// #1127: router y mac aceptan filtros multi-select: OR dentro del filtro,
 	// AND entre filtros.
@@ -262,7 +267,7 @@ func ListEvents(db *sql.DB, limit int, sinceMs int64, routerID, eventType string
 	out := []Event{}
 	for rows.Next() {
 		var ev Event
-		if err := rows.Scan(&ev.ID, &ev.TsMs, &ev.RouterID, &ev.Type, &ev.MAC, &ev.Iface, &ev.Detail); err != nil {
+		if err := rows.Scan(&ev.ID, &ev.TsMs, &ev.RouterID, &ev.Type, &ev.MAC, &ev.Iface, &ev.Ap, &ev.Detail); err != nil {
 			continue
 		}
 		out = append(out, ev)

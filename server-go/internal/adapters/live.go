@@ -4506,19 +4506,21 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 	type knownInfo struct {
 		routerID string
 		band     string
+		ap       string // #2570: BSSID del AP del último ciclo con asociación
 		signal   *int
 	}
 	known := map[macaddr.MAC]knownInfo{}
 	if l.db != nil {
-		rows, err := l.db.Query("SELECT mac, router_id, band, signal_dbm FROM device_attrib")
+		rows, err := l.db.Query("SELECT mac, router_id, band, signal_dbm, ap FROM device_attrib")
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var mac macaddr.MAC
 				var routerID, band string
 				var signal sql.NullInt64
-				if rows.Scan(&mac, &routerID, &band, &signal) == nil && mac.IsValid() {
-					k := knownInfo{routerID: routerID, band: band}
+				var ap sql.NullString
+				if rows.Scan(&mac, &routerID, &band, &signal, &ap) == nil && mac.IsValid() {
+					k := knownInfo{routerID: routerID, band: band, ap: ap.String}
 					if signal.Valid {
 						v := int(signal.Int64)
 						k.signal = &v
@@ -4590,9 +4592,9 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			assocSeen[mac] = append(assocSeen[mac], seenInfo{routerID: attRouter, band: w.Band, wifiIface: attIface, ssid: attSSID, apBssid: apBssid, signal: &sig})
 			if l.db != nil {
 				_, _ = l.db.Exec(
-					`INSERT INTO device_attrib (mac, router_id, band, signal_dbm, last_seen) VALUES (?, ?, ?, ?, ?)
-					 ON CONFLICT(mac) DO UPDATE SET router_id=excluded.router_id, band=excluded.band, signal_dbm=excluded.signal_dbm, last_seen=excluded.last_seen`,
-					mac, attRouter, w.Band, w.SignalDbm, now)
+					`INSERT INTO device_attrib (mac, router_id, band, signal_dbm, ap, last_seen) VALUES (?, ?, ?, ?, ?, ?)
+					 ON CONFLICT(mac) DO UPDATE SET router_id=excluded.router_id, band=excluded.band, signal_dbm=excluded.signal_dbm, ap=excluded.ap, last_seen=excluded.last_seen`,
+					mac, attRouter, w.Band, w.SignalDbm, apBssid, now)
 			}
 		}
 	}
@@ -4616,6 +4618,10 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 			switch {
 			case prev.routerID != cur.routerID:
 				detail = fmt.Sprintf("roamed from %s to %s", prev.routerID, cur.routerID)
+			case prev.ap != "" && cur.apBssid != "" && prev.ap != cur.apBssid:
+				// #2570: mismo router (un controlador que habla por varios
+				// APs), otro AP.
+				detail = fmt.Sprintf("roamed from %s to %s", prev.ap, cur.apBssid)
 			case prev.band != "" && cur.band != "" && prev.band != cur.band:
 				detail = fmt.Sprintf("changed band from %s to %s on %s", prev.band, cur.band, cur.routerID)
 			default:
@@ -4629,6 +4635,7 @@ func (l *Live) buildDeviceSet(polled map[string]*routerPolled, gwID, wanPort str
 				RouterID: cur.routerID,
 				Type:     roamevents.TypeConnected,
 				MAC:      mac,
+				Ap:       cur.apBssid,
 				Detail:   detail,
 			}); err == nil {
 				l.markRoam(mac, prev.routerID, cur.routerID, time.UnixMilli(now))
