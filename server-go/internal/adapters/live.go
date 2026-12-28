@@ -5828,7 +5828,7 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 		}
 	}
 	// #1279: uplinks resueltos por LLDP (regla de puerto raíz); mandan sobre
-	// la evidencia FDB/device en BuildTopoSemantics. Se calcula ANTES que la
+	// la evidencia FDB/device en buildTopoSemantics. Se calcula ANTES que la
 	// FDB para sembrar profundidades: un switch core cuya MAC de chasis nadie
 	// aprende no tiene candidato padre por FDB y, sin semilla, su profundidad
 	// queda desconocida y las unidades cableadas en él caen al gateway.
@@ -5906,7 +5906,7 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 		}
 		return w.Items, len(w.Items), true
 	})
-	topo := BuildTopoSemantics(routerList, devices, wgStats, distNodes, wan.Gateway, uplinks, uplinkSrc) // SPEC-65 D65-3 + #1042/#1051/#1279/#1321
+	topo := buildTopoSemantics(routerList, devices, wgStats, distNodes, wan.Gateway, uplinks, uplinkSrc) // SPEC-65 D65-3 + #1042/#1051/#1279/#1321
 	// #1374: retirar de la lista que ve el frontend los distnodes absorbidos
 	// como sombra de un switch gestionado. Slice NUEVO: filtrar in situ
 	// reescribe el backing array compartido y duplica el último (#1378).

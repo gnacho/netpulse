@@ -21,7 +21,7 @@ const (
 )
 
 // mergeUplinks elige el uplink de cada unidad por precedencia: override >
-// lldp > fdb (la misma de BuildTopoSemantics) y devuelve también la fuente
+// lldp > fdb (la misma de buildTopoSemantics) y devuelve también la fuente
 // ganadora de cada unidad. Descarta el gateway, los padres vacíos y los
 // autoenlaces. Un override sin puerto hereda port y childPort de la evidencia
 // que pisa solo si apunta al mismo padre: con otro padre ese puerto es de otra

@@ -38,7 +38,7 @@ const (
 // activos que exceden no se trazan como túnel propio.
 const maxTopoPeerChips = 4
 
-// BuildTopoSemantics deriva enlaces, anillos y peers ocultos del mismo bundle
+// buildTopoSemantics deriva enlaces, anillos y peers ocultos del mismo bundle
 // que hoy consume la app (routers, devices, wireguard, distributionNodes).
 // topoParent (#1047/#1051): padre de uplink de una unidad de flota derivado
 // de evidencia FDB (en qué equipo se aprendió su MAC y en qué puerto).
@@ -395,7 +395,7 @@ func fleetLldpEvidence(polled map[string]*routerPolled, gatewayID string) map[st
 // resolución de uplinks nunca debe producir un ciclo entre unidades de
 // flota: si la evidencia LLDP lo genera (p.ej. dos unidades con un único
 // candidato cruzado, "un candidato manda"), se elimina a los miembros del
-// ciclo del mapa y BuildTopoSemantics degrada esos uplinks al siguiente
+// ciclo del mapa y buildTopoSemantics degrada esos uplinks al siguiente
 // nivel de evidencia (device/FDB), que resuelve con guarda de descendencia.
 func breakEvidenceCycles(ev map[string]topoParent) {
 	const (
@@ -444,7 +444,7 @@ func breakEvidenceCycles(ev map[string]topoParent) {
 	}
 }
 
-func BuildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, dists []DistributionNode, wanGateway string, uplinks map[string]topoParent, uplinkSrc map[string]uplinkSource) *TopoSemantics {
+func buildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, dists []DistributionNode, wanGateway string, uplinks map[string]topoParent, uplinkSrc map[string]uplinkSource) *TopoSemantics {
 	sem := &TopoSemantics{Links: []TopoLink{}, Rings: map[string][]string{}}
 	if len(routers) == 0 {
 		return sem

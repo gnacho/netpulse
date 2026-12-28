@@ -26,7 +26,7 @@ func buildTopoSemanticsWithEvidence(routers []Router, devices []Device, dists []
 		}
 	}
 	uplinks, src := mergeUplinks(gwID, fdb, lldp, override)
-	return BuildTopoSemantics(routers, devices, WireGuardStats{}, dists, "", uplinks, src)
+	return buildTopoSemantics(routers, devices, WireGuardStats{}, dists, "", uplinks, src)
 }
 
 // Golden test de la topología semántica (SPEC-65 D65-3): para el canon demo,
@@ -46,7 +46,7 @@ func buildTopoSemanticsWithEvidence(routers []Router, devices []Device, dists []
 //   - hiddenPeers ausente: todos los anillos bajo el límite de chips visibles
 //     de la app (gateway 13, AP 20)
 func TestTopoSemanticsGoldenCanon(t *testing.T) {
-	sem := BuildTopoSemantics(canonRouters(), canonAllDevices(), canonWireguard(), canonDistributionNodes(), "", nil, nil)
+	sem := buildTopoSemantics(canonRouters(), canonAllDevices(), canonWireguard(), canonDistributionNodes(), "", nil, nil)
 
 	wantLinks := []TopoLink{
 		{From: "internet", To: "flint2", Kind: "wan"},
@@ -140,7 +140,7 @@ func TestTopoSemanticsHiddenPeers(t *testing.T) {
 			RouterID: "ap", Band: "2.4 GHz", Online: true,
 		})
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
+	sem := buildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
 	want := map[string]int{"gw": 2, "ap": 2} // 62-60 y 42-40
 	if !reflect.DeepEqual(sem.HiddenPeers, want) {
 		t.Fatalf("hiddenPeers: got %+v want %+v", sem.HiddenPeers, want)
@@ -164,7 +164,7 @@ func TestDemoOverviewIncluyeTopologyYVM(t *testing.T) {
 		t.Fatal("overview.Topology ausente en demo")
 	}
 	// Mismo resultado que el builder puro sobre el canon.
-	want := BuildTopoSemantics(canonRouters(), canonAllDevices(), canonWireguard(), canonDistributionNodes(), "", nil, nil)
+	want := buildTopoSemantics(canonRouters(), canonAllDevices(), canonWireguard(), canonDistributionNodes(), "", nil, nil)
 	if !reflect.DeepEqual(ov.Topology, want) {
 		t.Fatalf("overview.Topology != builder canon:\n got: %+v\nwant: %+v", ov.Topology, want)
 	}
@@ -172,7 +172,7 @@ func TestDemoOverviewIncluyeTopologyYVM(t *testing.T) {
 
 // Sin routers: semántica vacía pero no nil (la app cae a su cálculo propio).
 func TestTopoSemanticsSinRouters(t *testing.T) {
-	sem := BuildTopoSemantics(nil, nil, WireGuardStats{}, nil, "", nil, nil)
+	sem := buildTopoSemantics(nil, nil, WireGuardStats{}, nil, "", nil, nil)
 	if sem == nil || sem.Links == nil || sem.Rings == nil {
 		t.Fatalf("semántica vacía debe tener links/rings no-nil: %+v", sem)
 	}
@@ -192,7 +192,7 @@ func TestTopoSemanticsDeviceHubBajoDistnode(t *testing.T) {
 	}
 	routers := []Router{{ID: "gateway", Name: "gateway", RoleBadge: "Principal", Status: "online"}}
 	dists := []DistributionNode{{ID: "dist-gateway-lan1", Kind: "inferred", RouterID: "gateway", Port: "lan1"}}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, dists, "", nil, nil)
+	sem := buildTopoSemantics(routers, devices, WireGuardStats{}, dists, "", nil, nil)
 
 	var toHost []TopoLink
 	for _, l := range sem.Links {
@@ -232,7 +232,7 @@ func TestTopoSemanticsWanPeer(t *testing.T) {
 		{ID: "modem", MAC: macaddr.MustParse("AA:BB:CC:00:00:01"), RouterID: "gw", Band: "cable", Online: true, IP: "100.64.0.1"},
 		{ID: "nas", MAC: macaddr.MustParse("AA:BB:CC:00:00:02"), RouterID: "gw", Band: "cable", Online: true, IP: "192.168.1.10"},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "100.64.0.1", nil, nil)
+	sem := buildTopoSemantics(routers, devices, WireGuardStats{}, nil, "100.64.0.1", nil, nil)
 	if sem.WanPeer != "modem" {
 		t.Fatalf("WanPeer = %q, want modem", sem.WanPeer)
 	}
@@ -254,7 +254,7 @@ func TestTopoSemanticsWanPeer(t *testing.T) {
 		t.Fatal("falta el enlace internet→modem (wan-peer)")
 	}
 	// Sin gateway WAN no hay wan peer aunque haya dispositivos.
-	sem2 := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
+	sem2 := buildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
 	if sem2.WanPeer != "" {
 		t.Fatalf("WanPeer sin gateway WAN = %q, want vacío", sem2.WanPeer)
 	}
@@ -269,7 +269,7 @@ func TestTopoSemanticsFleetModem(t *testing.T) {
 		{ID: "modem", Name: "cpe", RoleBadge: "modem", MAC: macaddr.MustParse("AA:BB:CC:00:00:02")},
 		{ID: "ap1", Name: "ap1", RoleBadge: "AP", MAC: macaddr.MustParse("AA:BB:CC:00:00:03")},
 	}
-	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil)
+	sem := buildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil)
 
 	wanInternetModem, wanModemGw := false, false
 	for _, l := range sem.Links {
@@ -307,7 +307,7 @@ func TestTopoSemanticsNoModemKeepsDirectWan(t *testing.T) {
 		{ID: "gw", Name: "gateway", RoleBadge: "Principal"},
 		{ID: "ap1", Name: "ap1", RoleBadge: "AP"},
 	}
-	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil)
+	sem := buildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil)
 	wan := false
 	for _, l := range sem.Links {
 		if l.Kind == "wan" && l.From == "internet" && l.To == "gw" {
@@ -336,7 +336,7 @@ func TestTopoSemanticsWiredNoPortHonorsNonGatewayRouter(t *testing.T) {
 		// Docker container behind the NAS: cable, no port, attributed to nas.
 		{ID: "docker", MAC: macaddr.MustParse("02:42:AC:11:00:03"), RouterID: "nas", Band: "cable", Online: true},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
+	sem := buildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
 
 	for _, id := range sem.Rings["gw"] {
 		if id == "docker" {
@@ -369,7 +369,7 @@ func TestTopoSemanticsFdbUplinkParent(t *testing.T) {
 		{ID: "dev-ap1", MAC: macaddr.MustParse("AA:BB:CC:00:00:03"), RouterID: "sw1", Band: "cable", Online: true, Port: "5"},
 		{ID: "nas", MAC: macaddr.MustParse("AA:BB:CC:00:00:09"), RouterID: "gw", Band: "cable", Online: true, Port: "2"},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
+	sem := buildTopoSemantics(routers, devices, WireGuardStats{}, nil, "", nil, nil)
 	links := map[string]TopoLink{}
 	for _, l := range sem.Links {
 		if l.Kind == "uplink" {
@@ -989,7 +989,7 @@ func TestTopoSemanticsFallbackSinEvidencia(t *testing.T) {
 		{ID: "gw", Name: "gateway", RoleBadge: "Principal", MAC: macaddr.MustParse("AA:BB:CC:00:00:01")},
 		{ID: "ap1", Name: "ap1", MAC: macaddr.MustParse("AA:BB:CC:00:00:03")},
 	}
-	sem := BuildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil)
+	sem := buildTopoSemantics(routers, nil, WireGuardStats{}, nil, "", nil, nil)
 	for _, l := range sem.Links {
 		if l.Kind == "uplink" && l.To == "ap1" {
 			if l.From != "gw" || l.Evidence != "" {
@@ -1065,7 +1065,7 @@ func TestTopoSemanticsWanPeerByWanSide(t *testing.T) {
 		{ID: "ont", MAC: macaddr.MustParse("c0-49-43-a3-d1-34"), IP: "192.168.1.1", Online: true, WanSide: true, Band: "cable", RouterID: "gw"},
 		{ID: "pc", MAC: macaddr.MustParse("aa-bb-cc-00-00-01"), Online: true, Band: "cable", RouterID: "gw"},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "123.113.96.1", nil, nil)
+	sem := buildTopoSemantics(routers, devices, WireGuardStats{}, nil, "123.113.96.1", nil, nil)
 	if sem.WanPeer != "ont" {
 		t.Fatalf("WanPeer %q, want ont", sem.WanPeer)
 	}
@@ -1085,7 +1085,7 @@ func TestTopoSemanticsWanPeerByIPWins(t *testing.T) {
 		{ID: "brasa", MAC: macaddr.MustParse("00-00-00-00-00-aa"), IP: "123.113.96.1", Online: true, Band: "cable", RouterID: "gw"},
 		{ID: "ont", MAC: macaddr.MustParse("c0-49-43-a3-d1-34"), IP: "192.168.1.1", Online: true, WanSide: true, Band: "cable", RouterID: "gw"},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, nil, "123.113.96.1", nil, nil)
+	sem := buildTopoSemantics(routers, devices, WireGuardStats{}, nil, "123.113.96.1", nil, nil)
 	if sem.WanPeer != "brasa" {
 		t.Fatalf("WanPeer %q, want brasa (el match por IP manda)", sem.WanPeer)
 	}
@@ -1114,7 +1114,7 @@ func TestTopoSemanticsSitePeerNoEsHoja(t *testing.T) {
 		t.Fatalf("el emparejamiento es premisa de este test: %q", wg.Peers[1].SiteRouterID)
 	}
 
-	sem := BuildTopoSemantics(routers, nil, wg, nil, "", nil, nil)
+	sem := buildTopoSemantics(routers, nil, wg, nil, "", nil, nil)
 	var hojas []string
 	for _, l := range sem.Links {
 		if l.Kind == "wg" {

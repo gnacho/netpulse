@@ -605,7 +605,7 @@ type AlertEvent = alerts.AlertEvent
 const ViewModelVersion = 1
 
 // TopologyOverride: capa 2 manual sobre el autodiscover (issue #142). El
-// builder la aplica tras inferTopology y antes de BuildTopoSemantics.
+// builder la aplica tras inferTopology y antes de buildTopoSemantics.
 //   - Kind "hypervisor" (MAC): ese host es un hipervisor; las MACs con OUI
 //     de hipervisor del mismo puerto+router se anidan bajo él.
 //   - Kind "switch" (MAC): ese equipo es un switch gestionado (aunque sin
