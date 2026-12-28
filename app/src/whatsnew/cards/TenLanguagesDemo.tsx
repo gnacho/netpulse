@@ -29,7 +29,8 @@ const LOCALES = [
 
 export function TenLanguagesDemo() {
   const { t } = useTranslation()
-  const step = useDemoClock(LOCALES.length, 1200)
+  // Ciclo de 3,8 s: los GIF de las notas se graban en ventanas de 4 s.
+  const step = useDemoClock(LOCALES.length, 380)
   const active = LOCALES[step]!
 
   return (

@@ -4,11 +4,13 @@ import {
   BellOff,
   EyeOff,
   HardDrive,
+  HeartPulse,
   KeyRound,
   Languages,
   LogIn,
   Link2,
   Radar,
+  RadioTower,
   Search,
   Shapes,
   ShieldAlert,
@@ -24,6 +26,9 @@ import { DnsDemo } from './cards/DnsDemo'
 import { PresenceDemo } from './cards/PresenceDemo'
 import { LanguagesDemo } from './cards/LanguagesDemo'
 import { TenLanguagesDemo } from './cards/TenLanguagesDemo'
+import { InternetHealthDemo } from './cards/InternetHealthDemo'
+import { ModemSignalDemo } from './cards/ModemSignalDemo'
+import { AccessPointDemo } from './cards/AccessPointDemo'
 import { AlertActionsDemo } from './cards/AlertActionsDemo'
 import { NameSourceDemo } from './cards/NameSourceDemo'
 import { PrivacyModeDemo } from './cards/PrivacyModeDemo'
@@ -63,6 +68,30 @@ export const CARDS: WhatsNewCard[] = [
     author: 'gnacho',
     pr: 2573,
     Demo: TenLanguagesDemo,
+  },
+  {
+    id: 'internet-health',
+    version: '2.62.0',
+    icon: HeartPulse,
+    author: 'gnacho',
+    pr: 2558,
+    Demo: InternetHealthDemo,
+  },
+  {
+    id: 'modem-signal',
+    version: '2.62.0',
+    icon: RadioTower,
+    author: 'gnacho',
+    pr: 2557,
+    Demo: ModemSignalDemo,
+  },
+  {
+    id: 'access-point',
+    version: '2.62.0',
+    icon: Wifi,
+    author: 'gnacho',
+    pr: 2587,
+    Demo: AccessPointDemo,
   },
   {
     id: 'oidc-signin',

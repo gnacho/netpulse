@@ -3880,6 +3880,21 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "internet-health": {
+        "title": "A linha avisa quando cai",
+        "body": "A saúde da Internet faz ping a dois endereços a partir do router principal uma vez por minuto e guarda a latência, a perda e cada falha com o início e a duração. Quando uma falha é confirmada, o router traça a rota, por isso cada uma diz também onde a ligação parou. Fecha o alerta quando a linha regressa e envia um aviso de \"A Internet voltou\". A verificação de DNS é opcional e mostra quando a linha funciona mas os nomes não resolvem.",
+        "caption": "Uma falha marcada no gráfico, com o ponto onde a rota parou."
+      },
+      "modem-signal": {
+        "title": "A ligação móvel tem o seu próprio painel",
+        "body": "Uma unidade com um modem gerido por wwand mostra agora o sinal de LTE e 5G em separado, as portadoras ativas com a banda e a largura total, e a temperatura. Cada valor guarda o histórico de um dia, uma semana, um mês e um ano, com média diária a partir dos trinta dias. O modem é lido sem tocar no SIM nem em qualquer identificador do dispositivo.",
+        "caption": "Sinal, portadoras e histórico, atualizados a cada leitura do modem."
+      },
+      "access-point": {
+        "title": "Cada cliente indica o ponto de acesso onde está",
+        "body": "Uma estação sem fios pode declarar o ponto de acesso a que está ligada, a partir do agente ou de um controlador UniFi. O NetPulse usa isso para atribuir o cliente à unidade dona do ponto de acesso, para registar um roaming entre pontos de acesso do mesmo router e para cortar a linha de presença a cada mudança. O detalhe do dispositivo, os troços de presença e os eventos de roaming já mostram o ponto de acesso.",
+        "caption": "Um cliente que passa entre dois pontos de acesso do mesmo controlador."
+      },
       "ten-languages": {
         "title": "Dez idiomas",
         "body": "Alemão, francês, italiano, português, japonês e coreano juntam-se a espanhol, inglês, chinês e russo, com cada catálogo completo e com as formas de plural que cada gramática exige. A partir de agora uma cadeia em inglês que entre sem as suas nove traduções faz falhar os testes, por isso nenhum ecrã sai traduzido pela metade.",
