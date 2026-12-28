@@ -3897,6 +3897,21 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "internet-health": {
+        "title": "La línea avisa cuando se cae",
+        "body": "La salud de Internet hace ping a dos direcciones desde el router principal una vez por minuto y guarda la latencia, la pérdida y cada corte con su inicio y su duración. Cuando se confirma un corte, el router traza la ruta, así que cada uno dice también dónde se paró la conexión. Cierra la alerta al volver la línea y manda un aviso de \"Internet ha vuelto\". La comprobación de DNS es opcional y muestra cuándo la línea funciona pero los nombres no se resuelven.",
+        "caption": "Un corte marcado en la gráfica, con dónde se paró la ruta."
+      },
+      "modem-signal": {
+        "title": "La conexión móvil tiene su propio panel",
+        "body": "Una unidad con un módem gestionado por wwand enseña ahora la señal de LTE y 5G por separado, las portadoras activas con su banda y su ancho total, y la temperatura. Cada cifra guarda su histórico de un día, una semana, un mes y un año, con promedio diario a partir de los treinta días. El módem se lee sin tocar la SIM ni ningún identificador del dispositivo.",
+        "caption": "Señal, portadoras e histórico, refrescados conforme se lee el módem."
+      },
+      "access-point": {
+        "title": "Cada cliente dice en qué punto de acceso está",
+        "body": "Una estación inalámbrica puede decir a qué AP está conectada, desde el agente o desde un controlador UniFi. NetPulse lo usa para atribuir el cliente a la unidad dueña del AP, para registrar un roaming entre puntos de acceso del mismo router y para cortar la línea de presencia en cada cambio. El detalle del dispositivo, los tramos de presencia y los eventos de roaming muestran ya el AP.",
+        "caption": "Un cliente que pasa entre dos puntos de acceso de un mismo controlador."
+      },
       "ten-languages": {
         "title": "Diez idiomas",
         "body": "Alemán, francés, italiano, portugués, japonés y coreano se suman a español, inglés, chino y ruso, con cada catálogo completo y con las formas de plural que pide cada gramática. A partir de ahora una cadena en inglés que entre sin sus nueve traducciones hace fallar los tests, así que ninguna pantalla sale a medio traducir.",

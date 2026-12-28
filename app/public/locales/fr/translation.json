@@ -3897,6 +3897,21 @@
     "online": "en ligne",
     "offline": "hors ligne",
     "cards": {
+      "internet-health": {
+        "title": "La ligne prévient quand elle tombe",
+        "body": "La santé Internet fait un ping vers deux adresses depuis le routeur principal une fois par minute et garde la latence, la perte et chaque coupure avec son début et sa durée. Quand une coupure est confirmée, le routeur trace la route, donc chacune indique aussi où la connexion s'est arrêtée. L'alerte se ferme au retour de la ligne et un avis \"Internet est revenu\" est envoyé. La vérification DNS est optionnelle et montre quand la ligne marche mais pas les noms.",
+        "caption": "Une coupure marquée sur la courbe, avec l'endroit où la route s'est arrêtée."
+      },
+      "modem-signal": {
+        "title": "La connexion mobile a son propre panneau",
+        "body": "Une unité avec un modem géré par wwand montre maintenant le signal LTE et 5G séparément, les porteuses actives avec leur bande et leur largeur totale, ainsi que la température. Chaque valeur garde son historique sur un jour, une semaine, un mois et un an, avec une moyenne quotidienne après trente jours. Le modem est lu sans toucher à la SIM ni à un identifiant d'appareil.",
+        "caption": "Signal, porteuses et historique, mis à jour à chaque lecture du modem."
+      },
+      "access-point": {
+        "title": "Chaque client indique son point d'accès",
+        "body": "Une station sans fil peut déclarer le point d'accès auquel elle est reliée, depuis l'agent ou depuis un contrôleur UniFi. NetPulse s'en sert pour rattacher le client à l'unité qui possède le point d'accès, pour enregistrer un itinéraire entre points d'accès du même routeur et pour couper la chronologie de présence à chaque changement. Le détail de l'appareil, les plages de présence et les événements d'itinérance affichent maintenant le point d'accès.",
+        "caption": "Un client qui passe entre deux points d'accès d'un même contrôleur."
+      },
       "ten-languages": {
         "title": "Dix langues",
         "body": "L'allemand, le français, l'italien, le portugais, le japonais et le coréen rejoignent l'espagnol, l'anglais, le chinois et le russe, chaque catalogue complet et avec les formes de pluriel que chaque grammaire exige. Désormais une chaîne anglaise qui arrive sans ses neuf traductions fait échouer les tests, pour qu'aucun écran ne sorte à moitié en anglais.",

@@ -7,24 +7,46 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+## [2.62.0] - 2026-12-28
+
 ### Added
-- Mobile connection panel on the detail page of a unit with a modem managed by `wwand`: signal of LTE and 5G apart (RSRP, SINR, RSRQ, RSSI), the carriers in use with their band and total bandwidth, and the history of each figure for up to a year. Readings are kept for 30 days and then as one average per day. No SIM or device identifier is read or stored (#2408).
+- The panel speaks ten languages: German, French, Italian, Portuguese, Japanese and Korean join English, Spanish, Chinese and Russian, with every catalog complete and the plural forms each grammar needs. Dates, numbers and notifications follow the language picked in Settings, and a test fails when a new string lands without all its translations (#2572).
+- Mobile connection panel on the detail page of a unit with a modem managed by `wwand`: signal of LTE and 5G apart (RSRP, SINR, RSRQ, RSSI), the carriers in use with their band and total bandwidth, temperature and warnings for a blocked SIM, roaming or heat, and the history of each figure for 24 hours, 7 days, 30 days and 12 months. Readings are kept for 30 days and then as one average per day. No SIM or device identifier is read or stored (#2408).
 - Internet health on the overview: latency and loss to a few addresses, and the list of outages with their start and length, for the last 24 hours, 7 days or 30 days. The agent on the main router pings `1.1.1.1` and `9.9.9.9` once a minute, and it counts as an outage when none of them answers twice in a row. Rounds wait in the router's memory until the server has them, so an outage that also cuts the router off from the server is still recorded with its real times. It is on by default, and Settings changes the addresses or turns it off. The main router needs the agent of this version (#335).
 - Each Internet outage says how far the connection got: the router had no connection to the provider, the first hop after the router did not answer, or the route stopped after a given hop. The main router traces the route when an outage is confirmed and compares it with the usual one, which it refreshes every 6 hours (#343).
 - An "Internet is back" alert, with how long the outage lasted. It also closes the "Internet down" alert, which used to stay open forever (#335).
 - Internet health can check DNS too, to tell a line that is down from a line that works with a DNS that does not answer. The main router sends one query a minute to each of the resolvers you enter, up to 2, and the panel shows their latency next to the ping and warns when the ping answers and no resolver does. It never counts as an outage. It is off by default, and the main router needs the agent of this version (#2576).
-- Channels marks the access points that are offline, since what it shows for them is their last known data (#2517).
-- Telegram alerts can go to a topic of a group, and through a proxy (HTTP or SOCKS5) in networks that block Telegram. Both are optional fields in the Telegram settings (#2556).
-
-- A wireless station can name the AP it is on (`apBssid`, from the agent or from a UniFi controller). When that AP belongs to another unit of the fleet, the station is attributed to that unit; under one controller, the station also carries the graph node of its AP (#2570).
-- Roam events and the presence timeline tell access points apart inside one router: a station that changes AP on the same router writes a roam event with the new AP, and the presence spans are cut by AP (#2570).
+- A wireless station can name the AP it is on (`apBssid`, from the agent or from a UniFi controller). When that AP belongs to another unit of the fleet, the station is attributed to that unit. Under one controller, the station also carries the graph node of its AP (#2570).
+- Roam events and the presence timeline tell access points apart inside one router: a station that changes AP on the same router writes a roam event with the new AP, and the presence spans are cut by AP. The device detail, the presence tooltip and the roam events show the AP (#2570).
 - The panel shows the AP of a wireless station: its name (or BSSID) in the device detail, the AP in the presence timeline tooltip and a chip on each roam event that carries one (#2570).
+- The agent reports the 802.11s mesh interfaces of a unit in its payload, the first piece of the mesh topology work still open (#2581).
+- Telegram alerts can go to a topic of a group, and through a proxy (HTTP or SOCKS5) in networks that block Telegram. Both are optional fields in the Telegram settings (#2556).
+- An optional Apprise channel under Settings > Notifications: an administrator enters a saved Apprise API endpoint (`/notify/<key>`) and an optional destination tag, and can send a test with the saved settings. The endpoint is write-only and treated as a credential, redirects are not followed, the URL is not written to logs or errors, and the channel is off by default with its own urgency setting (#2574).
+- Channels marks the access points that are offline, since what it shows for them is their last known data (#2517).
 
 ### Fixed
 - The "Internet down" alert and the WAN latency work without configuring anything. They depended on a ping that the agent only did when `NETPULSE_WAN_TARGET` was set by hand, which the installer never does. They now come from the internet health check (#335).
 - The Telegram bot token no longer shows up in the log or in the settings page when Telegram cannot be reached. The same applies to the webhook URL, which carries the secret in services like Slack and Discord.
 - Changing the Telegram settings no longer asks for the bot token again, and Telegram no longer shows as not configured when it is (#2556).
-- A wired client behind a WDS satellite is shown wired on the satellite, not as Wi-Fi on the main AP, when the main AP learns its MAC on a radio port and the satellite sees it on a LAN port (#2531).
+- The About card shows the running server version from `/api/health` instead of the version written in `package.json`, which was never bumped on release (#2521).
+- The firmware alert for a version reported by an agent comes back once per unit and names the reported version, instead of repeating every five minutes with an empty target (#2514).
+- The Channels, Firmware and Roaming unit selectors sort by name with the gateway first. Their comparator never returned zero, so the name comparison never ran (#2526).
+- Alerts that were open before a server restart now close when they should, so a weak client does not stay open forever or get a second alert (#2529).
+- Daily history no longer loses the partial day at the edge of the 35-day window, and days already truncated are repaired. The same fix covers the 5-minute rollup and the port and client bandwidth series (#2528).
+- A release is no longer offered before its files are uploaded. The release workflow creates the release as a draft until all assets exist, and the updater refuses a version whose checksums or binary are missing (#2530).
+- The 24 h WAN total no longer turns missing samples into traffic. Each sample counts for the time since the previous one, up to 10 minutes (#2532).
+- After an in-app update, the health check uses the address in `NETPULSE_BIND` instead of only `127.0.0.1`, and an HTTPS-only answer counts as up, so an installation bound to a LAN address no longer rolls back a good update (#2534).
+- The update history shows the reason an update failed, including an update that was rolled back after the new version started (#2535).
+- The expired share link page shows its texts instead of raw keys such as `share.invalidTitle` (#2536).
+- A failed request shows an error with a retry button instead of empty data in port traffic, AdGuard clients and update history, and the port chart ignores a late answer from a previous selection (#2537).
+- A unit that does not answer SNMP no longer holds the polling round of the whole network for 240 s. NetPulse asks once and skips the table walks when the unit fails, which takes 12 s at most (#2546).
+- Usteer kicks, re-anchoring, DAWN decisions and the roaming event reader use the SSH port configured for each unit instead of port 22 (#2545, #2548).
+- A client seen by two satellites stays on one unit instead of moving at random between them, and its port memory follows the same order (#2533).
+- The arm64 Docker image ships an arm64 binary, the build fails if the binary does not match the image architecture, and pull requests build both platforms (#2550).
+- The collector installer upgrades an existing unit in place and reuses its binary, data directory, database path and port instead of rewriting a unit with a different layout and pointing the server at an empty database (#2524).
+- The NetGrip version lookup reads the latest tag from the GitHub redirect and caches failures, so it no longer exhausts the anonymous GitHub API quota for every device behind the same IP (#2561).
+- Channels draws each network over the channels it really uses on 2.4 GHz and 5 GHz, and the occupancy strip lines up with the chart (#2527).
+- A wired client behind a WDS satellite is attributed to the satellite instead of appearing as a Wi-Fi client of the main access point (#2531).
 
 ### Removed
 - The WiFi SLE card and its `/api/wifi-sles` endpoints. Nothing ever measured those values, so the card never had data to show (#342).

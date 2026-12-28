@@ -3897,6 +3897,21 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "internet-health": {
+        "title": "The line tells you when it goes down",
+        "body": "Internet health pings two addresses from the main router once a minute and keeps the latency, the loss and every outage with its start and length. When an outage is confirmed the router traces the route, so each outage also says where the connection stopped. It closes the alert when the line is back and sends an \"Internet is back\" notice. A DNS check is optional and shows when the line works but names do not resolve.",
+        "caption": "An outage marked on the chart, with where the route stopped."
+      },
+      "modem-signal": {
+        "title": "The mobile connection has its own panel",
+        "body": "A unit with a modem managed by wwand shows the signal of LTE and 5G apart, the active carriers with their band and total bandwidth, and the temperature. Each figure keeps its history for a day, a week, a month and a year, with a daily average after thirty days. The modem is read without touching the SIM or any device identifier.",
+        "caption": "Signal, carriers and history, refreshed as the modem is read."
+      },
+      "access-point": {
+        "title": "Every client names the access point it is on",
+        "body": "A wireless station can report the AP it is attached to, from the agent or from a UniFi controller. NetPulse uses it to attribute the client to the unit that owns the AP, to record a roam between access points of the same router, and to cut the presence timeline at each change. The device detail, the presence spans and the roam events all show the AP now.",
+        "caption": "A client moving between two access points of one controller."
+      },
       "ten-languages": {
         "title": "Ten languages",
         "body": "German, French, Italian, Portuguese, Japanese and Korean join Spanish, English, Chinese and Russian, with every catalog complete and with the plural forms each grammar needs. From now on an English string that lands without its nine translations fails the tests, so no screen ships half in English.",
