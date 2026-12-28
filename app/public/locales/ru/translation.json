@@ -629,6 +629,7 @@
       "vlan": "VLAN",
       "vlanNone": "Без VLAN",
       "vlanTip": "VLAN {{id}}",
+      "ap": "Точка доступа",
       "lastSeen": "Последнее появление",
       "infra": "Инфраструктура",
       "manufacturer": "Производитель (OUI)",

@@ -615,6 +615,7 @@
       "vlan": "VLAN",
       "vlanNone": "Nessuna VLAN",
       "vlanTip": "VLAN {{id}}",
+      "ap": "Access point",
       "lastSeen": "Ultimo rilevamento",
       "infra": "Infrastruttura",
       "manufacturer": "Produttore (OUI)",

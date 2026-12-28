@@ -524,6 +524,7 @@
       "vlan": "VLAN",
       "vlanNone": "无 VLAN",
       "vlanTip": "VLAN {{id}}",
+      "ap": "接入点",
       "lastSeen": "最近发现",
       "infra": "基础设施",
       "manufacturer": "厂商（OUI）",

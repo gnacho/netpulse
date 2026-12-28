@@ -610,6 +610,7 @@
       "vlan": "VLAN",
       "vlanNone": "VLAN なし",
       "vlanTip": "VLAN {{id}}",
+      "ap": "アクセスポイント",
       "lastSeen": "最終検出",
       "infra": "インフラ",
       "manufacturer": "製造元（OUI）",
