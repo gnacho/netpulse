@@ -27,10 +27,12 @@ const (
 // que pisa solo si apunta al mismo padre: con otro padre ese puerto es de otra
 // unidad.
 //
-// Cada fuente por separado no tiene ciclos, pero la mezcla sí puede tenerlos
-// (p. ej. un override viejo tras recablear contradice al LLDP y a la FDB). En
-// cada ciclo, las unidades cuyo uplink viene de la fuente más fuerte del
-// ciclo bajan a su siguiente fuente; sin más fuentes se quedan sin uplink.
+// El LLDP y la FDB por separado no tienen ciclos, pero los overrides (dos
+// attaches cruzados) y la mezcla (un override viejo tras recablear) sí pueden
+// tenerlos. En cada ciclo, las unidades cuyo uplink viene de la fuente más
+// fuerte del ciclo bajan a su siguiente fuente; sin más fuentes se quedan sin
+// uplink. Si empatan varias bajan todas, como en breakEvidenceCycles: nada
+// dice cuál de ellas está mal.
 func mergeUplinks(gwID string, fdbEv, lldpEv, overrideEv map[string]topoParent) (map[string]topoParent, map[string]uplinkSource) {
 	type candidate struct {
 		link topoParent

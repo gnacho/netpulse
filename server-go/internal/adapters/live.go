@@ -87,6 +87,14 @@ func pickGateway(routers []RouterConfig) *RouterConfig {
 	return nil
 }
 
+// gatewayID devuelve el id del gateway, o "" si no hay ninguno.
+func gatewayID(gw *RouterConfig) string {
+	if gw == nil {
+		return ""
+	}
+	return gw.ID
+}
+
 // polledIDs: los ids de las unidades sondeadas (sin entradas nil), ordenados.
 func polledIDs(polled map[string]*routerPolled) []string {
 	ids := make([]string, 0, len(polled))
@@ -4438,11 +4446,7 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 	l.mu.Lock()
 	gw := l.gatewayCfg
 	l.mu.Unlock()
-	gwID := ""
-	if gw != nil {
-		gwID = gw.ID
-	}
-	return l.buildDeviceSet(polled, gwID, wanPort).devices
+	return l.buildDeviceSet(polled, gatewayID(gw), wanPort).devices
 }
 
 // buildDeviceSet construye los dispositivos del tick y recoge las MACs que sus
@@ -5698,7 +5702,8 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 		l.mu.Unlock()
 		routerList = append(routerList, router)
 	}
-	built, distNodes := l.attributeDeviceSet(polled, time.Now().UnixMilli())
+	gwID := gatewayID(gw)
+	built, distNodes := l.attributeDeviceSet(polled, gwID, time.Now().UnixMilli())
 	devices := built.devices
 	// Capa 2 manual (issue #142): overrides de topología tras el autodiscover.
 	// Sin BD (tests/demo) → no-op.
@@ -5813,10 +5818,6 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 		l.suppression.SetTopology(suppressionParents(routerList, gw.ID, wireguard))
 	}
 	l.mu.Unlock()
-	gwID := ""
-	if gw != nil {
-		gwID = gw.ID
-	}
 	// MACs registradas (routers.mac): permiten a fleetFdbEvidence anclar
 	// unidades sin bridge MAC utilizable (DSM: docker0 en bridgeDetect, sin
 	// lldpd) desde el FDB del switch que aprende su NIC (p. ej. NAS en xg4).
@@ -6363,7 +6364,7 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 		return out
 	}
 	clients := []Device{}
-	built, _ := l.attributeDeviceSet(polledAll, time.Now().UnixMilli())
+	built, _ := l.attributeDeviceSet(polledAll, gatewayID(gw), time.Now().UnixMilli())
 	detDevices := built.devices
 	// #954: first/last seen también en los clientes del detalle del router.
 	// #1818: mismo gate de permanencia que el overview.
@@ -6549,18 +6550,10 @@ func (l *Live) latencySpark24h(routerID string) []float64 {
 //     también de overlay de inferTopology (puerto/attachTo).
 //   - #1485: buildDevices necesita la boca WAN del gateway (ARP del primer
 //     salto del enlace); sin ella la ONT bridged sale como cliente cableado.
-func (l *Live) attributeDeviceSet(polled map[string]*routerPolled, nowMs int64) (deviceBuild, []DistributionNode) {
-	gwID := ""
-	l.mu.Lock()
-	if l.gatewayCfg != nil {
-		gwID = l.gatewayCfg.ID
-	}
-	l.mu.Unlock()
-	if gwID == "" {
-		if gw := pickGatewayCfg(polled); gw != nil {
-			gwID = gw.ID
-		}
-	}
+//
+// gwID lo fija quien llama, con la misma lectura del gateway que usa para el
+// resto del tick: un SetRouters entre medias podría cambiar l.gatewayCfg.
+func (l *Live) attributeDeviceSet(polled map[string]*routerPolled, gwID string, nowMs int64) (deviceBuild, []DistributionNode) {
 	memo := l.updateFdbMemo(polled, nowMs)
 	wanPort := ""
 	if gp := polled[gwID]; gp != nil {
@@ -6580,10 +6573,11 @@ func (l *Live) attributeDeviceSet(polled map[string]*routerPolled, nowMs int64) 
 func (l *Live) attributedDevices() []Device {
 	l.mu.Lock()
 	polled := cloneLastPolled(l.lastPolled)
+	gw := l.gatewayCfg
 	l.mu.Unlock()
 	// #656/#678: misma atribución que el overview, ANTES del sellado PVE (que
 	// sobreescribe attachTo con ground truth del cluster).
-	built, _ := l.attributeDeviceSet(polled, time.Now().UnixMilli())
+	built, _ := l.attributeDeviceSet(polled, gatewayID(gw), time.Now().UnixMilli())
 	devices := built.devices
 	// #1292: lápidas fuera de la lista del detalle (la fuente viva puede
 	// seguir emitiendo la MAC borrada).

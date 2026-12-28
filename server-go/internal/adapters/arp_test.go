@@ -471,7 +471,9 @@ func TestBuildDevicesKeepsArpOnBridgeUplink(t *testing.T) {
 func TestAttributeDevicesWanSideArp(t *testing.T) {
 	l := NewLive(nil, nil, nil, nil)
 	cfg := RouterConfig{ID: "gw", Name: "Gateway", IsGateway: true}
-	l.gatewayCfg = &cfg
+	// Un SetRouters a mitad de tick ya ha cambiado el gateway: manda el que
+	// recibe attributeDeviceSet, el mismo del resto del tick.
+	l.gatewayCfg = &RouterConfig{ID: "new-gw", IsGateway: true}
 	ont := macaddr.MustParse("C0:49:43:A3:D1:34")
 	p := &routerPolled{
 		cfg:     cfg,
@@ -480,7 +482,7 @@ func TestAttributeDevicesWanSideArp(t *testing.T) {
 	}
 	p.wanInfo.Port = "eth2"
 
-	built, _ := l.attributeDeviceSet(map[string]*routerPolled{"gw": p}, 1000)
+	built, _ := l.attributeDeviceSet(map[string]*routerPolled{"gw": p}, "gw", 1000)
 	for _, d := range built.devices {
 		if d.MAC == ont {
 			if !d.WanSide {
