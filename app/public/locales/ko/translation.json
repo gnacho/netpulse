@@ -610,6 +610,7 @@
       "vlan": "VLAN",
       "vlanNone": "VLAN 없음",
       "vlanTip": "VLAN {{id}}",
+      "ap": "액세스 포인트",
       "lastSeen": "마지막 확인",
       "infra": "인프라",
       "manufacturer": "제조사(OUI)",

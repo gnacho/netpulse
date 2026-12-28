@@ -18,6 +18,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 - A wireless station can name the AP it is on (`apBssid`, from the agent or from a UniFi controller). When that AP belongs to another unit of the fleet, the station is attributed to that unit; under one controller, the station also carries the graph node of its AP (#2570).
 - Roam events and the presence timeline tell access points apart inside one router: a station that changes AP on the same router writes a roam event with the new AP, and the presence spans are cut by AP (#2570).
+- The panel shows the AP of a wireless station: its name (or BSSID) in the device detail, the AP in the presence timeline tooltip and a chip on each roam event that carries one (#2570).
 
 ### Fixed
 - The "Internet down" alert and the WAN latency work without configuring anything. They depended on a ping that the agent only did when `NETPULSE_WAN_TARGET` was set by hand, which the installer never does. They now come from the internet health check (#335).
