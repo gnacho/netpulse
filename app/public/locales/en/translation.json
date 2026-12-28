@@ -2770,7 +2770,7 @@
     "apprise": {
       "url": "Notification URL",
       "urlHint": "Enter the full HTTP or HTTPS URL of your Apprise API endpoint ending in /notify/<key>. The key is a secret.",
-      "urlKeep": "URL saved — leave blank to keep it",
+      "urlKeep": "URL saved. Leave blank to keep it",
       "tag": "Destination tag (optional)",
       "tagHint": "Enter an Apprise tag to select destinations, or leave blank to send without a tag.",
       "saveEnable": "Save and enable",

@@ -2284,6 +2284,8 @@
       "badgeCaption": "Contador junto a «Alertas»",
       "caption": "Avisos dentro da app e push neste dispositivo",
       "ntfyCaption": "Notificações push via ntfy",
+      "appriseCaption": "Enviar alertas através do seu servidor Apprise",
+      "toggleFailed": "Não foi possível alterar o estado do canal de notificações. Tente novamente.",
       "pulse": "Ponto a pulsar nos equipamentos com avisos",
       "pulseCaption": "Ponto animado nos cartões com aviso",
       "sound": "Som quando chega um alerta",
@@ -2765,6 +2767,21 @@
       "resultCheckFailed": "verificação falhada",
       "resultCannotApply": "não foi possível aplicar (readiness ou layout)"
     },
+    "apprise": {
+      "url": "URL de notificação",
+      "urlHint": "Introduza o URL HTTP ou HTTPS completo da API do Apprise. O URL deve terminar em /notify/<key>. Mantenha a chave em segredo.",
+      "urlKeep": "URL guardado. Deixe em branco para o manter",
+      "tag": "Etiqueta de destino (opcional)",
+      "tagHint": "Introduza uma etiqueta do Apprise para selecionar os destinos ou deixe o campo em branco para enviar sem etiqueta.",
+      "saveEnable": "Guardar e ativar",
+      "sendTest": "Enviar teste",
+      "testHint": "Para enviar um teste, guarde as alterações e ative o Apprise em Notificações.",
+      "testSent": "Notificação de teste enviada.",
+      "testFailed": "O teste falhou. Verifique o URL guardado, a etiqueta e o servidor Apprise.",
+      "saveFailed": "Não foi possível guardar as definições do Apprise. Verifique o URL de notificação e tente novamente.",
+      "clear": "Limpar configuração",
+      "clearConfirm": "Remover o URL e a etiqueta do Apprise guardados e desativar o envio?"
+    },
     "ntfy": {
       "title": "ntfy",
       "description": "Notificações push via ntfy (ntfy.sh ou o seu próprio servidor). Chega às apps de telemóvel e de computador sem depender de terceiros. Só são enviados os alertas urgentes.",
@@ -2827,7 +2844,7 @@
     },
     "alertsLang": {
       "title": "Idioma das notificações",
-      "description": "Idioma usado nos avisos de ntfy, Telegram e webhook (os alertas são compostos em espanhol e traduzidos ao publicar)."
+      "description": "Idioma usado nos avisos de ntfy, Telegram, Apprise e webhook (os alertas são compostos em espanhol e traduzidos ao publicar)."
     },
     "https": {
       "title": "HTTPS",

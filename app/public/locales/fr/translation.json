@@ -2284,6 +2284,8 @@
       "badgeCaption": "Compteur à côté de « Alertes »",
       "caption": "Avis dans l'app et push sur cet appareil",
       "ntfyCaption": "Notifications push via ntfy",
+      "appriseCaption": "Envoyer les alertes via votre serveur Apprise",
+      "toggleFailed": "Impossible de modifier l’état du canal de notification. Réessayez.",
       "pulse": "Point clignotant sur les équipements en avertissement",
       "pulseCaption": "Point animé sur les cartes en warn",
       "sound": "Son à l'arrivée d'une alerte",
@@ -2765,6 +2767,21 @@
       "resultCheckFailed": "vérification échouée",
       "resultCannotApply": "impossible d'appliquer (readiness ou layout)"
     },
+    "apprise": {
+      "url": "URL de notification",
+      "urlHint": "Saisissez l’URL HTTP ou HTTPS complète de l’API Apprise. Elle doit se terminer par /notify/<key>. Gardez la clé secrète.",
+      "urlKeep": "URL enregistrée. Laissez ce champ vide pour la conserver",
+      "tag": "Tag de destination (facultatif)",
+      "tagHint": "Saisissez un tag Apprise pour sélectionner les destinations ou laissez ce champ vide pour envoyer sans tag.",
+      "saveEnable": "Enregistrer et activer",
+      "sendTest": "Envoyer un test",
+      "testHint": "Pour envoyer un test, enregistrez vos modifications et activez Apprise dans Notifications.",
+      "testSent": "Notification de test envoyée.",
+      "testFailed": "Le test a échoué. Vérifiez l’URL enregistrée, le tag et le serveur Apprise.",
+      "saveFailed": "Impossible d’enregistrer les paramètres Apprise. Vérifiez l’URL de notification et réessayez.",
+      "clear": "Effacer la configuration",
+      "clearConfirm": "Supprimer l’URL et le tag Apprise enregistrés et désactiver l’envoi ?"
+    },
     "ntfy": {
       "title": "ntfy",
       "description": "Notifications push via ntfy (ntfy.sh ou votre propre serveur). Arrive sur les applis mobiles et de bureau sans dépendre de tiers. Seules les alertes urgentes sont envoyées.",
@@ -2827,7 +2844,7 @@
     },
     "alertsLang": {
       "title": "Langue des notifications",
-      "description": "Langue utilisée pour les alertes ntfy, Telegram et webhook (les alertes sont composées en espagnol puis traduites à la publication)."
+      "description": "Langue utilisée pour les alertes ntfy, Telegram, Apprise et webhook (les alertes sont composées en espagnol puis traduites à la publication)."
     },
     "https": {
       "title": "HTTPS",

@@ -2284,6 +2284,8 @@
       "badgeCaption": "Contatore accanto ad «Allarmi»",
       "caption": "Avvisi nell'app e push su questo dispositivo",
       "ntfyCaption": "Notifiche push tramite ntfy",
+      "appriseCaption": "Invia avvisi tramite il tuo server Apprise",
+      "toggleFailed": "Impossibile cambiare lo stato del canale di notifica. Riprova.",
       "pulse": "Punto pulsante sulle unità con avvisi",
       "pulseCaption": "Punto animato sulle schede con warn",
       "sound": "Suono all'arrivo di un allarme",
@@ -2765,6 +2767,21 @@
       "resultCheckFailed": "controllo fallito",
       "resultCannotApply": "impossibile applicare (readiness o layout)"
     },
+    "apprise": {
+      "url": "URL di notifica",
+      "urlHint": "Inserisci l’URL HTTP o HTTPS completo dell’API di Apprise. Deve terminare con /notify/<key>. Mantieni segreta la chiave.",
+      "urlKeep": "URL salvato. Lascia il campo vuoto per mantenerlo",
+      "tag": "Tag di destinazione (facoltativo)",
+      "tagHint": "Inserisci un tag Apprise per scegliere le destinazioni oppure lascia il campo vuoto per inviare senza tag.",
+      "saveEnable": "Salva e attiva",
+      "sendTest": "Invia test",
+      "testHint": "Per inviare un test, salva le modifiche e attiva Apprise in Notifiche.",
+      "testSent": "Notifica di test inviata.",
+      "testFailed": "Test non riuscito. Controlla l’URL salvato, il tag e il server Apprise.",
+      "saveFailed": "Impossibile salvare le impostazioni di Apprise. Controlla l’URL di notifica e riprova.",
+      "clear": "Cancella configurazione",
+      "clearConfirm": "Eliminare l’URL e il tag di Apprise salvati e disattivare l’invio?"
+    },
     "ntfy": {
       "title": "ntfy",
       "description": "Notifiche push tramite ntfy (ntfy.sh o il tuo server). Arriva alle app per mobile e desktop senza dipendere da terzi. Vengono inviati solo gli avvisi urgenti.",
@@ -2827,7 +2844,7 @@
     },
     "alertsLang": {
       "title": "Lingua delle notifiche",
-      "description": "Lingua in cui vengono inviati gli avvisi di ntfy, Telegram e webhook (gli avvisi si compongono in spagnolo e si traducono al momento della pubblicazione)."
+      "description": "Lingua in cui vengono inviati gli avvisi di ntfy, Telegram, Apprise e webhook (gli avvisi si compongono in spagnolo e si traducono al momento della pubblicazione)."
     },
     "https": {
       "title": "HTTPS",
