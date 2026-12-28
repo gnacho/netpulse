@@ -489,6 +489,41 @@ func claimSwitchFdbClients(polled map[string]*routerPolled, devices []Device, di
 // inferTopology enriquece devices con Port/AttachTo e infiere los
 // DistributionNode del FDB sondeado. `polled` lleva fdb (MAC→puerto, ya
 // filtrado a lanN/wan por parseBridgeFdb) y brMac por router.
+// resolveApNodes (#2570): un ApBssid que es la MAC de un nodo del grafo del
+// mismo router (el AP de un controlador que habla por varios) da al cliente
+// el id y el nombre de su AP. Sin nodo, el cliente se queda con el BSSID tal
+// como lo manda la fuente.
+func resolveApNodes(devices []Device, dists []DistributionNode) {
+	var byMac map[macaddr.MAC]DistributionNode
+	for _, dn := range dists {
+		if !dn.Mac.IsValid() {
+			continue
+		}
+		if byMac == nil {
+			byMac = map[macaddr.MAC]DistributionNode{}
+		}
+		if _, dup := byMac[dn.Mac]; !dup {
+			byMac[dn.Mac] = dn
+		}
+	}
+	if byMac == nil {
+		return
+	}
+	for i := range devices {
+		d := &devices[i]
+		if d.ApBssid == "" || d.ApID != "" {
+			continue
+		}
+		m, err := macaddr.Parse(d.ApBssid)
+		if err != nil {
+			continue
+		}
+		if dn, ok := byMac[m]; ok && dn.RouterID == d.RouterID {
+			d.ApID, d.ApName = dn.ID, dn.Name
+		}
+	}
+}
+
 func inferTopology(polled map[string]*routerPolled, devices []Device) ([]Device, []DistributionNode) {
 	byMAC := make(map[macaddr.MAC]int, len(devices))
 	for i, d := range devices {

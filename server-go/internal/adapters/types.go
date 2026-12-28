@@ -435,8 +435,15 @@ type Device struct {
 	// cliente inalambrico. El agente los declara desde iw; vacios cuando la
 	// fuente no los expone. La topologia cruza WifiIface con el bridge VLAN
 	// filtering del router para etiquetar la VLAN de la estacion.
-	WifiIface   string    `json:"wifiIface,omitempty"`
-	SSID        string    `json:"ssid,omitempty"`
+	WifiIface string `json:"wifiIface,omitempty"`
+	SSID      string `json:"ssid,omitempty"`
+	// ApBssid (#2570): BSSID del AP al que esta asociada una estacion wifi,
+	// tal como lo manda la fuente (el agente, o un controlador que habla por
+	// varios APs). ApID/ApName: el nodo del grafo al que resuelve cuando es
+	// un AP del mismo router. Vacios si la fuente no lo dice o no hay nodo.
+	ApBssid     string    `json:"apBssid,omitempty"`
+	ApID        string    `json:"apId,omitempty"`
+	ApName      string    `json:"apName,omitempty"`
 	SignalDbm   *int      `json:"signalDbm"`
 	TrafficMbps float64   `json:"trafficMbps"`
 	Online      bool      `json:"online"`
