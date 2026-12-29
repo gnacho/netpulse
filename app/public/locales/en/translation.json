@@ -3882,7 +3882,16 @@
     "importTypeMounts": "Mounts",
     "importTypeCables": "Cables",
     "importTypeProfiles": "Profiles",
-    "transferFailed": "Transfer failed"
+    "transferFailed": "Transfer failed",
+    "image": "Export image",
+    "imageTitle": "Export image",
+    "imageScope": "Racks",
+    "imageScopeCurrent": "Current rack",
+    "imageScopeAll": "All racks",
+    "imageCableLabels": "Cable labels",
+    "imageDownloadSvg": "Download SVG",
+    "imageDownloadPng": "Download PNG",
+    "imageFailed": "Could not render the image"
   },
   "dns": {
     "overview": {

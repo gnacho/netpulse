@@ -3862,7 +3862,16 @@
     "importTypeMounts": "마운트",
     "importTypeCables": "케이블",
     "importTypeProfiles": "프로필",
-    "transferFailed": "전송 실패"
+    "transferFailed": "전송 실패",
+    "image": "이미지 내보내기",
+    "imageTitle": "이미지 내보내기",
+    "imageScope": "랙",
+    "imageScopeCurrent": "현재 랙",
+    "imageScopeAll": "모든 랙",
+    "imageCableLabels": "케이블 라벨",
+    "imageDownloadSvg": "SVG 다운로드",
+    "imageDownloadPng": "PNG 다운로드",
+    "imageFailed": "이미지를 렌더링할 수 없습니다"
   },
   "dns": {
     "overview": {

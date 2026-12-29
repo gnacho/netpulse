@@ -3882,7 +3882,16 @@
     "importTypeMounts": "Montages",
     "importTypeCables": "Câbles",
     "importTypeProfiles": "Profils",
-    "transferFailed": "Échec du transfert"
+    "transferFailed": "Échec du transfert",
+    "image": "Exporter l'image",
+    "imageTitle": "Exporter l'image",
+    "imageScope": "Racks",
+    "imageScopeCurrent": "Rack actuel",
+    "imageScopeAll": "Tous les racks",
+    "imageCableLabels": "Libellés des câbles",
+    "imageDownloadSvg": "Télécharger le SVG",
+    "imageDownloadPng": "Télécharger le PNG",
+    "imageFailed": "Impossible de générer l'image"
   },
   "dns": {
     "overview": {
