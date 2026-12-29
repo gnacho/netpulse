@@ -3949,7 +3949,16 @@
     "importTypeMounts": "Крепления",
     "importTypeCables": "Кабели",
     "importTypeProfiles": "Профили",
-    "transferFailed": "Ошибка передачи"
+    "transferFailed": "Ошибка передачи",
+    "image": "Экспортировать изображение",
+    "imageTitle": "Экспортировать изображение",
+    "imageScope": "Стойки",
+    "imageScopeCurrent": "Текущая стойка",
+    "imageScopeAll": "Все стойки",
+    "imageCableLabels": "Подписи кабелей",
+    "imageDownloadSvg": "Скачать SVG",
+    "imageDownloadPng": "Скачать PNG",
+    "imageFailed": "Не удалось построить изображение"
   },
   "whatsnew": {
     "changelog": "Все изменения в журнале",

@@ -34,6 +34,8 @@ func (s *server) registerRackRoutes(mux *http.ServeMux) {
 	// #2590: documento portable del canvas (misma frontera de auth que el resto).
 	mux.HandleFunc("GET /api/racks/export", s.handleRacksExport)
 	mux.Handle("POST /api/racks/import", auth.RequireAdmin(http.HandlerFunc(s.handleRacksImport)))
+	// #2591: elevacion del rack en SVG (PNG se genera en el navegador).
+	mux.HandleFunc("GET /api/racks/elevation.svg", s.handleRacksElevation)
 }
 
 // buildRackHints deriva candidatos de cable desde la DETECCIÓN (FDB): cada

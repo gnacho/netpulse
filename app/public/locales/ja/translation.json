@@ -3862,7 +3862,16 @@
     "importTypeMounts": "マウント",
     "importTypeCables": "ケーブル",
     "importTypeProfiles": "プロファイル",
-    "transferFailed": "転送に失敗しました"
+    "transferFailed": "転送に失敗しました",
+    "image": "画像をエクスポート",
+    "imageTitle": "画像をエクスポート",
+    "imageScope": "ラック",
+    "imageScopeCurrent": "現在のラック",
+    "imageScopeAll": "すべてのラック",
+    "imageCableLabels": "ケーブルラベル",
+    "imageDownloadSvg": "SVG をダウンロード",
+    "imageDownloadPng": "PNG をダウンロード",
+    "imageFailed": "画像を生成できませんでした"
   },
   "dns": {
     "overview": {

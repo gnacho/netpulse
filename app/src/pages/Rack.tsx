@@ -20,7 +20,7 @@ import {
   BackgroundVariant,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Cable, Cctv, Download, Link2, Monitor, Network, Pencil, Plus, RefreshCw, Router as RouterIcon, Save, Server, Trash2, TriangleAlert, Upload } from 'lucide-react'
+import { Cable, Cctv, Download, Image as ImageIcon, Link2, Monitor, Network, Pencil, Plus, RefreshCw, Router as RouterIcon, Save, Server, Trash2, TriangleAlert, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { SectionHeader } from '@/components/SectionHeader'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -160,6 +160,14 @@ function RackCanvas() {
   const [importName, setImportName] = useState('')
   const [importReport, setImportReport] = useState<api.RackImportReport | null>(null)
   const [importBusy, setImportBusy] = useState(false)
+  // #2591: export de la elevacion a SVG/PNG.
+  const [imageOpen, setImageOpen] = useState(false)
+  const [imageScope, setImageScope] = useState<'current' | 'all'>('current')
+  const [imageTheme, setImageTheme] = useState<'dark' | 'light'>('dark')
+  const [imageRedact, setImageRedact] = useState(false)
+  const [imageLabels, setImageLabels] = useState(true)
+  const [imageSvg, setImageSvg] = useState('')
+  const [imageBusy, setImageBusy] = useState(false)
   const [selectedMountId, setSelectedMountId] = useState<string | null>(null)
   // Diálogo de colocación: se pregunta SIEMPRE (altura U; puertos si es
   // patch panel), venga del picker por clic o por drag & drop.
@@ -1181,6 +1189,62 @@ function RackCanvas() {
     }
   }, [dirty, importDoc, importMode, reload, t])
 
+  const openImage = useCallback(() => {
+    setImageScope(activeRackId ? 'current' : 'all')
+    setImageTheme(lightTheme ? 'light' : 'dark')
+    setImageRedact(false)
+    setImageLabels(true)
+    setImageOpen(true)
+  }, [activeRackId, lightTheme])
+
+  useEffect(() => {
+    if (!imageOpen) return
+    let cancelled = false
+    setImageBusy(true)
+    const rack = imageScope === 'current' && activeRackId ? activeRackId : undefined
+    void (async () => {
+      try {
+        const svg = await api.fetchRackElevation({ rack, theme: imageTheme, redact: imageRedact, labels: imageLabels })
+        if (!cancelled) setImageSvg(svg)
+      } catch (e) {
+        if (!cancelled) {
+          setImageSvg('')
+          toast.error(`${t('rack.imageFailed')}: ${String(e)}`)
+        }
+      } finally {
+        if (!cancelled) setImageBusy(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [imageOpen, imageScope, imageTheme, imageRedact, imageLabels, activeRackId, t])
+
+  // CSP img-src 'self' data: -> la vista previa va como data URL, no blob:.
+  const imageDataUrl = useMemo(
+    () => (imageSvg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(imageSvg)}` : ''),
+    [imageSvg],
+  )
+
+  const downloadImage = useCallback(
+    async (kind: 'svg' | 'png') => {
+      if (!imageSvg) return
+      const rackName = imageScope === 'current' && activeRackId ? rackById.get(activeRackId)?.name ?? 'rack' : 'all'
+      const safe = rackName.replace(/[^a-zA-Z0-9._-]+/g, '-')
+      const base = `netpulse-rack-${safe}${imageRedact ? '-redacted' : ''}-${new Date().toISOString().slice(0, 10)}`
+      try {
+        if (kind === 'svg') {
+          downloadBlob(new Blob([imageSvg], { type: 'image/svg+xml' }), `${base}.svg`)
+          return
+        }
+        downloadBlob(await rasterizeSvg(imageSvg, 2), `${base}.png`)
+      } catch (e) {
+        toast.error(`${t('rack.imageFailed')}: ${String(e)}`)
+      }
+    },
+    [imageSvg, imageRedact, imageScope, activeRackId, rackById, t],
+  )
+
   // Drop desde el picker: punto en coords de flow, rack destino y diálogo
   // de colocación (mismo flujo que el clic).
   const onPickerDrop = useCallback(
@@ -1362,6 +1426,14 @@ function RackCanvas() {
           className="flex h-9 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-[13px] font-medium text-text-secondary transition-colors hover:border-accent/40 hover:text-accent"
         >
           <Download size={15} /> {t('rack.export')}
+        </button>
+        <button
+          type="button"
+          onClick={openImage}
+          disabled={working.racks.length === 0}
+          className="flex h-9 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-[13px] font-medium text-text-secondary transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-50"
+        >
+          <ImageIcon size={15} /> {t('rack.image')}
         </button>
         <button
           type="button"
@@ -1906,8 +1978,125 @@ function RackCanvas() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* #2591: export de la elevacion a SVG/PNG, con tema y redaccion. */}
+      <Dialog open={imageOpen} onOpenChange={setImageOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t('rack.imageTitle')}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="space-y-1">
+                <Label>{t('rack.imageScope')}</Label>
+                <SegmentedControl<'current' | 'all'>
+                  ariaLabel={t('rack.imageScope')}
+                  options={
+                    activeRackId
+                      ? [
+                          { value: 'current', label: t('rack.imageScopeCurrent') },
+                          { value: 'all', label: t('rack.imageScopeAll') },
+                        ]
+                      : [{ value: 'all', label: t('rack.imageScopeAll') }]
+                  }
+                  value={activeRackId ? imageScope : 'all'}
+                  onChange={setImageScope}
+                  size="sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>{t('settings.theme')}</Label>
+                <SegmentedControl<'dark' | 'light'>
+                  ariaLabel={t('settings.theme')}
+                  options={[
+                    { value: 'dark', label: t('settings.themeDark') },
+                    { value: 'light', label: t('settings.themeLight') },
+                  ]}
+                  value={imageTheme}
+                  onChange={setImageTheme}
+                  size="sm"
+                />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="flex items-center gap-2 text-sm text-text-primary">
+                <input type="checkbox" checked={imageRedact} onChange={(e) => setImageRedact(e.target.checked)} />
+                {t('rack.exportRedact')}
+              </label>
+              <label className="flex items-center gap-2 text-sm text-text-primary">
+                <input type="checkbox" checked={imageLabels} onChange={(e) => setImageLabels(e.target.checked)} />
+                {t('rack.imageCableLabels')}
+              </label>
+            </div>
+            <div className="flex max-h-72 min-h-24 items-center justify-center overflow-auto rounded-lg border border-border bg-canvas p-2">
+              {imageDataUrl ? (
+                <img src={imageDataUrl} alt="" className="max-h-64 max-w-full object-contain" data-testid="rack-image-preview" />
+              ) : (
+                <span className="text-[12px] text-text-muted">{imageBusy ? '...' : ''}</span>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setImageOpen(false)}
+              className="h-9 rounded-xl border border-border px-4 text-[13px] font-medium text-text-secondary transition-colors hover:text-text-primary"
+            >
+              {t('rack.createCancel')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void downloadImage('svg')}
+              disabled={!imageSvg}
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-border bg-surface px-4 text-[13px] font-medium text-text-secondary transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-40"
+            >
+              <Download size={15} /> {t('rack.imageDownloadSvg')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void downloadImage('png')}
+              disabled={!imageSvg || imageBusy}
+              className="flex h-9 items-center gap-1.5 rounded-xl bg-accent px-4 text-[13px] font-semibold text-black disabled:opacity-40"
+            >
+              <Download size={15} /> {t('rack.imageDownloadPng')}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
+}
+
+function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+/** #2591: rasteriza el SVG de la elevacion a PNG para descargarlo. */
+async function rasterizeSvg(svg: string, scale: number): Promise<Blob> {
+  // La CSP solo permite data: en img-src, asi que la imagen se carga como
+  // data URL (igual que la vista previa).
+  const img = new window.Image()
+  img.decoding = 'async'
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve()
+    img.onerror = () => reject(new Error('image load failed'))
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  })
+  const w = img.naturalWidth || 800
+  const h = img.naturalHeight || 600
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(w * scale)
+  canvas.height = Math.round(h * scale)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('canvas unavailable')
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  return await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('png encode failed'))), 'image/png')
+  })
 }
 
 interface PickerDragPayload {

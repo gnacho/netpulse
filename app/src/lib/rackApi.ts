@@ -175,3 +175,32 @@ export function importRackFile(
   const q = new URLSearchParams({ mode, dry_run: dryRun ? '1' : '0' })
   return req<RackImportReport>(`/api/racks/import?${q.toString()}`, json('POST', doc))
 }
+
+// #2591: elevacion del rack (o de todos) como SVG autocontenido.
+export interface RackElevationOpts {
+  rack?: string
+  theme: 'dark' | 'light'
+  redact: boolean
+  labels: boolean
+}
+
+export async function fetchRackElevation(opts: RackElevationOpts): Promise<string> {
+  const q = new URLSearchParams({
+    theme: opts.theme,
+    redact: opts.redact ? '1' : '0',
+    labels: opts.labels ? '1' : '0',
+  })
+  if (opts.rack) q.set('rack', opts.rack)
+  const res = await fetch(`/api/racks/elevation.svg?${q.toString()}`)
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`
+    try {
+      const body = await res.json()
+      if (body?.message) msg = body.message
+    } catch {
+      /* mensaje por defecto */
+    }
+    throw new Error(msg)
+  }
+  return res.text()
+}

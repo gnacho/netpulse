@@ -3766,7 +3766,16 @@
     "importTypeMounts": "安装项",
     "importTypeCables": "线缆",
     "importTypeProfiles": "配置文件",
-    "transferFailed": "传输失败"
+    "transferFailed": "传输失败",
+    "image": "导出图片",
+    "imageTitle": "导出图片",
+    "imageScope": "机柜",
+    "imageScopeCurrent": "当前机柜",
+    "imageScopeAll": "所有机柜",
+    "imageCableLabels": "线缆标签",
+    "imageDownloadSvg": "下载 SVG",
+    "imageDownloadPng": "下载 PNG",
+    "imageFailed": "无法生成图片"
   },
   "integrations": {
     "title": "集成",
