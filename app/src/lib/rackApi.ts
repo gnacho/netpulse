@@ -144,3 +144,34 @@ export function setUplinkUnit(id: string): Promise<{ id: string }> {
 export function importCables(): Promise<ImportResultDTO> {
   return req<ImportResultDTO>('/api/racks/import-cables', { method: 'POST' })
 }
+
+// #2590: documento portable del canvas (mismo contrato que /api/racks/export).
+export interface TransferCounts {
+  created: number
+  updated: number
+  deleted: number
+}
+
+export interface RackImportReport {
+  mode: 'merge' | 'replace'
+  dry_run: boolean
+  racks: TransferCounts
+  mounts: TransferCounts
+  cables: TransferCounts
+  profiles: TransferCounts
+  /** nombre del backup previo escrito en el servidor (solo import real) */
+  backup?: string
+}
+
+export function exportRackFile(redact: boolean): Promise<unknown> {
+  return req<unknown>(redact ? '/api/racks/export?redact=1' : '/api/racks/export')
+}
+
+export function importRackFile(
+  doc: unknown,
+  mode: 'merge' | 'replace',
+  dryRun: boolean,
+): Promise<RackImportReport> {
+  const q = new URLSearchParams({ mode, dry_run: dryRun ? '1' : '0' })
+  return req<RackImportReport>(`/api/racks/import?${q.toString()}`, json('POST', doc))
+}

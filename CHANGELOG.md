@@ -7,6 +7,9 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+### Added
+- The rack canvas can be exported and imported as a portable JSON file (#2590). The export carries racks, mounts, cables and device profiles with a schema version. A redacted variant replaces MAC addresses, labels and locations with placeholders so a design can be shared. The import validates the whole result before writing (overlaps, unknown ports, cable capacity), has a dry run that reports what would change, can merge with or replace the current canvas, and saves a backup of the previous canvas in the data directory first.
+
 ## [2.62.0] - 2026-12-28
 
 ### Added
