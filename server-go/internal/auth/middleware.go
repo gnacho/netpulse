@@ -30,6 +30,12 @@ func UserFromContext(ctx context.Context) *User {
 	return u
 }
 
+// WithUser devuelve un contexto con el usuario dado, tal y como lo deja
+// RequireAuth. Lo usan los tests de handlers que dependen del rol.
+func WithUser(ctx context.Context, u *User) context.Context {
+	return context.WithValue(ctx, ctxUser, u)
+}
+
 // SessionIDFromContext devuelve el sessionId autenticado ("" si no hay).
 func SessionIDFromContext(ctx context.Context) string {
 	s, _ := ctx.Value(ctxSessionID).(string)
