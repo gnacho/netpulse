@@ -466,7 +466,7 @@ func TestReinstallInstalaYRecupera(t *testing.T) {
 		t.Fatalf("quiero 1 comando SSH, tuve %d", env.ssh.count())
 	}
 	cmd := env.ssh.cmds[0]
-	if !strings.Contains(cmd, `SERVER="http://192.168.1.226:3000"`) || !strings.Contains(cmd, "api/agents/$SLUG/binary") {
+	if !strings.Contains(cmd, `SERVER='http://192.168.1.226:3000'`) || !strings.Contains(cmd, "api/agents/$SLUG/binary") {
 		t.Error("el script no descarga de la PUBLIC_URL indicada")
 	}
 	if !strings.Contains(cmd, "selfheal_binary") {
