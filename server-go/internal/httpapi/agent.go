@@ -721,6 +721,31 @@ func (s *server) rotateTokenHot(slug, token string) string {
 	return "hot"
 }
 
+// validHostPattern: caracteres que puede llevar un host (nombre, IPv4/IPv6 y
+// puerto) antes de convertirlo en URL base. El Host HTTP lo elige quien pide,
+// y este valor acaba dentro de los scripts que el servidor ejecuta como root
+// por SSH: $, comillas, paréntesis, backticks, espacios o punto y coma no
+// pasan. Se permite "_" porque es inofensivo dentro de comillas y algunos
+// nombres de contenedor lo usan.
+var validHostPattern = regexp.MustCompile(`^[A-Za-z0-9._:\[\]-]{1,255}$`)
+
+// isAdminRequest: la petición la hace un administrador (rol admin, sesión o
+// token con scope admin), no un enlace compartido ni un usuario de lectura.
+// Solo esas peticiones pueden fijar la URL base de los agentes.
+func isAdminRequest(r *http.Request) bool {
+	if r == nil || auth.ShareTokenFromContext(r.Context()) {
+		return false
+	}
+	user := auth.UserFromContext(r.Context())
+	if user == nil || user.Role != "admin" {
+		return false
+	}
+	if scope := auth.APITokenFromContext(r.Context()); scope != "" && scope != auth.ScopeAdmin {
+		return false
+	}
+	return true
+}
+
 // agentBaseURL: URL base con la que los agentes deben alcanzar al server.
 // Cadena de precedencia (#1335): NETPULSE_AGENT_URL (URL de la LAN para los
 // agentes) > NETPULSE_PUBLIC_URL > la URL de la petición actual. Antes de
@@ -738,11 +763,21 @@ func (s *server) agentBaseURL(r *http.Request) string {
 	if auth.IsSecureRequest(r) {
 		scheme = "https"
 	}
+	// El Host de la petición no es de fiar: si no tiene forma de host, no se
+	// usa ni se guarda (una URL con metacaracteres de shell acabaría en el
+	// script que corre como root en los routers).
+	if !validHostPattern.MatchString(r.Host) {
+		return ""
+	}
 	u := scheme + "://" + r.Host
 	// #2310: recordar la URL por la que un operador alcanza el panel. El
 	// auto-upgrade y el upgrade por SSH no tienen petición y, sin config,
 	// necesitan una URL a la que mandar al router a descargar el binario.
-	s.rememberAgentBaseURL(u)
+	// Solo un administrador puede fijarla: un enlace compartido (solo
+	// lectura) o un usuario normal no.
+	if isAdminRequest(r) {
+		s.rememberAgentBaseURL(u)
+	}
 	return u
 }
 
@@ -761,7 +796,10 @@ func (s *server) agentConfigURL() string {
 		}
 	}
 	if s.db != nil {
-		if u := kvGet(s.db.DB, agentBaseURLKey); u != "" {
+		// El valor guardado también se valida al leerlo: si en la BD quedó uno
+		// que no pasa el filtro (una versión anterior lo aceptó), se ignora y
+		// se deja que la próxima petición de un admin lo sustituya.
+		if u := kvGet(s.db.DB, agentBaseURLKey); u != "" && usableAgentBaseURL(u) {
 			return u
 		}
 	}
@@ -774,10 +812,13 @@ func (s *server) agentConfigURL() string {
 // router, así que no se guarda.
 func usableAgentBaseURL(raw string) bool {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
+	if err != nil || u.Host == "" || u.User != nil {
 		return false
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	if !validHostPattern.MatchString(u.Host) {
 		return false
 	}
 	host := u.Hostname()

@@ -31,8 +31,8 @@ func scriptForTest() string {
 func TestScriptConfig(t *testing.T) {
 	s := scriptForTest()
 	for _, want := range []string{
-		`SERVER="http://192.168.1.226:3000"`,
-		`SLUG="test-router"`,
+		`SERVER='http://192.168.1.226:3000'`,
+		`SLUG='test-router'`,
 		`NETPULSE_SERVER=$SERVER`,
 		`NETPULSE_SLUG=$SLUG`,
 		`NETPULSE_TOKEN=$TOKEN`,
@@ -71,17 +71,17 @@ func TestScriptWritesActiveTargets(t *testing.T) {
 	slug, token, url, fp := "test-router", strings.Repeat("a1", 32), "http://192.168.1.226:3000", ""
 	digests := map[string]string{"arm64": "cafebabe"}
 	withWan := reinstall.ScriptWithTargets(slug, token, url, fp, digests, reinstall.WanTargets{WanTarget: "1.1.1.1"})
-	if !strings.Contains(withWan, "\nNETPULSE_WAN_TARGET=1.1.1.1\n") {
+	if !strings.Contains(withWan, "\nNETPULSE_WAN_TARGET=$WAN_TARGET\n") || !strings.Contains(withWan, "\nWAN_TARGET='1.1.1.1'\n") {
 		t.Errorf("gateway sin línea WAN activa")
 	}
-	if strings.Contains(withWan, "\nNETPULSE_GW_TARGET=") {
+	if strings.Contains(withWan, "\nNETPULSE_GW_TARGET=$GW_TARGET") {
 		t.Errorf("el gateway no debe llevar GW_TARGET activo")
 	}
 	withGw := reinstall.ScriptWithTargets(slug, token, url, fp, digests, reinstall.WanTargets{GwTarget: "192.168.1.1"})
-	if !strings.Contains(withGw, "\nNETPULSE_GW_TARGET=192.168.1.1\n") {
+	if !strings.Contains(withGw, "\nNETPULSE_GW_TARGET=$GW_TARGET\n") || !strings.Contains(withGw, "\nGW_TARGET='192.168.1.1'\n") {
 		t.Errorf("AP sin línea GW activa")
 	}
-	if strings.Contains(withGw, "\nNETPULSE_WAN_TARGET=") {
+	if strings.Contains(withGw, "\nNETPULSE_WAN_TARGET=$WAN_TARGET") {
 		t.Errorf("el AP no debe llevar WAN_TARGET activo")
 	}
 	plain := scriptForTest()
@@ -103,12 +103,64 @@ func TestScriptPreservesUserVars(t *testing.T) {
 	}
 }
 
+// GHSA-p8xw-966j-6g4v: los valores que van al script (URL base, slug, token,
+// FP, digests, targets) se asignan entre comillas simples. Un valor con $(...),
+// comillas o punto y coma no se expande al ejecutarse ni rompe el script.
+func TestScriptSingleQuotesValues(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "pwned")
+	evilURL := "http://x.$(touch$IFS$9pwned).y:80"
+	evilToken := "tok$(touch " + marker + ")'x"
+	s := reinstall.ScriptWithTargets("test-router", evilToken, evilURL, "fp'x",
+		map[string]string{"arm64": "ab'cd"},
+		reinstall.WanTargets{WanTarget: "1.1.1.1;id", GwTarget: "$(id)"})
+	if out, err := exec.Command("sh", "-n", "-c", s).CombinedOutput(); err != nil {
+		t.Fatalf("el script no es shell valido: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		`SERVER='http://x.$(touch$IFS$9pwned).y:80'`,
+		`SLUG='test-router'`,
+		`TOKEN='tok$(touch ` + marker + `)'\''x'`,
+		`SERVER_FP='fp'\''x'`,
+		`WAN_TARGET='1.1.1.1;id'`,
+		`GW_TARGET='$(id)'`,
+		`SHA256='ab'\''cd'`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("script sin %q", want)
+		}
+	}
+	// Evaluar SOLO las asignaciones del preambulo en un sh real: ni se ejecuta
+	// el comando incrustado ni se altera el valor literal.
+	var preamble strings.Builder
+	for _, line := range strings.Split(s, "\n") {
+		if line == "GW_TARGET="+shQuoteTest("$(id)") {
+			preamble.WriteString(line + "\n")
+			break
+		}
+		preamble.WriteString(line + "\n")
+	}
+	check := preamble.String() + `printf '%s\n%s\n' "$SERVER" "$TOKEN"`
+	out, err := exec.Command("sh", "-c", check).CombinedOutput()
+	if err != nil {
+		t.Fatalf("evaluando asignaciones: %v\n%s", err, out)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if len(lines) != 2 || lines[0] != evilURL || lines[1] != evilToken {
+		t.Fatalf("valores alterados: %q", string(out))
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("el $(touch ...) del token se ejecuto: no esta entre comillas simples")
+	}
+}
+
+func shQuoteTest(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
 func TestScriptArchAndDigests(t *testing.T) {
 	s := scriptForTest()
 	for _, want := range []string{
-		"aarch64|arm64)  GOARCH=arm64; SHA256=\"cafebabe\"",
-		"armv7l|armv7|armhf|arm) GOARCH=arm; SHA256=\"deadbeef\"",
-		"x86_64|amd64)   GOARCH=amd64; SHA256=\"abcd1234\"",
+		"aarch64|arm64)  GOARCH=arm64; SHA256='cafebabe'",
+		"armv7l|armv7|armhf|arm) GOARCH=arm; SHA256='deadbeef'",
+		"x86_64|amd64)   GOARCH=amd64; SHA256='abcd1234'",
 		`/api/agents/$SLUG/binary?arch=$GOARCH`,
 	} {
 		if !strings.Contains(s, want) {
@@ -121,8 +173,8 @@ func TestScriptArchAndDigests(t *testing.T) {
 	// #488: uname -m "mips" no distingue endianness; el script lo detecta
 	// con el byte EI_DATA del ELF y mapea a mipsle/mips con su digest.
 	for _, want := range []string{
-		`1) GOARCH=mipsle; SHA256="0123feed"`,
-		`2) GOARCH=mips;  SHA256="4567beef"`,
+		`1) GOARCH=mipsle; SHA256='0123feed'`,
+		`2) GOARCH=mips;  SHA256='4567beef'`,
 		`head -c 6 /bin/sh | tail -c 1 | tr '\001\002' '12'`,
 	} {
 		if !strings.Contains(s, want) {
@@ -219,7 +271,8 @@ func TestTokenPushScriptConfig(t *testing.T) {
 	s := reinstall.TokenPushScript("test-router", strings.Repeat("c3", 32))
 	for _, want := range []string{
 		"/etc/netpulse-agent.env",
-		"NETPULSE_TOKEN=" + strings.Repeat("c3", 32),
+		"TOKEN='" + strings.Repeat("c3", 32) + "'",
+		"NETPULSE_TOKEN=$TOKEN",
 		"sed -n 's/^NETPULSE_SERVER=//p' \"$ENV_FILE\"",
 		"sed -n 's/^NETPULSE_SLUG=//p' \"$ENV_FILE\"",
 		// #851: preservar FP y NETPULSE_* del usuario (p. ej. SCAN_INTERVAL).
@@ -251,7 +304,8 @@ func TestTokenPushScriptNetgripTargetsPanelEnv(t *testing.T) {
 	for _, want := range []string{
 		"ENV_FILE=/etc/netgrip/netpulse.env",
 		"INIT=/etc/init.d/netgrip",
-		"NETPULSE_TOKEN=" + strings.Repeat("d4", 32),
+		"TOKEN='" + strings.Repeat("d4", 32) + "'",
+		"NETPULSE_TOKEN=$TOKEN",
 		`printf '%s\n' "$USER_VARS" >> "$ENV_FILE.tmp"`,
 		"\"$INIT\" restart",
 	} {
@@ -272,7 +326,7 @@ func TestScriptEmptyDigestSkipsVerify(t *testing.T) {
 		"r", strings.Repeat("b2", 32), "http://s:3000", "",
 		map[string]string{"arm64": "", "arm": "", "amd64": ""},
 	)
-	if !strings.Contains(s, `GOARCH=arm64; SHA256=""`) {
+	if !strings.Contains(s, `GOARCH=arm64; SHA256=''`) {
 		t.Error("sin digest, SHA256 debe quedar vacío")
 	}
 	if !strings.Contains(s, `if [ -n "$SHA256" ]; then`) {
@@ -333,8 +387,8 @@ func TestScriptIncludesServerFP(t *testing.T) {
 		map[string]string{"arm64": "x"},
 	)
 	for _, want := range []string{
-		`SERVER="https://np.example.org:3443"`,
-		`SERVER_FP="` + fp + `"`,
+		`SERVER='https://np.example.org:3443'`,
+		`SERVER_FP='` + fp + `'`,
 		`echo "NETPULSE_SERVER_FP=$SERVER_FP" >> "$ENV_TMP"`,
 	} {
 		if !strings.Contains(s, want) {
@@ -347,8 +401,8 @@ func TestScriptIncludesServerFP(t *testing.T) {
 func TestScriptEmptyFPSkipsFPLine(t *testing.T) {
 	for _, u := range []string{"http://192.168.1.226:3000", "https://np.example.org"} {
 		s := reinstall.Script("r", "tok", u, "", map[string]string{"arm64": "x"})
-		if !strings.Contains(s, `SERVER_FP=""`) {
-			t.Errorf("script sin %q para %q", `SERVER_FP=""`, u)
+		if !strings.Contains(s, `SERVER_FP=''`) {
+			t.Errorf("script sin %q para %q", `SERVER_FP=''`, u)
 		}
 		if !strings.Contains(s, `if [ -n "$SERVER_FP" ]; then`) {
 			t.Errorf("script sin guard de FP para %q", u)
@@ -383,11 +437,11 @@ func TestScriptWithTrust(t *testing.T) {
 	s := reinstall.Script("test-router", strings.Repeat("a1", 32), "http://192.0.2.10:3000", strings.Repeat("99", 32),
 		map[string]string{}, reinstall.Trust{ServerURL: "https://192.0.2.10:3443", ServerFP: fp, CAPEM: []byte(root)})
 	for _, want := range []string{
-		`SERVER="https://192.0.2.10:3443"`,
+		`SERVER='https://192.0.2.10:3443'`,
 		"cat > /etc/netpulse-ca.pem <<'CAEOF'\n" + strings.TrimSpace(root) + "\nCAEOF",
 		`curl -fsSL $CURL_TLS`,
 		`wget -q $WGET_TLS`,
-		`SERVER_FP="` + fp + `"`,
+		`SERVER_FP='` + fp + `'`,
 		`ctls="--cacert /etc/netpulse-ca.pem"`,
 	} {
 		if !strings.Contains(s, want) {
@@ -408,7 +462,7 @@ func TestScriptWithTrust(t *testing.T) {
 	if strings.Contains(s, strings.Repeat("99", 32)) {
 		t.Error("the pin passed in survived the trust's")
 	}
-	if !strings.Contains(plain, `SERVER_FP=""`) {
+	if !strings.Contains(plain, `SERVER_FP=''`) {
 		t.Error("a script without a pin sets one")
 	}
 	for _, notWant := range []string{"CAEOF", "https://"} {
@@ -431,7 +485,7 @@ func TestEnvScriptIsLightweight(t *testing.T) {
 
 	// Lleva lo esencial del env gestionado.
 	for _, want := range []string{
-		`SERVER="http://192.168.1.226:3000"`,
+		`SERVER='http://192.168.1.226:3000'`,
 		"NETPULSE_SERVER=$SERVER",
 		"NETPULSE_TOKEN=$TOKEN",
 		`chmod 600 "$ENV_TMP"`,
@@ -468,9 +522,9 @@ func TestEnvScriptTrustCA(t *testing.T) {
 		CAPEM: []byte("-----BEGIN CERTIFICATE-----\nMIIB fake\n-----END CERTIFICATE-----")}
 	s := reinstall.EnvScript("ap1", "tok", "http://192.168.1.226:3000", "", reinstall.WanTargets{}, tr)
 	for _, want := range []string{
-		`SERVER="https://np.local:3443"`,
+		`SERVER='https://np.local:3443'`,
 		"MIIB fake",
-		`SERVER_FP="fingerprint"`,
+		`SERVER_FP='fingerprint'`,
 		"NETPULSE_SERVER_FP=$SERVER_FP",
 	} {
 		if !strings.Contains(s, want) {
@@ -572,8 +626,10 @@ func TestScriptSyncsUCIConfig(t *testing.T) {
 		`uci -q set netpulse-agent.main.token="$TOKEN"`,
 		`uci -q set netpulse-agent.main.server_fp="$SERVER_FP"`,
 		`uci -q set netpulse-agent.main.scan_interval="$SCAN_VALUE"`,
-		`uci -q set netpulse-agent.main.wan_target="1.1.1.1"`,
-		`uci -q set netpulse-agent.main.gw_target="192.168.1.1"`,
+		`uci -q set netpulse-agent.main.wan_target="$WAN_TARGET"`,
+		`uci -q set netpulse-agent.main.gw_target="$GW_TARGET"`,
+		`WAN_TARGET='1.1.1.1'`,
+		`GW_TARGET='192.168.1.1'`,
 		`uci -q commit netpulse-agent`,
 	} {
 		if !strings.Contains(s, want) {
@@ -690,7 +746,8 @@ func TestTokenPushScriptSyncsUCIConfig(t *testing.T) {
 		`[ -f "$UCI_CFG" ] && command -v uci >/dev/null 2>&1`,
 		`uci -q set netpulse-agent.main.server="$SERVER"`,
 		`uci -q set netpulse-agent.main.slug="$SLUG"`,
-		`uci -q set netpulse-agent.main.token=` + token,
+		`uci -q set netpulse-agent.main.token="$TOKEN"`,
+		`TOKEN='` + token + `'`,
 		`uci -q commit netpulse-agent`,
 	} {
 		if !strings.Contains(s, want) {
