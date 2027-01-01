@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
@@ -358,14 +357,12 @@ func claimSwitchFdbClients(polled map[string]*routerPolled, devices []Device, di
 	}
 	gwMac := gw.brMac
 	routerMACs := map[macaddr.MAC]bool{}
-	ids := make([]string, 0, len(polled))
-	for id, p := range polled {
-		ids = append(ids, id)
-		if p.brMac.IsValid() {
-			routerMACs[p.brMac] = true
+	ids := polledIDs(polled)
+	for _, id := range ids {
+		if mac := polled[id].brMac; mac.IsValid() {
+			routerMACs[mac] = true
 		}
 	}
-	sort.Strings(ids)
 
 	// Profundidad desde el gateway según los uplinks ya fusionados para el
 	// desempate entre switches. Un switch sin camino al gateway (sin evidencia,

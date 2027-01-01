@@ -38,8 +38,6 @@ const (
 // activos que exceden no se trazan como túnel propio.
 const maxTopoPeerChips = 4
 
-// buildTopoSemantics deriva enlaces, anillos y peers ocultos del mismo bundle
-// que hoy consume la app (routers, devices, wireguard, distributionNodes).
 // topoParent (#1047/#1051): padre de uplink de una unidad de flota derivado
 // de evidencia FDB (en qué equipo se aprendió su MAC y en qué puerto).
 type topoParent struct {
@@ -444,6 +442,8 @@ func breakEvidenceCycles(ev map[string]topoParent) {
 	}
 }
 
+// buildTopoSemantics deriva enlaces, anillos y peers ocultos del mismo bundle
+// que hoy consume la app (routers, devices, wireguard, distributionNodes).
 func buildTopoSemantics(routers []Router, devices []Device, wg WireGuardStats, dists []DistributionNode, wanGateway string, uplinks map[string]topoParent, uplinkSrc map[string]uplinkSource) *TopoSemantics {
 	sem := &TopoSemantics{Links: []TopoLink{}, Rings: map[string][]string{}}
 	if len(routers) == 0 {

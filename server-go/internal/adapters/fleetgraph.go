@@ -1,8 +1,9 @@
 // fleetgraph.go — árbol dirigido de la flota.
 //
 // Los uplinks de override, LLDP y FDB se fusionan una sola vez por tick
-// (mergeUplinks, sin ciclos) en un árbol con raíz en el gateway, del que
-// salen las profundidades de cada unidad (uplinkDepths).
+// (mergeUplinks) sin ciclos. Las unidades cuya cadena llega al gateway forman
+// su árbol, del que salen las profundidades (uplinkDepths); una cadena cortada
+// queda suelta, sin profundidad.
 package adapters
 
 import (
@@ -23,9 +24,9 @@ const (
 // mergeUplinks elige el uplink de cada unidad por precedencia: override >
 // lldp > fdb (la misma de buildTopoSemantics) y devuelve también la fuente
 // ganadora de cada unidad. Descarta el gateway, los padres vacíos y los
-// autoenlaces. Un override sin puerto hereda port y childPort de la evidencia
-// que pisa solo si apunta al mismo padre: con otro padre ese puerto es de otra
-// unidad.
+// autoenlaces. Las bocas que un override deja vacías (port, childPort) salen del
+// LLDP y, si él no las da, de la FDB, pero solo de la fuente que apunte al mismo
+// padre: con otro padre esa boca es de otra unidad.
 //
 // El LLDP y la FDB por separado no tienen ciclos, pero los overrides (dos
 // attaches cruzados) y la mezcla (un override viejo tras recablear) sí pueden
@@ -48,8 +49,10 @@ func mergeUplinks(gwID string, fdbEv, lldpEv, overrideEv map[string]topoParent) 
 				continue
 			}
 			weaker := candidates[id]
-			if src == uplinkSrcOverride && len(weaker) > 0 {
-				link = link.inheritPorts(weaker[len(weaker)-1].link)
+			if src == uplinkSrcOverride {
+				for _, w := range slices.Backward(weaker) {
+					link = link.inheritPorts(w.link)
+				}
 			}
 			candidates[id] = append(weaker, candidate{link, src})
 		}
