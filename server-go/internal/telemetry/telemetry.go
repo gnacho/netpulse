@@ -1,10 +1,11 @@
-// Package telemetry: aviso diario ANÓNIMO de instancia activa (#822).
+// Package telemetry: aviso diario de instancia activa (#822), apagado por
+// defecto: solo se envía con NETPULSE_TELEMETRY=1 (#2607).
 //
 // Manda, como mucho una vez al día, un GET a un endpoint del proyecto con un
 // identificador aleatorio de instalación (generado en local y guardado en kv),
-// la versión y el os/arch. No envía ni IPs, ni MACs, ni hostnames, ni datos de
-// red, y no guarda nada fuera de su propia instalación. Es fail-silent (un
-// fallo no afecta a la app) y se desactiva con NETPULSE_TELEMETRY=0.
+// la versión y el os/arch. No envía ni MACs, ni hostnames, ni datos de red (el
+// servidor web ve la IP pública, como en cualquier petición). Es fail-silent
+// (un fallo no afecta a la app).
 package telemetry
 
 import (
@@ -47,15 +48,14 @@ type Agent struct {
 	newID  func() (string, error)
 }
 
-// New construye el agente desde el entorno. Queda desactivado si DEMO_MODE=1
-// (una demo no es una instancia real) o si NETPULSE_TELEMETRY es 0/false/off/no.
+// New construye el agente desde el entorno. Solo se activa si NETPULSE_TELEMETRY
+// es 1/true/on/yes, y nunca con DEMO_MODE=1 (una demo no es una instancia real).
 // NETPULSE_TELEMETRY_URL permite cambiar el endpoint (por defecto, el del proyecto).
 func New(d *db.DB, version string, demo bool) *Agent {
 	a := &Agent{
 		db:      d,
 		url:     defaultURL,
 		version: version,
-		enabled: !demo,
 		client:  &http.Client{Timeout: 10 * time.Second},
 		now:     time.Now,
 		newID:   randomID,
@@ -63,11 +63,9 @@ func New(d *db.DB, version string, demo bool) *Agent {
 	if v := strings.TrimSpace(os.Getenv("NETPULSE_TELEMETRY_URL")); v != "" {
 		a.url = strings.TrimRight(v, "/")
 	}
-	if v, ok := os.LookupEnv("NETPULSE_TELEMETRY"); ok {
-		switch strings.ToLower(strings.TrimSpace(v)) {
-		case "0", "false", "off", "no":
-			a.enabled = false
-		}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("NETPULSE_TELEMETRY"))) {
+	case "1", "true", "on", "yes":
+		a.enabled = !demo
 	}
 	return a
 }

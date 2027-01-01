@@ -13,12 +13,17 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - A Problems panel on the rack canvas lists what is wrong or contradictory: mounts that overlap or do not fit, cables on a port or device that is gone, stored ports that do not match the ones the device reports, cables that contradict what is detected, detected links with no cable drawn, and manual cables that detection does not confirm. Each entry highlights the mount or cable (#2592).
 - The workloads panel of a Kubernetes node shows the role of the node and whether it is ready, when the agent reports them (#2589).
 
+### Security
+- Only an administrator can set the address that agents use to reach the server, and it is checked and quoted before it reaches a router. Before, anyone with a session, a read-only API token or a share link of the whole network could plant a command that ran as root on a router the next time an agent was reinstalled or upgraded (GHSA-p8xw-966j-6g4v, #2598).
+
 ### Changed
+- The daily instance count is off by default. The server only sends it with `NETPULSE_TELEMETRY=1`, and the security document lists every connection that NetPulse makes on its own (#2607).
 - The uplink of each unit is worked out once from manual attachments, LLDP and FDB, and the map, the unit detail and the client list all use that result. A stale manual attachment can no longer leave two units hanging from each other (#2578).
 
 ### Fixed
 - The PNG export of the topology works again. The browser blocked the image because of the content security policy (#2594).
 - AdGuard Home in standard mode counts and lists its clients, up to the 100 that AdGuard Home reports. The counter was always 0 and the list empty (#2596).
+- The cable visibility selector of the rack works. All cables were drawn in its three modes (#2605).
 
 ## [2.62.0] - 2026-12-28
 
