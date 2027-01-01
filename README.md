@@ -21,7 +21,7 @@
 <p align="center">
   <strong>The pulse of your home network. Real time. No cloud.</strong><br>
   Watch your routers, draw your topology, score your network's health and get
-  alerted, from a single self-hosted binary. Nothing ever leaves your LAN.
+  alerted, from a single self-hosted binary. Your network data stays in your LAN.
 </p>
 
 <p align="center">

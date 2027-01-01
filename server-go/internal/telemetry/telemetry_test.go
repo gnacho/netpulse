@@ -1,5 +1,5 @@
 // telemetry_test.go — #822: el ping anónimo solo lleva id+versión+os/arch,
-// se desactiva con NETPULSE_TELEMETRY=0 y no reenvía antes de 23 h.
+// solo se envía con NETPULSE_TELEMETRY=1 (#2607) y no reenvía antes de 23 h.
 package telemetry
 
 import (
@@ -23,10 +23,12 @@ func openTestDB(t *testing.T) *db.DB {
 	return d
 }
 
-func TestDisabledByEnvAndDemo(t *testing.T) {
-	t.Setenv("NETPULSE_TELEMETRY", "0")
-	if New(openTestDB(t), "v1", false).Enabled() {
-		t.Fatal("NETPULSE_TELEMETRY=0 debería desactivar el aviso")
+func TestOnlyEnabledOnRequest(t *testing.T) {
+	for v, want := range map[string]bool{"": false, "0": false, "off": false, "maybe": false, "1": true, "true": true, " ON ": true} {
+		t.Setenv("NETPULSE_TELEMETRY", v)
+		if got := New(openTestDB(t), "v1", false).Enabled(); got != want {
+			t.Fatalf("NETPULSE_TELEMETRY=%q: enabled = %v, esperaba %v", v, got, want)
+		}
 	}
 	t.Setenv("NETPULSE_TELEMETRY", "1")
 	if New(openTestDB(t), "v1", true).Enabled() {

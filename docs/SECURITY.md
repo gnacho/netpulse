@@ -74,9 +74,20 @@ database per unit. SNMP is never used to change a device.
 
 - Polling is read-only. Every write needs an explicit request from an admin
   session or an admin-scoped token.
-- NetPulse needs no cloud account and sends no telemetry. It talks only to the
-  units you configure and fetches the public OpenWrt releases index from
-  `downloads.openwrt.org` to resolve firmware versions.
+- NetPulse needs no cloud account and sends no telemetry unless you turn it on.
+  With `NETPULSE_TELEMETRY=1` the server sends a request once a day to
+  `netpulse.cloudless.club` with a random installation id, the version, and the
+  OS and architecture. It was on by default up to 2.62.0, where
+  `NETPULSE_TELEMETRY=0` turns it off.
+- Besides the units you configure, NetPulse connects on its own to:
+  - `netpulse.cloudless.club`, every 6 hours, for the announcements shown in the
+    panel. Nothing about the installation is sent.
+  - GitHub, to check for new versions of NetPulse and NetGrip.
+  - `downloads.openwrt.org`, for the public OpenWrt releases index.
+  - `1.1.1.1` and `9.9.9.9`, pinged once a minute by the main router for Internet
+    health. Settings changes the addresses or turns it off.
+- Speed tests, notification channels and integrations connect to their own
+  services when you use them.
 - All server state lives in `<DATA_DIR>`: the SQLite database, the SSH key and
   configuration backups.
 
