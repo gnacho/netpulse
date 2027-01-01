@@ -63,6 +63,7 @@ func (s *server) registerFirmwareUploadRoutes(mux *http.ServeMux) {
 			Method string `json:"method"`
 		}
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		if !firmware.ValidMethod(body.Method) {

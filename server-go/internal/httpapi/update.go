@@ -124,6 +124,7 @@ func (s *server) registerAutoUpdateSettings(mux *http.ServeMux) {
 	mux.Handle("PUT /api/settings/autoupdate", auth.RequireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body updater.AutoUpdateSettings
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		if body.Kind == "" {
