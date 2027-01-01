@@ -21,6 +21,8 @@ Replaces 2.63.0, which was withdrawn the same day. Installations that got it are
 
 ### Security
 - Only an administrator can set the address that agents use to reach the server, and it is checked and quoted before it reaches a router. Before, anyone with a session, a read-only API token or a share link of the whole network could plant a command that ran as root on a router the next time an agent was reinstalled or upgraded (GHSA-p8xw-966j-6g4v, #2598).
+- The agent no longer sends SAE, RADIUS and WEP secrets, the WPS PIN or the 802.11r key lists with the wireless settings. The server drops them from the pushes of older agents and removes the ones it had stored when it starts. Backups made before can still contain them (#2660).
+- The line that installs an agent no longer retries the download without checking the certificate when `curl` is missing and the server uses its own certificate authority (#2661).
 - The limit of five failed sign-ins also holds when several attempts arrive at once, and redeeming a share link or an enrollment code no longer resets the count (#2611).
 - An API token without the `admin` scope can no longer delete an `admin` token (#2611).
 - The helper that applies stable self-updates only accepts a full version and the file the server prepared, and installs the same copy it verified. Existing installations get it the next time `install.sh` runs (#2610).
@@ -34,6 +36,7 @@ Replaces 2.63.0, which was withdrawn the same day. Installations that got it are
 ### Fixed
 - The PNG export of the topology works again. The browser blocked the image because of the content security policy (#2594).
 - AdGuard Home in standard mode counts and lists its clients, up to the 100 that AdGuard Home reports. The counter was always 0 and the list empty (#2596).
+- With "only unread" on, an alert stays listed while it is open (#2662).
 - The cable visibility selector of the rack works. All cables were drawn in its three modes (#2605).
 - The AdGuard module keeps the DNS servers that the router already had. Turning it on and off deleted them, and while it was on dnsmasq kept using the resolvers of the provider as well (#2614).
 - A change that fails after it was saved on the router is undone. The agent reported a failure and left the router with the new settings. The router needs the agent of this version (#2614).
