@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -159,6 +160,16 @@ func (s *Store) List(userID int64, admin bool) ([]Token, error) {
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// Scope devuelve el scope de un token, o "" si no existe.
+func (s *Store) Scope(id string) (string, error) {
+	var scope string
+	err := s.db.QueryRow("SELECT scope FROM api_tokens WHERE id = ?", id).Scan(&scope)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return scope, err
 }
 
 func (s *Store) Delete(id string, userID int64, admin bool) error {

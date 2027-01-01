@@ -16,11 +16,13 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"hash/fnv"
 	"log"
 	"net"
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -468,6 +470,23 @@ func LoginRateLimited(d *db.DB, r *http.Request) (limited bool, retryAfterSec in
 		return true, (remaining + 999) / 1000
 	}
 	return false, 0
+}
+
+// loginAttemptLocks serializa los intentos de una misma IP. Repartido por hash
+// para no guardar un mutex por dirección: dos IP que coincidan solo se esperan
+// lo que tarda un bcrypt.
+var loginAttemptLocks [64]sync.Mutex
+
+// BeginLoginAttempt reserva el intento: comprueba el bloqueo y deja fuera a los
+// demás intentos de la misma IP hasta done(), para que el fallo de uno cuente
+// antes de evaluar el siguiente. done() se llama siempre, también con limited.
+func BeginLoginAttempt(d *db.DB, r *http.Request) (done func(), limited bool, retryAfterSec int64) {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(ClientIP(r)))
+	mu := &loginAttemptLocks[h.Sum32()%uint32(len(loginAttemptLocks))]
+	mu.Lock()
+	limited, retryAfterSec = LoginRateLimited(d, r)
+	return mu.Unlock, limited, retryAfterSec
 }
 
 // RegisterLoginFail registra un fallo: bloquea 5 min cuando el valor ANTERIOR

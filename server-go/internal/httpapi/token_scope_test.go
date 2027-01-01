@@ -167,3 +167,23 @@ func TestSessionWithoutAdminScopeStillCannotCreateAdminToken(t *testing.T) {
 		sessionRequest(t, "POST", ts.URL, "/api/tokens", viewerCookie, `{"name":"admin-esc","scope":"admin"}`),
 		403, "viewer crea token admin")
 }
+
+func TestWriteTokenCannotDeleteAdminToken(t *testing.T) {
+	srv := makeTestServer(t)
+	_, cookie, _ := loginCookie(t, srv.URL, "admin", "test123456")
+	adminTok := mintToken(t, srv.URL, cookie, "admin")
+	writeTok := mintToken(t, srv.URL, cookie, "write")
+	mintToken(t, srv.URL, cookie, "read")
+
+	id := func(scope string) string {
+		var v string
+		if err := srv.db.QueryRow("SELECT id FROM api_tokens WHERE scope = ?", scope).Scan(&v); err != nil {
+			t.Fatalf("id of the %s token: %v", scope, err)
+		}
+		return v
+	}
+	requireScopeError(t, tokenRequest(t, "DELETE", srv.URL, "/api/tokens/"+id("admin"), writeTok, ""), "write deletes admin")
+	requireStatus(t, tokenRequest(t, "GET", srv.URL, "/api/tokens", adminTok, ""), http.StatusOK, "admin token still valid")
+	requireStatus(t, tokenRequest(t, "DELETE", srv.URL, "/api/tokens/"+id("read"), writeTok, ""), http.StatusNoContent, "write deletes read")
+	requireStatus(t, tokenRequest(t, "DELETE", srv.URL, "/api/tokens/"+id("admin"), adminTok, ""), http.StatusNoContent, "admin deletes admin")
+}

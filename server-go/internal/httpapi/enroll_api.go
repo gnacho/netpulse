@@ -48,18 +48,20 @@ func (s *server) handleEnrollRedeem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "enroll_disabled")
 		return
 	}
-	if limited, retryAfterSec := auth.LoginRateLimited(s.db, r); limited {
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{
-			"error":         "rate_limited",
-			"retryAfterSec": retryAfterSec,
-		})
-		return
-	}
 	var body struct {
 		Code string `json:"code"`
 	}
 	if st := readJSONBody(w, r, &body); st != 0 {
 		writeBodyError(w, st, "invalid_body", `Se esperaba { "code": string }`)
+		return
+	}
+	done, limited, retryAfterSec := auth.BeginLoginAttempt(s.db, r)
+	defer done()
+	if limited {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error":         "rate_limited",
+			"retryAfterSec": retryAfterSec,
+		})
 		return
 	}
 	slug, ok := s.enrollStore.Redeem(body.Code)
@@ -68,7 +70,6 @@ func (s *server) handleEnrollRedeem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_code")
 		return
 	}
-	auth.LoginOk(s.db, r)
 	// El canje rota el token (igual que un reinstall): el router recibe uno
 	// nuevo y el anterior deja de valer. apply no-op: no hay nada que instalar
 	// aqui, el router lo hara con lo que devuelve esta respuesta.
