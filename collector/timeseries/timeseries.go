@@ -304,6 +304,18 @@ func (t *TimeSeries) NightlyJob() {
 	start := time.Now()
 	now := time.Now().Unix()
 
+	// Se agrega desde el último bucket, no solo las últimas 48 h: si el equipo
+	// ha estado varias noches apagado, lo pendiente aún está en samples y la
+	// purga de abajo no debe llegar antes. Siempre en límite de bucket: el
+	// REPLACE de uno a medias perdería la otra parte.
+	from := (now - 48*3600) / bucketS * bucketS
+	var last sql.NullInt64
+	if err := t.db.QueryRow("SELECT MAX(bucket_ts) FROM buckets").Scan(&last); err != nil {
+		slog.Error("NightlyJob: último bucket", "err", err)
+	} else {
+		from = min(from, last.Int64)
+	}
+
 	// Cada paso loguea su error: un fallo nocturno silencioso es inobservable.
 	if _, err := t.db.Exec(fmt.Sprintf(`
 	  INSERT OR REPLACE INTO buckets (bucket_ts, metric_id, n, min, max, avg, sum)
@@ -311,11 +323,11 @@ func (t *TimeSeries) NightlyJob() {
 	         CASE WHEN (SELECT kind FROM metrics WHERE id = metric_id) = 'counter'
 	              THEN MAX(value) - MIN(value) ELSE SUM(value) END
 	  FROM samples WHERE ts >= ?
-	  GROUP BY metric_id, ts / %d`, bucketS, bucketS, bucketS), now-48*3600); err != nil {
+	  GROUP BY metric_id, ts / %d`, bucketS, bucketS, bucketS), from); err != nil {
 		slog.Error("NightlyJob: rollup 5min", "err", err)
 	}
 
-	fromDate := time.Unix(now-35*86400, 0).UTC().Format("2006-01-02")
+	fromDate := time.Unix(min(from, now-35*86400), 0).UTC().Format("2006-01-02")
 	if _, err := t.db.Exec(`
 	  INSERT OR REPLACE INTO daily (date, metric_id, n, min, max, avg, sum)
 	  SELECT date(bucket_ts, 'unixepoch'), metric_id, SUM(n), MIN(min), MAX(max),
@@ -360,6 +372,9 @@ func (t *TimeSeries) NightlyJob() {
 	if _, err := t.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
 		slog.Error("NightlyJob: checkpoint", "err", err)
 	}
+	if err := t.SetMeta(nightlyMetaKey, start.Format(time.RFC3339)); err != nil {
+		slog.Error("NightlyJob: marca", "err", err)
+	}
 	slog.Info("NightlyJob completado", "duracion", time.Since(start), "freelist", freelist)
 }
 
@@ -379,7 +394,26 @@ func shouldVacuum(freelist, pageCount int) bool {
 	return float64(freelist)/float64(pageCount) >= vacuumFreeRatio
 }
 
-// RunNightlyJob programa el job a hour:min local cada día hasta ctx.Done().
+// nightlyMetaKey guarda en meta cuándo corrió el último job.
+const nightlyMetaKey = "nightly_job"
+
+// nightlyPending indica si el job programado más reciente se quedó sin correr.
+func (t *TimeSeries) nightlyPending(now time.Time, hour, min int) bool {
+	due := time.Date(now.Year(), now.Month(), now.Day(), hour, min, 0, 0, now.Location())
+	if due.After(now) {
+		due = due.AddDate(0, 0, -1)
+	}
+	v, err := t.Meta(nightlyMetaKey)
+	if err != nil {
+		slog.Error("NightlyJob: leer marca", "err", err)
+		return false
+	}
+	ran, err := time.Parse(time.RFC3339, v)
+	return err != nil || ran.Before(due)
+}
+
+// RunNightlyJob programa el job a hour:min local cada día hasta ctx.Done(). Si
+// el equipo estaba apagado a esa hora, lo ejecuta al arrancar.
 func (t *TimeSeries) RunNightlyJob(ctx context.Context, hour, min int) {
 	t.wg.Add(1)
 	go t.runNightlyJob(ctx, hour, min)
@@ -387,6 +421,9 @@ func (t *TimeSeries) RunNightlyJob(ctx context.Context, hour, min int) {
 
 func (t *TimeSeries) runNightlyJob(ctx context.Context, hour, min int) {
 	defer t.wg.Done()
+	if t.nightlyPending(time.Now(), hour, min) {
+		t.NightlyJob()
+	}
 	for {
 		now := time.Now()
 		next := time.Date(now.Year(), now.Month(), now.Day(), hour, min, 0, 0, now.Location())
