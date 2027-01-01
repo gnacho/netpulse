@@ -19,7 +19,7 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 - Only an administrator can set the address that agents use to reach the server, and it is checked and quoted before it reaches a router. Before, anyone with a session, a read-only API token or a share link of the whole network could plant a command that ran as root on a router the next time an agent was reinstalled or upgraded (GHSA-p8xw-966j-6g4v, #2598).
 
 ### Changed
-- The daily instance count is off by default. The server only sends it with `NETPULSE_TELEMETRY=1`, and the security document lists every connection that NetPulse makes on its own (#2607).
+- The daily instance count is off in new installations. Installations that were already sending it keep doing so until you set `NETPULSE_TELEMETRY=0`. The security document lists every connection that NetPulse makes on its own (#2607).
 - The uplink of each unit is worked out once from manual attachments, LLDP and FDB, and the map, the unit detail and the client list all use that result. A stale manual attachment can no longer leave two units hanging from each other (#2578).
 
 ### Fixed

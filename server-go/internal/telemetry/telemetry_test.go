@@ -1,5 +1,5 @@
 // telemetry_test.go — #822: el ping anónimo solo lleva id+versión+os/arch,
-// solo se envía con NETPULSE_TELEMETRY=1 (#2607) y no reenvía antes de 23 h.
+// está apagado en instalaciones nuevas (#2607) y no reenvía antes de 23 h.
 package telemetry
 
 import (
@@ -33,6 +33,45 @@ func TestOnlyEnabledOnRequest(t *testing.T) {
 	t.Setenv("NETPULSE_TELEMETRY", "1")
 	if New(openTestDB(t), "v1", true).Enabled() {
 		t.Fatal("DEMO_MODE debería desactivar el aviso")
+	}
+}
+
+// Each step is a start of the server on the same database.
+func TestDefaultDependsOnTheInstallation(t *testing.T) {
+	type step struct {
+		value string
+		want  bool
+	}
+	for name, c := range map[string]struct {
+		existing bool
+		steps    []step
+	}{
+		"new":                            {false, []step{{"", false}, {"", false}}},
+		"new, turned on and then unset":  {false, []step{{"1", true}, {"", false}}},
+		"existing":                       {true, []step{{"", true}, {"", true}}},
+		"existing, turned off and unset": {true, []step{{"0", false}, {"", false}}},
+		"existing, turned off later":     {true, []step{{"", true}, {"0", false}, {"", false}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := openTestDB(t)
+			if c.existing {
+				if _, err := d.Exec("INSERT INTO kv (key, value) VALUES (?, ?)", kvInstallID, "abc123"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for i, s := range c.steps {
+				t.Setenv("NETPULSE_TELEMETRY", s.value)
+				a := New(d, "v1", false)
+				if a.Enabled() != s.want {
+					t.Errorf("start %d with %q: enabled = %v, want %v", i, s.value, a.Enabled(), s.want)
+				}
+				if a.Enabled() {
+					if _, err := a.installID(); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+		})
 	}
 }
 

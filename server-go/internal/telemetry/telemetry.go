@@ -1,5 +1,6 @@
-// Package telemetry: aviso diario de instancia activa (#822), apagado por
-// defecto: solo se envía con NETPULSE_TELEMETRY=1 (#2607).
+// Package telemetry: aviso diario de instancia activa (#822). Apagado en las
+// instalaciones nuevas (#2607); las que ya lo enviaban siguen igual.
+// NETPULSE_TELEMETRY=1 lo enciende y NETPULSE_TELEMETRY=0 lo apaga.
 //
 // Manda, como mucho una vez al día, un GET a un endpoint del proyecto con un
 // identificador aleatorio de instalación (generado en local y guardado en kv),
@@ -28,6 +29,7 @@ const (
 	defaultURL  = "https://netpulse.cloudless.club/instances"
 	kvInstallID = "telemetry.install_id"
 	kvLastSent  = "telemetry.last_sent"
+	kvDefault   = "telemetry.default" // on|off: qué hacer sin NETPULSE_TELEMETRY
 
 	// minGap: no reenviar antes de 23 h (el objetivo es ~1/día; el margen
 	// evita reenvíos por reinicios con reloj ligeramente distinto).
@@ -48,8 +50,9 @@ type Agent struct {
 	newID  func() (string, error)
 }
 
-// New construye el agente desde el entorno. Solo se activa si NETPULSE_TELEMETRY
-// es 1/true/on/yes, y nunca con DEMO_MODE=1 (una demo no es una instancia real).
+// New construye el agente desde el entorno. NETPULSE_TELEMETRY manda; sin ella
+// vale lo que decida defaultOn. Nunca se activa con DEMO_MODE=1 (una demo no es
+// una instancia real).
 // NETPULSE_TELEMETRY_URL permite cambiar el endpoint (por defecto, el del proyecto).
 func New(d *db.DB, version string, demo bool) *Agent {
 	a := &Agent{
@@ -63,11 +66,57 @@ func New(d *db.DB, version string, demo bool) *Agent {
 	if v := strings.TrimSpace(os.Getenv("NETPULSE_TELEMETRY_URL")); v != "" {
 		a.url = strings.TrimRight(v, "/")
 	}
+	if demo {
+		return a
+	}
+	on := a.defaultOn()
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("NETPULSE_TELEMETRY"))) {
+	case "":
+		a.enabled = on
 	case "1", "true", "on", "yes":
-		a.enabled = !demo
+		a.enabled = true
+	default:
+		// Quien lo apaga sigue apagado aunque luego borre la variable.
+		if on {
+			_, _ = a.setKV(kvDefault, "off")
+		}
 	}
 	return a
+}
+
+// defaultOn dice si se envía cuando no hay NETPULSE_TELEMETRY. Se decide una
+// vez, en el primer arranque: solo si ya había id, es decir, si una versión
+// anterior ya lo enviaba. Se guarda porque una instalación nueva que lo encienda
+// y luego quite la variable también tiene id, y debe volver a quedar apagada.
+func (a *Agent) defaultOn() bool {
+	v, err := a.getKV(kvDefault)
+	if err != nil {
+		return false
+	}
+	if v == "" {
+		id, err := a.getKV(kvInstallID)
+		if err != nil {
+			return false
+		}
+		v = "off"
+		if id != "" {
+			v = "on"
+		}
+		if _, err := a.setKV(kvDefault, v); err != nil {
+			return false
+		}
+	}
+	return v == "on"
+}
+
+// getKV devuelve el valor guardado, o "" si no existe.
+func (a *Agent) getKV(key string) (string, error) {
+	var v string
+	err := a.db.QueryRow("SELECT value FROM kv WHERE key = ?", key).Scan(&v)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return v, err
 }
 
 // Enabled indica si el aviso está activo.
@@ -83,13 +132,9 @@ func randomID() (string, error) {
 
 // installID devuelve el id de instalación, creándolo (una vez) si no existe.
 func (a *Agent) installID() (string, error) {
-	var v string
-	err := a.db.QueryRow("SELECT value FROM kv WHERE key = ?", kvInstallID).Scan(&v)
-	if err == nil && v != "" {
-		return v, nil
-	}
-	if err != nil && err != sql.ErrNoRows {
-		return "", err
+	v, err := a.getKV(kvInstallID)
+	if err != nil || v != "" {
+		return v, err
 	}
 	id, idErr := a.newID()
 	if idErr != nil {

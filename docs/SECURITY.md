@@ -74,11 +74,13 @@ database per unit. SNMP is never used to change a device.
 
 - Polling is read-only. Every write needs an explicit request from an admin
   session or an admin-scoped token.
-- NetPulse needs no cloud account and sends no telemetry unless you turn it on.
-  With `NETPULSE_TELEMETRY=1` the server sends a request once a day to
-  `netpulse.cloudless.club` with a random installation id, the version, and the
-  OS and architecture. It was on by default up to 2.62.0, where
-  `NETPULSE_TELEMETRY=0` turns it off.
+- NetPulse needs no cloud account.
+- The daily instance count is off in new installations. When it is on, the
+  server sends a request once a day to `netpulse.cloudless.club` with a random
+  installation id, the version, and the OS and architecture. It was on by default
+  up to 2.62.0, and **an installation that was already sending it keeps sending
+  it after an update**. `NETPULSE_TELEMETRY=0` turns it off for good, and
+  `NETPULSE_TELEMETRY=1` turns it on.
 - Besides the units you configure, NetPulse connects on its own to:
   - `netpulse.cloudless.club`, every 6 hours, for the announcements shown in the
     panel. Nothing about the installation is sent.
