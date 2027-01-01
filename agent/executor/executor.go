@@ -348,7 +348,7 @@ var allowlist = map[string]opSpec{
 	// abren puerto (AdGuard :3000, Tailscale, OpenVPN...): si el servicio no
 	// levanta, esta op falla → el executor revierte staged.
 	// Se hace en Go (no shell) para no depender de nc, que no siempre está en
-	// OpenWrt stock. Reintenta durante tcpCheckBudget (10 s por defecto) cada
+	// OpenWrt stock. Reintenta durante tcpCheckBudget (60 s por defecto) cada
 	// tcpCheckRetry: un servicio puede tardar unos segundos en abrir puerto
 	// tras `service start` (AdGuard, Tailscale...).
 	"tcp_check": {
@@ -438,9 +438,12 @@ var allowlist = map[string]opSpec{
 }
 
 // tcpCheckBudget / tcpCheckRetry controlan los reintentos del Kind tcp_check.
+// AdGuard Home abre la UI en segundos, pero en un MT7621 tarda de 13 a 20 s en
+// abrir el DNS. En cuanto el puerto contesta se sigue, así que el margen solo
+// lo agota un servicio que no arranca.
 // Son vars de paquete (no const) para poder acortarlos en tests.
 var (
-	tcpCheckBudget = 10 * time.Second
+	tcpCheckBudget = 60 * time.Second
 	tcpCheckRetry  = 500 * time.Millisecond
 )
 
