@@ -1831,6 +1831,10 @@ func ParseBridgeFdbSplit(out string) (wired, wirelessSide map[string]string) {
 // del puerto dice dónde entra la trama sin etiquetar, no en qué VLAN vive el
 // cliente.
 //
+// A MAC learned in more than one VLAN (a trunked host, a client that just
+// changed segment) is left out of vlans: the table order is not a reason to
+// prefer one, and "unknown" is better than a VLAN that flips between polls.
+//
 // Las secciones pueden venir con el nombre del bridge detrás de la marca
 // ("==PORTS==br_switch", un bridge por segmento). Sin sufijo se asume una sola
 // tabla, que es lo que emite un agente viejo.
@@ -1838,6 +1842,7 @@ func ParseBridgeFdbVlans(out string) (wired, wirelessSide map[string]string, vla
 	wired = map[string]string{}
 	wirelessSide = map[string]string{}
 	vlans = map[string]int{}
+	ambiguous := map[string]bool{} // MACs seen in more than one VLAN
 	// bridge → port_no → ifname. La clave "" cubre la salida sin sufijo.
 	portNames := map[string]map[string]string{}
 	bridge := ""
@@ -1887,6 +1892,9 @@ func ParseBridgeFdbVlans(out string) (wired, wirelessSide map[string]string, vla
 			mac = strings.ToUpper(mac)
 			if len(p) >= 3 {
 				if vid, err := strconv.Atoi(p[2]); err == nil && vid > 0 {
+					if prev, seen := vlans[mac]; seen && prev != vid {
+						ambiguous[mac] = true
+					}
 					vlans[mac] = vid
 				}
 			}
@@ -1897,6 +1905,9 @@ func ParseBridgeFdbVlans(out string) (wired, wirelessSide map[string]string, vla
 				wirelessSide[mac] = port
 			}
 		}
+	}
+	for mac := range ambiguous {
+		delete(vlans, mac)
 	}
 	return wired, wirelessSide, vlans
 }
