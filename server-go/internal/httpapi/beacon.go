@@ -200,6 +200,9 @@ type beaconCandidate struct {
 // beaconCandidateTTL: un anuncio sin refresco caduca a los 10 min.
 const beaconCandidateTTL = 10 * time.Minute
 
+// beaconCandidateMax: tope de candidatos guardados a la vez.
+const beaconCandidateMax = 256
+
 // beaconLinkSpeed traduce el código de link a la etiqueta de velocidad del
 // resto de la app (0 = down).
 var beaconLinkSpeed = map[int]string{
@@ -732,6 +735,12 @@ func (s *server) recordBeaconCandidate(src string, p beaconPacket) {
 	if s.beaconCand == nil {
 		s.beaconCand = map[string]beaconCandidate{}
 	}
+	if _, known := s.beaconCand[src]; !known && len(s.beaconCand) >= beaconCandidateMax {
+		s.purgeBeaconCandidates(time.Now())
+		if len(s.beaconCand) >= beaconCandidateMax {
+			return
+		}
+	}
 	s.beaconCand[src] = beaconCandidate{
 		IP: src, Dev: p.Dev, Fw: p.Fw, Ports: len(p.Ports),
 		LastSeen: time.Now().Unix(),
@@ -745,17 +754,22 @@ func (s *server) dropBeaconCandidate(src string) {
 	delete(s.beaconCand, src)
 }
 
+// purgeBeaconCandidates borra los caducados. Requiere beaconCandMu.
+func (s *server) purgeBeaconCandidates(now time.Time) {
+	for ip, c := range s.beaconCand {
+		if now.Sub(time.Unix(c.LastSeen, 0)) > beaconCandidateTTL {
+			delete(s.beaconCand, ip)
+		}
+	}
+}
+
 // beaconCandidates lista los candidatos vivos (TTL), ordenados por IP.
 func (s *server) beaconCandidates() []beaconCandidate {
 	s.beaconCandMu.Lock()
 	defer s.beaconCandMu.Unlock()
 	out := []beaconCandidate{}
-	now := time.Now()
-	for ip, c := range s.beaconCand {
-		if now.Sub(time.Unix(c.LastSeen, 0)) > beaconCandidateTTL {
-			delete(s.beaconCand, ip)
-			continue
-		}
+	s.purgeBeaconCandidates(time.Now())
+	for _, c := range s.beaconCand {
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].IP < out[j].IP })
