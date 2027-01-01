@@ -98,3 +98,31 @@ func TestResolveApNodes(t *testing.T) {
 		t.Fatalf("cliente sin apBssid: %+v", d)
 	}
 }
+
+// La atribución que comparten el overview, el detalle de router y /api/devices
+// resuelve el apBssid contra los nodos que infiere en ese mismo pase.
+func TestAttributeDevicesResolvesApNode(t *testing.T) {
+	l := NewLive(nil, nil, nil, nil)
+	ap := macaddr.MustParse("74:AC:B9:00:00:22")
+	wired := macaddr.MustParse("A8:BB:CC:DD:EE:01")
+	station := macaddr.MustParse("A8:BB:CC:DD:EE:02")
+	polled := map[string]*routerPolled{
+		"gw": {
+			cfg:      RouterConfig{ID: "gw", Name: "Gateway", IsGateway: true},
+			fdb:      map[macaddr.MAC]string{ap: "lan1", wired: "lan1"},
+			lldp:     []LldpNeighbor{{Port: "lan1", ChassisMac: ap, Chassis: "AP Salón"}},
+			wireless: map[macaddr.MAC]WirelessClient{station: {SignalDbm: -60, Band: "5 GHz", ApBssid: ap.String()}},
+		},
+	}
+
+	built, _ := l.attributeDeviceSet(polled, "gw", 1000)
+	for _, d := range built.devices {
+		if d.MAC == station {
+			if d.ApID != "dist-gw-lan1" || d.ApName != "AP Salón" {
+				t.Fatalf("estación: %+v, esperaba el nodo dist-gw-lan1 (AP Salón)", d)
+			}
+			return
+		}
+	}
+	t.Fatalf("la estación no aparece en devices: %+v", built.devices)
+}

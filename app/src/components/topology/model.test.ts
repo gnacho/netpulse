@@ -118,7 +118,7 @@ test('sin módem propio el modelo no cambia respecto a hoy', () => {
 // ---------------------------------------------------------------------------
 // #2457: `buildTopologyModel` es la función de la que cuelga toda vista de
 // topología y no tenía más red que los dos casos del módem de arriba. Los
-// tests de Go cubren `BuildTopoSemantics`, que es el contrato, pero se paran
+// tests de Go cubren `buildTopoSemantics`, que es el contrato, pero se paran
 // ahí: lo que el navegador hace DESPUÉS con ese contrato (qué nodos nacen,
 // dónde cae Internet, cómo se reparten las unidades, qué peers desbordan y
 // con qué tipo sale cada enlace) no lo miraba nadie.

@@ -132,7 +132,7 @@ func TestClaimSwitchFdbClientsNoReclamaEnUplink(t *testing.T) {
 		{MAC: macaddr.MustParse("AA:00:00:00:00:11"), ID: "d-aa11", RouterID: "sw-up", Band: "cable"},
 		{MAC: macaddr.MustParse("E8:FF:1E:00:00:22"), ID: "d-e822", RouterID: "gw", Band: "cable"},
 	}
-	claimSwitchFdbClients(polled, devices, nil, "gw", nil, nil, nil)
+	claimSwitchFdbClients(polled, devices, nil, "gw", nil)
 	if devices[1].AttachTo != "" {
 		t.Fatalf("el switch reclamo un equipo del uplink: attach=%q", devices[1].AttachTo)
 	}

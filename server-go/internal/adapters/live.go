@@ -87,13 +87,29 @@ func pickGateway(routers []RouterConfig) *RouterConfig {
 	return nil
 }
 
+// gatewayID devuelve el id del gateway, o "" si no hay ninguno.
+func gatewayID(gw *RouterConfig) string {
+	if gw == nil {
+		return ""
+	}
+	return gw.ID
+}
+
+// polledIDs: los ids de las unidades sondeadas (sin entradas nil), ordenados.
+func polledIDs(polled map[string]*routerPolled) []string {
+	ids := make([]string, 0, len(polled))
+	for id, p := range polled {
+		if p != nil {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
 // pickGatewayCfg: same logic as pickGateway but from polled router configs.
 func pickGatewayCfg(polled map[string]*routerPolled) *RouterConfig {
-	ids := make([]string, 0, len(polled))
-	for id := range polled {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
+	ids := polledIDs(polled)
 	for _, id := range ids {
 		if polled[id].cfg.IsGateway {
 			return &polled[id].cfg
@@ -4430,11 +4446,7 @@ func (l *Live) buildDevices(polled map[string]*routerPolled, wanPort string) []D
 	l.mu.Lock()
 	gw := l.gatewayCfg
 	l.mu.Unlock()
-	gwID := ""
-	if gw != nil {
-		gwID = gw.ID
-	}
-	return l.buildDeviceSet(polled, gwID, wanPort).devices
+	return l.buildDeviceSet(polled, gatewayID(gw), wanPort).devices
 }
 
 // buildDeviceSet construye los dispositivos del tick y recoge las MACs que sus
@@ -5766,27 +5778,9 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 		l.mu.Unlock()
 		routerList = append(routerList, router)
 	}
-	// #656/#678: refrescar la memo sticky ANTES de buildDevices (su paso 5 la
-	// usa para atribuir al satélite los dispositivos callados) y usarla también
-	// como overlay de inferTopology (puerto/attachTo).
-	nowMs := time.Now().UnixMilli()
-	memo := l.updateFdbMemo(polled, nowMs)
-	// #1485: buildDevices necesita la boca WAN (ARP del primer salto del
-	// enlace); sale del estado WAN del propio sondeo del gateway.
-	wanPort := ""
-	if gw != nil {
-		if gp := polled[gw.ID]; gp != nil {
-			wanPort = gp.wanInfo.Port
-		}
-	}
-	gwID := ""
-	if gw != nil {
-		gwID = gw.ID
-	}
-	built := l.buildDeviceSet(polled, gwID, wanPort)
-	stickyPolled := overlayStickyFdb(polled, memo, nowMs)
-	devices, distNodes := inferTopology(stickyPolled, built.devices)
-	resolveApNodes(devices, distNodes)
+	gwID := gatewayID(gw)
+	built, distNodes := l.attributeDeviceSet(polled, gwID, time.Now().UnixMilli())
+	devices := built.devices
 	// Capa 2 manual (issue #142): overrides de topología tras el autodiscover.
 	// Sin BD (tests/demo) → no-op.
 	var overrides []TopologyOverride
@@ -5910,33 +5904,17 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 		}
 	}
 	// #1279: uplinks resueltos por LLDP (regla de puerto raíz); mandan sobre
-	// la evidencia FDB/device en BuildTopoSemantics. Se calcula ANTES que la
+	// la evidencia FDB/device en buildTopoSemantics. Se calcula ANTES que la
 	// FDB para sembrar profundidades: un switch core cuya MAC de chasis nadie
 	// aprende no tiene candidato padre por FDB y, sin semilla, su profundidad
 	// queda desconocida y las unidades cableadas en él caen al gateway.
 	lldpEvidence := fleetLldpEvidence(polled, gwID)
-	seedDepth := map[string]int{}
-	{
-		seedDepth[gwID] = 0
-		for pass := 0; pass <= len(lldpEvidence); pass++ {
-			changed := false
-			for child, ev := range lldpEvidence {
-				if d, ok := seedDepth[ev.parent]; ok {
-					if _, has := seedDepth[child]; !has || seedDepth[child] > d+1 {
-						seedDepth[child] = d + 1
-						changed = true
-					}
-				}
-			}
-			if !changed {
-				break
-			}
-		}
-	}
+	seedDepth := uplinkDepths(gwID, polledIDs(polled), lldpEvidence)
 	fdbEvidence := fleetFdbEvidence(polled, gwID, registeredMacs, seedDepth)
 	// #1321: los attaches manuales (#142) cuya MAC es la bridge de una unidad
 	// de flota fijan su uplink por encima de toda inferencia.
 	overrideUplinks := fleetOverrideEvidence(overrides, routerList)
+	uplinks, uplinkSrc := mergeUplinks(gwID, fdbEvidence, lldpEvidence, overrideUplinks)
 	wan := l.defaultWan(gw)
 	for _, r := range routerList {
 		if r.ID == gwID && r.Status == "offline" {
@@ -5983,7 +5961,7 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	// en un puerto no-raíz cuelgan físicamente de él (switches SNMP externos
 	// de #1137 incluidos). Antes de la semántica: los blobs del gateway que
 	// queden vacíos los absorbe después #1374 sin dejar huérfanos.
-	claimSwitchFdbClients(polled, devices, distNodes, gwID, fdbEvidence, lldpEvidence, overrideUplinks)
+	claimSwitchFdbClients(polled, devices, distNodes, gwID, uplinks)
 	// Facet fold (NETPULSE-ONE-LEGION): an agent row the fleet declared
 	// facet of an existing device is not a box - it drops out of the
 	// canvas and the overview's router list, and the parent device
@@ -6004,7 +5982,7 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 		}
 		return w.Items, len(w.Items), true
 	})
-	topo := BuildTopoSemantics(routerList, devices, wgStats, distNodes, wan.Gateway, fdbEvidence, lldpEvidence, overrideUplinks) // SPEC-65 D65-3 + #1042/#1051/#1279/#1321
+	topo := buildTopoSemantics(routerList, devices, wgStats, distNodes, wan.Gateway, uplinks, uplinkSrc) // SPEC-65 D65-3 + #1042/#1051/#1279/#1321
 	// #1374: retirar de la lista que ve el frontend los distnodes absorbidos
 	// como sombra de un switch gestionado. Slice NUEVO: filtrar in situ
 	// reescribe el backing array compartido y duplica el último (#1378).
@@ -6023,18 +6001,8 @@ func (l *Live) buildOverview(ctx context.Context) (*Overview, error) {
 	}
 	fillUplinkSpeeds(polled, distNodes, topo.Links)
 	fillWiredSpeeds(polled, distNodes, topo.Links) // #1384
-	// #1429/#1471: la boca del hijo sale de la evidencia que resolvió el
-	// enlace, sea FDB o LLDP (el vecino LLDP guarda el puerto local). Misma
-	// precedencia que BuildTopoSemantics al construir el enlace: LLDP manda y
-	// la FDB rellena los huecos.
-	childEvidence := make(map[string]topoParent, len(fdbEvidence)+len(lldpEvidence))
-	for id, ev := range fdbEvidence {
-		childEvidence[id] = ev
-	}
-	for id, ev := range lldpEvidence {
-		childEvidence[id] = ev
-	}
-	fillUplinkSpeedsFromChild(polled, childEvidence, topo.Links)
+	// #1429/#1471: la boca del hijo sale de los uplinks ya fusionados.
+	fillUplinkSpeedsFromChild(polled, uplinks, topo.Links)
 	// #2450: señales de las subnotas WAN y WiFi, que hasta ahora salían a 100
 	// fijo porque computeHealth no recibía nada con lo que juzgarlas. Los
 	// "known" se leen del polled del gateway y NO del WAN ya montado: ahí el
@@ -6472,14 +6440,14 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 		return out
 	}
 	clients := []Device{}
-	detDevices, detDists := inferTopology(polledAll, l.buildDevices(polledAll, ""))
-	resolveApNodes(detDevices, detDists)
+	built, _ := l.attributeDeviceSet(polledAll, gatewayID(gw), time.Now().UnixMilli())
+	detDevices := built.devices
 	// #954: first/last seen también en los clientes del detalle del router.
 	// #1818: mismo gate de permanencia que el overview.
 	detDevices = l.settleTransient(detDevices, time.Now().UnixMilli())
 	l.applyDeviceSeen(detDevices)
 	for _, d := range detDevices {
-		if d.RouterID == id {
+		if d.RouterID == id && !d.WanSide {
 			clients = append(clients, d)
 		}
 	}
@@ -6647,6 +6615,35 @@ func (l *Live) latencySpark24h(routerID string) []float64 {
 	return out
 }
 
+// attributeDeviceSet atribuye los dispositivos de un sondeo: memo sticky de la
+// FDB, deviceBuild completo (devices, excluded y purgeable para purgar
+// device_seen y filtrar fantasmas en el mismo pase) y topología inferida. El
+// overview, el detalle de router y /api/devices pasan por aquí para atribuir
+// igual.
+//
+//   - #656/#678: la memo sticky se refresca ANTES de buildDevices (su paso 5
+//     la usa para atribuir al satélite los dispositivos callados) y sirve
+//     también de overlay de inferTopology (puerto/attachTo).
+//   - #1485: buildDevices necesita la boca WAN del gateway (ARP del primer
+//     salto del enlace); sin ella la ONT bridged sale como cliente cableado.
+//   - #2570: con los nodos ya inferidos, el apBssid de cada estación se
+//     resuelve al id y nombre de su AP.
+//
+// gwID lo fija quien llama, con la misma lectura del gateway que usa para el
+// resto del tick: un SetRouters entre medias podría cambiar l.gatewayCfg.
+func (l *Live) attributeDeviceSet(polled map[string]*routerPolled, gwID string, nowMs int64) (deviceBuild, []DistributionNode) {
+	memo := l.updateFdbMemo(polled, nowMs)
+	wanPort := ""
+	if gp := polled[gwID]; gp != nil {
+		wanPort = gp.wanInfo.Port
+	}
+	built := l.buildDeviceSet(polled, gwID, wanPort)
+	var dists []DistributionNode
+	built.devices, dists = inferTopology(overlayStickyFdb(polled, memo, nowMs), built.devices)
+	resolveApNodes(built.devices, dists)
+	return built, dists
+}
+
 // attributedDevices builds the device list with everything that decides who
 // a device belongs to and whether it is online: inference over the sticky
 // FDB overlay, then the Proxmox and UniFi seals. The seals are not optional
@@ -6655,31 +6652,12 @@ func (l *Live) latencySpark24h(routerID string) []float64 {
 func (l *Live) attributedDevices() []Device {
 	l.mu.Lock()
 	polled := cloneLastPolled(l.lastPolled)
-	gwCfg := l.gatewayCfg
+	gw := l.gatewayCfg
 	l.mu.Unlock()
-	// #656/#678: memo sticky fresca ANTES de buildDevices (atribución) y como
-	// overlay de inferTopology (paridad con el overview), ANTES del sellado PVE
-	// (que sobreescribe attachTo con ground truth del cluster).
-	detailNowMs := time.Now().UnixMilli()
-	detailMemo := l.updateFdbMemo(polled, detailNowMs)
-	// #1485 también en el detalle: sin la boca WAN, el bloque de ARP WAN-side
-	// no sella WanSide y /api/devices discrepa del overview (la ONT bridged
-	// vuelve como cliente cableado del gateway y el mapa pierde el chip del
-	// peer WAN). Misma resolución que en buildOverview.
-	detailWanPort := ""
-	detailGwID := ""
-	if gwCfg != nil {
-		detailGwID = gwCfg.ID
-		if gp := polled[gwCfg.ID]; gp != nil {
-			detailWanPort = gp.wanInfo.Port
-		}
-	}
-	built := l.buildDeviceSet(polled, detailGwID, detailWanPort)
-	devices, detailDists := inferTopology(
-		overlayStickyFdb(polled, detailMemo, detailNowMs),
-		built.devices,
-	)
-	resolveApNodes(devices, detailDists)
+	// #656/#678: misma atribución que el overview, ANTES del sellado PVE (que
+	// sobreescribe attachTo con ground truth del cluster).
+	built, _ := l.attributeDeviceSet(polled, gatewayID(gw), time.Now().UnixMilli())
+	devices := built.devices
 	// #1292: lápidas fuera de la lista del detalle (la fuente viva puede
 	// seguir emitiendo la MAC borrada).
 	devices = l.filterTombstoned(devices)

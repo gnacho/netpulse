@@ -30,6 +30,18 @@ func newTestPool(t *testing.T) *SSHPool {
 	}
 }
 
+// noSSHPool devuelve un pool cuyo dial siempre falla, para tests que montan
+// un Live sin hablar con routers reales.
+func noSSHPool() *SSHPool {
+	return &SSHPool{
+		conns: map[string]*sshConn{},
+		creds: map[string]sshCred{},
+		dialTCP: func(string, string, *ssh.ClientConfig) (*ssh.Client, error) {
+			return nil, errors.New("sin ssh en test")
+		},
+	}
+}
+
 func TestSSHPoolClosedRejectsDial(t *testing.T) {
 	pool := newTestPool(t)
 	pool.Close()
