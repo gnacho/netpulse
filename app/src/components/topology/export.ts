@@ -147,7 +147,6 @@ export function buildStandaloneSvg(svg: SVGSVGElement): string {
 /** Rasteriza un SVG autonomo a PNG (2x para que el texto salga nitido). */
 export function svgToPngBlob(svgText: string, scale = 2): Promise<Blob | null> {
   return new Promise((resolve) => {
-    const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' }))
     const img = new Image()
     img.onload = () => {
       const canvas = document.createElement('canvas')
@@ -160,19 +159,16 @@ export function svgToPngBlob(svgText: string, scale = 2): Promise<Blob | null> {
       canvas.height = Math.round(h * scale)
       const ctx = canvas.getContext('2d')
       if (!ctx) {
-        URL.revokeObjectURL(url)
         resolve(null)
         return
       }
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-      URL.revokeObjectURL(url)
       canvas.toBlob((blob) => resolve(blob), 'image/png')
     }
-    img.onerror = () => {
-      URL.revokeObjectURL(url)
-      resolve(null)
-    }
-    img.src = url
+    img.onerror = () => resolve(null)
+    // data: y no blob:, porque la CSP del servidor solo admite img-src 'self'
+    // data: y el navegador bloqueaba la carga (#2594).
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`
   })
 }
 
