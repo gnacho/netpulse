@@ -3947,6 +3947,11 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "topology-fullscreen": {
+        "title": "O mapa em ecrã inteiro",
+        "body": "Um botão junto aos controlos de zoom faz o mapa da topologia ocupar toda a janela, no computador e no telemóvel. A pesquisa, os filtros e a seleção ficam como estavam. Prima-o outra vez ou prima Esc para voltar.",
+        "caption": "O mapa ocupa a janela e volta ao seu lugar."
+      },
       "rack-problems": {
         "title": "O rack diz o que não bate certo",
         "body": "Um painel de problemas no rack lista os equipamentos que se sobrepõem ou não cabem, os cabos numa porta ou equipamento que já não existe e as diferenças entre os cabos desenhados e as ligações que o NetPulse deteta. Clique numa entrada para realçar o equipamento ou o cabo. A entrada desaparece quando o problema é corrigido.",

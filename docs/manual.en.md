@@ -293,7 +293,7 @@ The map is built from the bridge FDB (for wired clients), LLDP when available (t
 ### Procedure: use the topology map
 
 1. Open **Topology**.
-2. Use the zoom controls (**Zoom in / Zoom out / Reset view**) and drag to move the canvas.
+2. Use the zoom controls (**Zoom in / Zoom out / Reset view**) and drag to move the canvas. **Full screen** makes the map fill the window; press it again or press Esc to go back.
 3. Toggle **Labels** (names) and **Flow** (packet animation) as needed.
 4. Hover a node or link to see details; click to open the record.
 5. Use the **links table** to list all connections and locate a specific one.
