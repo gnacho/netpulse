@@ -5,18 +5,25 @@
 # Usage:
 #   SDK_DIR="$(download_verified_sdk "$SDK_DIR_URL" "$WORK_DIR")" || exit 1
 
+# The mirror drops long transfers now and then (#2646). Retry, and give up on
+# a connection below 100 KB/s for a minute instead of waiting on it for hours.
+sdk_curl() {
+  curl -fsSL --retry 5 --retry-all-errors --retry-delay "${SDK_RETRY_DELAY:-15}" \
+    --connect-timeout 30 --speed-limit 102400 --speed-time 60 "$@"
+}
+
 download_verified_sdk() {
   local dir_url="$1"
   local work_dir="$2"
   local name sums line sdk_path
 
   sums="$work_dir/sha256sums"
-  if ! curl -fsSL "${dir_url}sha256sums" -o "$sums"; then
+  if ! sdk_curl "${dir_url}sha256sums" -o "$sums"; then
     echo "ERROR: no sha256sums under ${dir_url}" >&2
     return 1
   fi
 
-  name="$(curl -fsSL "$dir_url" 2>/dev/null | grep -o 'openwrt-sdk-[^"]*\.tar\.zst' | head -1 || true)"
+  name="$(sdk_curl "$dir_url" 2>/dev/null | grep -o 'openwrt-sdk-[^"]*\.tar\.zst' | head -1 || true)"
   if [ -z "$name" ]; then
     echo "ERROR: SDK not found under ${dir_url}" >&2
     return 1
@@ -41,7 +48,7 @@ download_verified_sdk() {
   echo "  SDK: ${dir_url}${name}" >&2
 
   sdk_path="$work_dir/$name"
-  if ! curl -fsSL "${dir_url}${name}" -o "$sdk_path"; then
+  if ! sdk_curl "${dir_url}${name}" -o "$sdk_path"; then
     echo "ERROR: could not download ${name}" >&2
     return 1
   fi
