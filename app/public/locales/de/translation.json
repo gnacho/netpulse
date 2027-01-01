@@ -2013,6 +2013,8 @@
     "refreshNow": "Jetzt aktualisieren",
     "refreshing": "Wird aktualisiert…",
     "resetView": "Ansicht zentrieren und zurücksetzen",
+    "fullscreen": "Vollbild",
+    "exitFullscreen": "Vollbild beenden",
     "export": {
       "button": "Exportieren",
       "title": "Karte exportieren",

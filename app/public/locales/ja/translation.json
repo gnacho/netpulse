@@ -1996,6 +1996,8 @@
     "refreshNow": "今すぐ更新",
     "refreshing": "更新中…",
     "resetView": "中央に戻して表示をリセット",
+    "fullscreen": "全画面表示",
+    "exitFullscreen": "全画面表示を終了",
     "export": {
       "button": "エクスポート",
       "title": "マップをエクスポート",

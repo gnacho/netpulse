@@ -378,6 +378,8 @@
     "refreshNow": "立即刷新",
     "refreshing": "刷新中…",
     "resetView": "居中并重置视图",
+    "fullscreen": "全屏",
+    "exitFullscreen": "退出全屏",
     "export": {
       "button": "导出",
       "title": "导出地图",
