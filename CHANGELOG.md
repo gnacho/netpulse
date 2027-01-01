@@ -10,6 +10,15 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 ### Added
 - The rack canvas can be exported and imported as a portable JSON file (#2590). The export carries racks, mounts, cables and device profiles with a schema version. A redacted variant replaces MAC addresses, labels and locations with placeholders so a design can be shared. The import validates the whole result before writing (overlaps, unknown ports, cable capacity), has a dry run that reports what would change, can merge with or replace the current canvas, and saves a backup of the previous canvas in the data directory first.
 - The rack elevation can be exported as an SVG or PNG image from the Rack toolbar (#2591). The dialog picks the current rack or all of them, dark or light theme, cable labels on or off, and has a redacted variant that hides labels and locations. The SVG comes from `GET /api/racks/elevation.svg` and the PNG is rendered in the browser at twice the resolution from that same SVG.
+- A Problems panel on the rack canvas lists what is wrong or contradictory: mounts that overlap or do not fit, cables on a port or device that is gone, stored ports that do not match the ones the device reports, cables that contradict what is detected, detected links with no cable drawn, and manual cables that detection does not confirm. Each entry highlights the mount or cable (#2592).
+- The workloads panel of a Kubernetes node shows the role of the node and whether it is ready, when the agent reports them (#2589).
+
+### Changed
+- The uplink of each unit is worked out once from manual attachments, LLDP and FDB, and the map, the unit detail and the client list all use that result. A stale manual attachment can no longer leave two units hanging from each other (#2578).
+
+### Fixed
+- The PNG export of the topology works again. The browser blocked the image because of the content security policy (#2594).
+- AdGuard Home in standard mode counts and lists its clients, up to the 100 that AdGuard Home reports. The counter was always 0 and the list empty (#2596).
 
 ## [2.62.0] - 2026-12-28
 

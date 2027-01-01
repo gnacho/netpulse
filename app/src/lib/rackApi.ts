@@ -60,6 +60,22 @@ export interface ProfileDTO {
   ports: ProfilePortDTO[]
 }
 
+/** #2592: problema detectado en el servidor (rack.FindProblems). */
+export interface RackProblemDTO {
+  kind:
+    | 'mount_out_of_rack'
+    | 'mount_overlap'
+    | 'cable_missing_mount'
+    | 'cable_missing_port'
+    | 'cable_conflict'
+    | 'cable_unconfirmed'
+    | 'link_undeclared'
+  mount_id?: string
+  other_mount_id?: string
+  cable_id?: string
+  port?: string
+}
+
 export interface RackBundle {
   racks: RackDTO[]
   mounts: MountDTO[]
@@ -67,6 +83,7 @@ export interface RackBundle {
   profiles: ProfileDTO[]
   /** estado de auditoría por cable: confirmed | manual-only | detected */
   audit: Record<string, string>
+  problems?: RackProblemDTO[]
 }
 
 async function req<T>(input: string, init?: RequestInit): Promise<T> {

@@ -3866,6 +3866,18 @@
     "staleClean": "Pulisci le porte",
     "staleCleaned": "{{count}} porte obsolete rimosse dal profilo",
     "staleNothing": "Non c'è nessuna porta da pulire",
+    "problems": {
+      "title": "Problemi",
+      "mount_out_of_rack": "{{a}} non entra nel suo rack",
+      "mount_overlap": "{{a}} e {{b}} si sovrappongono",
+      "cable_missing_mount": "Un cavo porta a un dispositivo che non è più montato",
+      "cable_missing_port": "{{a}} ha un cavo sulla porta {{port}}, che non è nel suo profilo",
+      "cable_conflict": "La porta {{port}} di {{a}} è cablata a un altro dispositivo, ma lì viene rilevato {{b}}",
+      "cable_unconfirmed": "Il rilevamento non conferma il cavo tra {{a}} e {{b}}",
+      "link_undeclared": "{{a}} e {{b}} sono collegati, ma non c'è nessun cavo disegnato",
+      "ports_gone": "{{a}}: porte del profilo che il dispositivo non riporta più ({{ports}})",
+      "ports_new": "{{a}}: porte riportate dal dispositivo che non sono nel profilo ({{ports}})"
+    },
     "export": "Esporta",
     "exportTitle": "Esporta rack",
     "exportRedact": "Nascondi i dati privati",

@@ -3866,6 +3866,18 @@
     "staleClean": "Clean up ports",
     "staleCleaned": "{{count}} stale ports removed from the profile",
     "staleNothing": "No ports can be cleaned up",
+    "problems": {
+      "title": "Problems",
+      "mount_out_of_rack": "{{a}} does not fit in its rack",
+      "mount_overlap": "{{a}} and {{b}} overlap",
+      "cable_missing_mount": "A cable points to a device that is no longer mounted",
+      "cable_missing_port": "{{a}} has a cable on port {{port}}, which is not in its profile",
+      "cable_conflict": "Port {{port}} of {{a}} is cabled to another device, but {{b}} is detected there",
+      "cable_unconfirmed": "The cable between {{a}} and {{b}} is not confirmed by detection",
+      "link_undeclared": "{{a}} and {{b}} are connected, but no cable is drawn",
+      "ports_gone": "{{a}}: ports in the profile that the device no longer reports ({{ports}})",
+      "ports_new": "{{a}}: ports the device reports that are not in its profile ({{ports}})"
+    },
     "export": "Export",
     "exportTitle": "Export rack",
     "exportRedact": "Redact private details",

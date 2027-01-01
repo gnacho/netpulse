@@ -36,6 +36,8 @@ import type { CableVisibility, GhostState } from '@/components/rack/types'
 import { findSlot, type Footprint } from '@/lib/rackGeometry'
 import { FACEPLATES, getFaceplate, layoutPhysicalPorts, seedPorts, suggestFaceplate, type RackPortKind } from '@/lib/rackFaceplates'
 import { computeStalePorts } from '@/lib/rackStale'
+import { computeRackProblems, type RackProblem } from '@/lib/rackProblems'
+import { ProblemsPanel } from '@/components/rack/ProblemsPanel'
 import * as api from '@/lib/rackApi'
 import type { CableDTO, MountDTO, ProfileDTO, RackDTO } from '@/lib/rackApi'
 import type { Router } from '@/data/types'
@@ -51,6 +53,7 @@ interface Working {
   cables: CableDTO[]
   profiles: Map<string, ProfileDTO>
   audit: Record<string, string>
+  problems: api.RackProblemDTO[]
 }
 
 let localSeq = 0
@@ -88,7 +91,7 @@ function RackCanvas() {
   const auth = useAuth()
   const isAdmin = auth?.role === 'admin'
 
-  const [working, setWorking] = useState<Working>({ racks: [], mounts: [], cables: [], profiles: new Map(), audit: {} })
+  const [working, setWorking] = useState<Working>({ racks: [], mounts: [], cables: [], profiles: new Map(), audit: {}, problems: [] })
 
   const labelMacs = useMemo(() => {
     const out = new Set<string>()
@@ -342,6 +345,7 @@ function RackCanvas() {
       cables: b.cables,
       profiles: new Map(b.profiles.map((p) => [p.mac, p])),
       audit: b.audit ?? {},
+      problems: b.problems ?? [],
     })
     setNewMountIds(new Set())
     setMovedMountIds(new Set())
@@ -512,6 +516,40 @@ function RackCanvas() {
     }
   }, [stalePorts, working.profiles, reload, t])
 
+  const mountName = (m: MountDTO) =>
+    m.label ||
+    deviceByMac.get(m.device_mac?.toUpperCase() ?? '')?.name ||
+    routerNameByMac.get(m.device_mac?.toUpperCase() ?? '') ||
+    ''
+
+  // #2592: panel de problemas.
+  const problems = useMemo(
+    () =>
+      computeRackProblems({
+        server: working.problems,
+        mounts: working.mounts,
+        cables: working.cables,
+        movedMountIds,
+        profiles: working.profiles,
+        liveByMac: livePhysicalPorts,
+      }),
+    [working, movedMountIds, livePhysicalPorts],
+  )
+  const problemMountName = (id?: string) => {
+    const m = id ? mountById.get(id) : undefined
+    return m ? mountName(m) || t(plateFor(m).nameKey) : ''
+  }
+  // Un cable roto no se puede pintar (le falta una boca): se marca también su
+  // montaje. Si no, con el cable basta.
+  const selectProblem = (p: RackProblem) => {
+    const drawable = p.cableId !== undefined && !p.kind.startsWith('cable_missing')
+    setSelectedCableId(p.cableId ?? null)
+    setSelectedMountId(drawable ? null : p.mountId ?? null)
+    const rackId = p.mountId ? mountById.get(p.mountId)?.rack_id : undefined
+    if (rackId) setActiveRackId(rackId)
+    fitCanvas()
+  }
+
   // --- Nodos ---
   useEffect(() => {
     if (!loaded) return
@@ -558,11 +596,7 @@ function RackCanvas() {
             label: p.label ?? (m.device_mac ? portLabels.get(m.device_mac.toUpperCase())?.[p.id] : undefined),
           })),
           mountId: m.id,
-          label:
-            m.label ||
-            deviceByMac.get(m.device_mac?.toUpperCase() ?? '')?.name ||
-            routerNameByMac.get(m.device_mac?.toUpperCase() ?? '') ||
-            '',
+          label: mountName(m),
           color: m.device_mac ? working.profiles.get(m.device_mac)?.color || undefined : undefined,
           status: statusFor(m),
           selected: selectedMountId === m.id,
@@ -1623,6 +1657,7 @@ function RackCanvas() {
             </div>
             </>
           )}
+          <ProblemsPanel problems={problems} nameOf={problemMountName} onSelect={selectProblem} />
           {draft && (
             <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-lg border border-border bg-surface px-3 py-1.5 text-[12px] text-text-secondary">
               {t('rack.drafting', { port: draft.portId })}

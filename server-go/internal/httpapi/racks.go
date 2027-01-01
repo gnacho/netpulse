@@ -293,7 +293,8 @@ func (s *server) handleRacksGet(w http.ResponseWriter, r *http.Request) {
 	// computados arriba para el sync #1186).
 	writeJSON(w, http.StatusOK, map[string]any{
 		"racks": racksOut, "mounts": mountsOut, "cables": cablesOut, "profiles": profilesOut,
-		"audit": rack.AuditCables(cables, hints, mounts),
+		"audit":    rack.AuditCables(cables, hints, mounts),
+		"problems": rack.FindProblems(racks, mounts, cables, profiles, hints),
 	})
 }
 

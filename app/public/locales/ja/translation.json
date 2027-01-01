@@ -3846,6 +3846,18 @@
     "staleClean": "ポートを整理",
     "staleCleaned": "古いポート {{count}} 個をプロファイルから削除しました",
     "staleNothing": "整理できるポートはありません",
+    "problems": {
+      "title": "問題",
+      "mount_out_of_rack": "{{a}} がラックに収まっていません",
+      "mount_overlap": "{{a}} と {{b}} が重なっています",
+      "cable_missing_mount": "取り外された機器につながるケーブルがあります",
+      "cable_missing_port": "{{a}} のポート {{port}} にケーブルがありますが、このポートはプロファイルにありません",
+      "cable_conflict": "{{a}} のポート {{port}} は別の機器に配線されていますが、検出されているのは {{b}} です",
+      "cable_unconfirmed": "{{a}} と {{b}} の間のケーブルは検出では確認できません",
+      "link_undeclared": "{{a}} と {{b}} は接続されていますが、ケーブルが描かれていません",
+      "ports_gone": "{{a}}：機器が報告しなくなったプロファイルのポート（{{ports}}）",
+      "ports_new": "{{a}}：機器が報告しているがプロファイルにないポート（{{ports}}）"
+    },
     "export": "エクスポート",
     "exportTitle": "ラックをエクスポート",
     "exportRedact": "個人情報を伏せる",
