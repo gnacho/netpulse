@@ -15,7 +15,7 @@ Regenerate with `deploy/gen-third-party.sh` (requires `go install github.com/goo
 | github.com/dustin/go-humanize | MIT | https://github.com/dustin/go-humanize/blob/v1.1.0/LICENSE |
 | github.com/go-jose/go-jose/v4 | Apache-2.0 | https://github.com/go-jose/go-jose/blob/v4.1.8/LICENSE |
 | github.com/golang-jwt/jwt/v5 | MIT | https://github.com/golang-jwt/jwt/blob/v5.3.1/LICENSE |
-| github.com/gonzalop/mq | MIT | https://github.com/gonzalop/mq/blob/v0.13.0/LICENSE |
+| github.com/gonzalop/mq | MIT | https://github.com/gonzalop/mq/blob/v0.14.0/LICENSE |
 | github.com/google/jsonschema-go/jsonschema | MIT | https://github.com/google/jsonschema-go/blob/v0.4.2/LICENSE |
 | github.com/google/uuid | BSD-3-Clause | https://github.com/google/uuid/blob/v1.6.0/LICENSE |
 | github.com/gorilla/websocket | BSD-2-Clause | https://github.com/gorilla/websocket/blob/e064f32e3674/LICENSE |
@@ -32,14 +32,14 @@ Regenerate with `deploy/gen-third-party.sh` (requires `go install github.com/goo
 | github.com/showwin/speedtest-go/speedtest | MIT | https://github.com/showwin/speedtest-go/blob/v1.8.3/LICENSE |
 | github.com/spf13/cast | MIT | https://github.com/spf13/cast/blob/v1.7.1/LICENSE |
 | github.com/yosida95/uritemplate/v3 | BSD-3-Clause | https://github.com/yosida95/uritemplate/blob/v3.0.2/LICENSE |
-| golang.org/x/crypto | BSD-3-Clause | https://cs.opensource.google/go/x/crypto/+/v0.59.0:LICENSE |
-| golang.org/x/net | BSD-3-Clause | https://cs.opensource.google/go/x/net/+/v0.63.0:LICENSE |
-| golang.org/x/oauth2 | BSD-3-Clause | https://cs.opensource.google/go/x/oauth2/+/v0.36.0:LICENSE |
+| golang.org/x/crypto | BSD-3-Clause | https://cs.opensource.google/go/x/crypto/+/v0.62.0:LICENSE |
+| golang.org/x/net | BSD-3-Clause | https://cs.opensource.google/go/x/net/+/v0.65.0:LICENSE |
+| golang.org/x/oauth2 | BSD-3-Clause | https://cs.opensource.google/go/x/oauth2/+/v0.38.0:LICENSE |
 | golang.org/x/sys/unix | BSD-3-Clause | https://cs.opensource.google/go/x/sys/+/v0.48.0:LICENSE |
-| golang.org/x/text | BSD-3-Clause | https://cs.opensource.google/go/x/text/+/v0.44.0:LICENSE |
+| golang.org/x/text | BSD-3-Clause | https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE |
 | modernc.org/libc | MIT | https://gitlab.com/cznic/libc/blob/v1.80.1/LICENSE-3RD-PARTY.md |
 | modernc.org/memory | BSD-3-Clause | https://gitlab.com/cznic/memory/blob/v1.12.1/LICENSE-GO |
-| modernc.org/sqlite | BSD-3-Clause | https://gitlab.com/cznic/sqlite/blob/v1.63.0/LICENSE |
+| modernc.org/sqlite | BSD-3-Clause | https://gitlab.com/cznic/sqlite/blob/v1.64.0/LICENSE |
 | modernc.org/mathutil | BSD-3-Clause¹ | https://gitlab.com/cznic/mathutil/blob/v1.7.1/LICENSE |
 
 CoreOS Project — Copyright 2014 CoreOS, Inc. This product includes software developed at CoreOS, Inc. (http://www.coreos.com/).
@@ -54,7 +54,7 @@ CoreOS Project — Copyright 2014 CoreOS, Inc. This product includes software de
 | golang.org/x/sys/unix | BSD-3-Clause | https://cs.opensource.google/go/x/sys/+/v0.48.0:LICENSE |
 | modernc.org/libc | MIT | https://gitlab.com/cznic/libc/blob/v1.80.1/LICENSE-3RD-PARTY.md |
 | modernc.org/memory | BSD-3-Clause | https://gitlab.com/cznic/memory/blob/v1.12.1/LICENSE-GO |
-| modernc.org/sqlite | BSD-3-Clause | https://gitlab.com/cznic/sqlite/blob/v1.63.0/LICENSE |
+| modernc.org/sqlite | BSD-3-Clause | https://gitlab.com/cznic/sqlite/blob/v1.64.0/LICENSE |
 | modernc.org/mathutil | BSD-3-Clause¹ | https://gitlab.com/cznic/mathutil/blob/v1.7.1/LICENSE |
 
 ## Agent (`agent`)
