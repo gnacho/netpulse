@@ -3943,6 +3943,11 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "rack-problems": {
+        "title": "Das Rack zeigt, was nicht zusammenpasst",
+        "body": "Ein Problembereich im Rack listet Geräte auf, die sich überlappen oder nicht passen, Kabel an einem Port oder Gerät, das nicht mehr da ist, und Unterschiede zwischen den gezeichneten Kabeln und den von NetPulse erkannten Verbindungen. Ein Klick auf einen Eintrag hebt das Gerät oder das Kabel hervor. Der Eintrag verschwindet, sobald das Problem behoben ist.",
+        "caption": "Ein Kabel an einem Port, den es nicht gibt, gefunden und korrigiert."
+      },
       "internet-health": {
         "title": "Die Leitung meldet, wenn sie ausfällt",
         "body": "Die Internet-Gesundheit pingt vom Hauptrouter aus einmal pro Minute zwei Adressen an und speichert Latenz, Verlust und jeden Ausfall mit Beginn und Dauer. Nach einem bestätigten Ausfall verfolgt der Router die Route, sodass jeder Ausfall auch zeigt, wo die Verbindung stehen blieb. Kommt die Leitung zurück, wird der Alarm geschlossen und ein Hinweis \"Internet ist wieder da\" gesendet. Die DNS-Prüfung ist optional und zeigt, wenn die Leitung läuft, aber Namen nicht aufgelöst werden.",

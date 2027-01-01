@@ -3943,6 +3943,11 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "rack-problems": {
+        "title": "O rack diz o que não bate certo",
+        "body": "Um painel de problemas no rack lista os equipamentos que se sobrepõem ou não cabem, os cabos numa porta ou equipamento que já não existe e as diferenças entre os cabos desenhados e as ligações que o NetPulse deteta. Clique numa entrada para realçar o equipamento ou o cabo. A entrada desaparece quando o problema é corrigido.",
+        "caption": "Um cabo numa porta que não existe, encontrado e corrigido."
+      },
       "internet-health": {
         "title": "A linha avisa quando cai",
         "body": "A saúde da Internet faz ping a dois endereços a partir do router principal uma vez por minuto e guarda a latência, a perda e cada falha com o início e a duração. Quando uma falha é confirmada, o router traça a rota, por isso cada uma diz também onde a ligação parou. Fecha o alerta quando a linha regressa e envia um aviso de \"A Internet voltou\". A verificação de DNS é opcional e mostra quando a linha funciona mas os nomes não resolvem.",
