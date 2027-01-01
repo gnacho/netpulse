@@ -3947,6 +3947,11 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "topology-fullscreen": {
+        "title": "Die Karte im Vollbild",
+        "body": "Eine Schaltfläche neben den Zoom-Reglern lässt die Topologiekarte das ganze Fenster füllen, am Computer und am Handy. Suche, Filter und Auswahl bleiben erhalten. Mit derselben Schaltfläche oder mit Esc geht es zurück.",
+        "caption": "Die Karte füllt das Fenster und kehrt an ihren Platz zurück."
+      },
       "rack-problems": {
         "title": "Das Rack zeigt, was nicht zusammenpasst",
         "body": "Ein Problembereich im Rack listet Geräte auf, die sich überlappen oder nicht passen, Kabel an einem Port oder Gerät, das nicht mehr da ist, und Unterschiede zwischen den gezeichneten Kabeln und den von NetPulse erkannten Verbindungen. Ein Klick auf einen Eintrag hebt das Gerät oder das Kabel hervor. Der Eintrag verschwindet, sobald das Problem behoben ist.",

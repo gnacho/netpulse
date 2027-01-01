@@ -3947,6 +3947,11 @@
     "online": "en ligne",
     "offline": "hors ligne",
     "cards": {
+      "topology-fullscreen": {
+        "title": "La carte en plein écran",
+        "body": "Un bouton à côté des commandes de zoom permet à la carte de topologie d'occuper toute la fenêtre, sur ordinateur et sur téléphone. La recherche, les filtres et la sélection restent en place. Appuyez de nouveau dessus ou sur Échap pour revenir.",
+        "caption": "La carte occupe la fenêtre puis reprend sa place."
+      },
       "rack-problems": {
         "title": "Le rack vous dit ce qui ne colle pas",
         "body": "Un panneau de problèmes dans le rack liste les équipements qui se chevauchent ou ne rentrent pas, les câbles sur un port ou un équipement disparu, et les différences entre les câbles dessinés et les liens détectés par NetPulse. Cliquez sur une entrée pour mettre en évidence l'équipement ou le câble. L'entrée disparaît une fois le problème corrigé.",

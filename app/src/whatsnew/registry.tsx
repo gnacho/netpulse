@@ -9,6 +9,7 @@ import {
   Languages,
   LogIn,
   Link2,
+  Maximize2,
   Radar,
   RadioTower,
   Search,
@@ -30,6 +31,7 @@ import { InternetHealthDemo } from './cards/InternetHealthDemo'
 import { ModemSignalDemo } from './cards/ModemSignalDemo'
 import { AccessPointDemo } from './cards/AccessPointDemo'
 import { RackProblemsDemo } from './cards/RackProblemsDemo'
+import { TopologyFullscreenDemo } from './cards/TopologyFullscreenDemo'
 import { AlertActionsDemo } from './cards/AlertActionsDemo'
 import { NameSourceDemo } from './cards/NameSourceDemo'
 import { PrivacyModeDemo } from './cards/PrivacyModeDemo'
@@ -63,8 +65,16 @@ import { SshHostKeyDemo } from './cards/SshHostKeyDemo'
  */
 export const CARDS: WhatsNewCard[] = [
   {
+    id: 'topology-fullscreen',
+    version: '2.63.1',
+    icon: Maximize2,
+    author: 'boblin',
+    pr: 2645,
+    Demo: TopologyFullscreenDemo,
+  },
+  {
     id: 'rack-problems',
-    version: '2.63.0',
+    version: '2.63.1',
     icon: TriangleAlert,
     author: 'gnacho',
     pr: 2604,

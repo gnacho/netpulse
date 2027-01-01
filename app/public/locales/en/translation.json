@@ -3947,6 +3947,11 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "topology-fullscreen": {
+        "title": "The map in full screen",
+        "body": "A button next to the zoom controls makes the topology map fill the whole window, on a computer and on a phone. Your search, filters and selection stay as they were. Press it again or press Esc to go back.",
+        "caption": "The map fills the window and goes back to its place."
+      },
       "rack-problems": {
         "title": "The rack tells you what does not add up",
         "body": "A Problems panel on the rack lists devices that overlap or do not fit, cables on a port or device that is gone, and differences between the cables you drew and the links NetPulse detects. Click an entry to highlight the device or the cable. The entry goes away when you fix it.",

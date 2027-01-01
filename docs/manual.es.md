@@ -293,7 +293,7 @@ El mapa se construye con el bridge FDB (para clientes por cable), LLDP cuando es
 ### Procedimiento: usar el mapa de topología
 
 1. Abre **Topología**.
-2. Usa los controles de zoom (**Acercar / Alejar / Centrar**) y arrastra para mover el lienzo.
+2. Usa los controles de zoom (**Acercar / Alejar / Centrar**) y arrastra para mover el lienzo. **Pantalla completa** hace que el mapa ocupe toda la ventana; púlsalo otra vez o pulsa Esc para volver.
 3. Activa/desactiva **Etiquetas** (nombres) y **Flujo** (animación de paquetes) según necesites.
 4. Pasa el ratón sobre un nodo o enlace para ver el detalle; pulsa para abrir la ficha.
 5. Usa la **tabla de enlaces** para listar todas las conexiones y localizar una concreta.

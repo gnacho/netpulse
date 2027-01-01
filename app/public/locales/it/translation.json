@@ -3947,6 +3947,11 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "topology-fullscreen": {
+        "title": "La mappa a schermo intero",
+        "body": "Un pulsante accanto ai controlli dello zoom fa occupare alla mappa della topologia tutta la finestra, sul computer e sul telefono. Ricerca, filtri e selezione restano come prima. Premilo di nuovo o premi Esc per tornare indietro.",
+        "caption": "La mappa occupa la finestra e torna al suo posto."
+      },
       "rack-problems": {
         "title": "Il rack ti dice cosa non torna",
         "body": "Un pannello dei problemi nel rack elenca i dispositivi che si sovrappongono o non entrano, i cavi su una porta o un dispositivo che non c'è più e le differenze tra i cavi disegnati e i collegamenti rilevati da NetPulse. Fai clic su una voce per evidenziare il dispositivo o il cavo. La voce scompare quando correggi il problema.",

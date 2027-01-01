@@ -7,25 +7,48 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
-## [2.63.0] - 2027-01-01
+## [2.63.1] - 2027-01-01
+
+Replaces 2.63.0, which was withdrawn the same day. Installations that got it are offered this one.
 
 ### Added
 - The rack canvas can be exported and imported as a portable JSON file (#2590). The export carries racks, mounts, cables and device profiles with a schema version. A redacted variant replaces MAC addresses, labels and locations with placeholders so a design can be shared. The import validates the whole result before writing (overlaps, unknown ports, cable capacity), has a dry run that reports what would change, can merge with or replace the current canvas, and saves a backup of the previous canvas in the data directory first.
 - The rack elevation can be exported as an SVG or PNG image from the Rack toolbar (#2591). The dialog picks the current rack or all of them, dark or light theme, cable labels on or off, and has a redacted variant that hides labels and locations. The SVG comes from `GET /api/racks/elevation.svg` and the PNG is rendered in the browser at twice the resolution from that same SVG.
 - A Problems panel on the rack canvas lists what is wrong or contradictory: mounts that overlap or do not fit, cables on a port or device that is gone, stored ports that do not match the ones the device reports, cables that contradict what is detected, detected links with no cable drawn, and manual cables that detection does not confirm. Each entry highlights the mount or cable (#2592).
+- The topology map has a full-screen mode, on desktop and on mobile. The search, the filters and the selection are kept, and Esc leaves it (#2599).
+- Changing your password offers to revoke your API tokens too. It is off by default, and the form says that the tokens keep working otherwise (#2626).
 - The workloads panel of a Kubernetes node shows the role of the node and whether it is ready, when the agent reports them (#2589).
 
 ### Security
 - Only an administrator can set the address that agents use to reach the server, and it is checked and quoted before it reaches a router. Before, anyone with a session, a read-only API token or a share link of the whole network could plant a command that ran as root on a router the next time an agent was reinstalled or upgraded (GHSA-p8xw-966j-6g4v, #2598).
+- The agent no longer sends SAE, RADIUS and WEP secrets, the WPS PIN or the 802.11r key lists with the wireless settings. The server drops them from the pushes of older agents and removes the ones it had stored when it starts. Backups made before can still contain them (#2660).
+- The line that installs an agent no longer retries the download without checking the certificate when `curl` is missing and the server uses its own certificate authority (#2661).
+- The limit of five failed sign-ins also holds when several attempts arrive at once, and redeeming a share link or an enrollment code no longer resets the count (#2611).
+- An API token without the `admin` scope can no longer delete an `admin` token (#2611).
+- The helper that applies stable self-updates only accepts a full version and the file the server prepared, and installs the same copy it verified. Existing installations get it the next time `install.sh` runs (#2610).
+- The list of switches waiting to be paired holds up to 256 entries (#2630).
 
 ### Changed
+- Updated the Go modules and the frontend packages, with `framer-motion` 15 (#2658, #2659).
 - The daily instance count is off in new installations. Installations that were already sending it keep doing so until you set `NETPULSE_TELEMETRY=0`. The security document lists every connection that NetPulse makes on its own (#2607).
 - The uplink of each unit is worked out once from manual attachments, LLDP and FDB, and the map, the unit detail and the client list all use that result. A stale manual attachment can no longer leave two units hanging from each other (#2578).
 
 ### Fixed
 - The PNG export of the topology works again. The browser blocked the image because of the content security policy (#2594).
 - AdGuard Home in standard mode counts and lists its clients, up to the 100 that AdGuard Home reports. The counter was always 0 and the list empty (#2596).
+- With "only unread" on, an alert stays listed while it is open (#2662).
 - The cable visibility selector of the rack works. All cables were drawn in its three modes (#2605).
+- The AdGuard module keeps the DNS servers that the router already had. Turning it on and off deleted them, and while it was on dnsmasq kept using the resolvers of the provider as well (#2614).
+- A change that fails after it was saved on the router is undone. The agent reported a failure and left the router with the new settings. The router needs the agent of this version (#2614).
+- The agent waits up to 60 seconds for a service to open its port instead of 10. On a slow router AdGuard takes more than 20 to start and the change was given up as failed (#2638).
+- The database download includes the latest changes. It could miss what had not yet been moved to the main file, and two downloads at once could mix (#2612).
+- A configuration backup over 10 MiB is rejected with an error instead of being cut and stored (#2612).
+- The daily history no longer has a gap when the collector was off at the time of the nightly job (#2621).
+- The live stream stays open for API tokens. It closed after the first event (#2627).
+- An agent can download its package with its own token, and uninstalling an agent uses the SSH port configured for the unit (#2617).
+- `install-agent.sh --update-netgrip` works, on every architecture that NetGrip is built for, and checks the sum of the package before installing it (#2619, #2640).
+- When one of the changes to a device on the router fails, the ones already staged are discarded instead of waiting for the next save (#2624).
+- The API answers with an error when the body of a request is invalid. Thirteen endpoints did not say what was wrong (#2625).
 
 ## [2.62.0] - 2026-12-28
 
