@@ -141,6 +141,9 @@ function RackCanvas() {
   const [draft, setDraft] = useState<{ mountId: string; portId: string } | null>(null)
   const [visibility, setVisibility] = useState<CableVisibility>('always')
   const [hoverMountId, setHoverMountId] = useState<string | null>(null)
+  // Equipo bajo el puntero, para la visibilidad de cables "al pasar". Va aparte
+  // de hoverMountId (una boca) para no reconstruir los nodos en cada entrada.
+  const [hoverNodeMountId, setHoverNodeMountId] = useState<string | null>(null)
   const [selectedCableId, setSelectedCableId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
@@ -1581,6 +1584,10 @@ function RackCanvas() {
               }}
               onNodeDrag={onNodeDrag}
               onNodeDragStop={onNodeDragStop}
+              onNodeMouseEnter={(_, n) => {
+                if (n.type === 'mount') setHoverNodeMountId(n.id.replace('mount-', ''))
+              }}
+              onNodeMouseLeave={() => setHoverNodeMountId(null)}
               nodeTypes={nodeTypes}
               deleteKeyCode={null}
               nodesConnectable={false}
@@ -1610,6 +1617,14 @@ function RackCanvas() {
               <svg className="absolute inset-0 h-full w-full" style={{ pointerEvents: 'none' }}>
                 {working.cables.map((c) => {
                   const sel = c.id === selectedCableId
+                  if (!sel && visibility === 'hidden') return null
+                  if (
+                    !sel &&
+                    visibility === 'hover' &&
+                    ![c.from_mount, c.to_mount].some((id) => id === hoverNodeMountId || id === selectedMountId)
+                  ) {
+                    return null
+                  }
                   const audit = working.audit[c.id] ?? (c.origin === 'manual' ? 'manual-only' : 'detected')
                   const manualOnly = audit === 'manual-only'
                   const A = portRects[`${c.from_mount}|${c.from_port}`]
