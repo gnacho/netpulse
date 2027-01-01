@@ -193,12 +193,18 @@ func (s *server) handleHTTPSChange(w http.ResponseWriter, r *http.Request) {
 	}
 	// Counted as sign-in attempts: a stolen session must not be a way to
 	// guess the password without the sign-in's lockout.
-	if limited, retry := auth.LoginRateLimited(s.db, r); limited {
+	done, limited, retry := auth.BeginLoginAttempt(s.db, r)
+	if limited {
+		done()
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "rate_limited", "retryAfterSec": retry})
 		return
 	}
-	if !s.checkOwnPassword(me.ID, body.Password) {
+	passOK := s.checkOwnPassword(me.ID, body.Password)
+	if !passOK {
 		auth.RegisterLoginFail(s.db, r)
+	}
+	done()
+	if !passOK {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "the password is not correct")
 		return
 	}

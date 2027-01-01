@@ -8,16 +8,9 @@ import (
 	"github.com/gnacho/netpulse/server-go/internal/auth"
 )
 
-// handleLogin: 429 rate_limited (antes de validar nada) → 400 invalid_body →
+// handleLogin: 400 invalid_body → 429 rate_limited (antes de comprobar nada) →
 // 401 invalid_credentials → 204 + Set-Cookie (rotación de sesión).
 func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	if limited, retryAfterSec := auth.LoginRateLimited(s.db, r); limited {
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{
-			"error":         "rate_limited",
-			"retryAfterSec": retryAfterSec,
-		})
-		return
-	}
 	var body struct {
 		Username *string `json:"username"`
 		Password *string `json:"password"`
@@ -30,6 +23,15 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		len(*body.Username) < 1 || len(*body.Username) > 64 || len(*body.Password) < 1 {
 		writeError(w, http.StatusBadRequest, "invalid_body",
 			`Se esperaba { "username": string, "password": string }`)
+		return
+	}
+	done, limited, retryAfterSec := auth.BeginLoginAttempt(s.db, r)
+	defer done()
+	if limited {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error":         "rate_limited",
+			"retryAfterSec": retryAfterSec,
+		})
 		return
 	}
 	result := auth.HandleLogin(s.db, s.secret, r, *body.Username, *body.Password)

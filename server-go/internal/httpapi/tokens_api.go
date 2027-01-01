@@ -101,6 +101,19 @@ func (s *server) handleTokensDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_input")
 		return
 	}
+	// Mismo límite que al crear: un token que no es admin no toca los que lo
+	// son, aunque su dueño sea administrador.
+	if scope := auth.APITokenFromContext(r.Context()); scope != "" && scope != apitoken.ScopeAdmin {
+		target, err := s.tokenStore.Scope(id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "db_error", err.Error())
+			return
+		}
+		if target == apitoken.ScopeAdmin {
+			writeError(w, http.StatusForbidden, "insufficient_scope")
+			return
+		}
+	}
 	if err := s.tokenStore.Delete(id, user.ID, user.Role == "admin"); err != nil {
 		writeError(w, http.StatusInternalServerError, "db_error", err.Error())
 		return

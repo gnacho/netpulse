@@ -106,18 +106,20 @@ func (s *server) handleShareRedeem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "share_disabled")
 		return
 	}
-	if limited, retryAfterSec := auth.LoginRateLimited(s.db, r); limited {
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{
-			"error":         "rate_limited",
-			"retryAfterSec": retryAfterSec,
-		})
-		return
-	}
 	var body struct {
 		Token string `json:"token"`
 	}
 	if st := readJSONBody(w, r, &body); st != 0 {
 		writeBodyError(w, st, "invalid_body", "")
+		return
+	}
+	done, limited, retryAfterSec := auth.BeginLoginAttempt(s.db, r)
+	defer done()
+	if limited {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error":         "rate_limited",
+			"retryAfterSec": retryAfterSec,
+		})
 		return
 	}
 	session, _, expiresAt, singleUse, ok := s.shareStore.RedeemOnce(body.Token)
@@ -126,7 +128,6 @@ func (s *server) handleShareRedeem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_token")
 		return
 	}
-	auth.LoginOk(s.db, r)
 	resp := map[string]any{"singleUse": singleUse}
 	if singleUse {
 		resp["session"] = session
