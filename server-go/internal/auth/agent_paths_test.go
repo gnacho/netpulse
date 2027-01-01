@@ -17,6 +17,7 @@ func TestIsAgentReportPathFirmwareBackup(t *testing.T) {
 		"/api/agents/rt4/firmware-result",
 		"/api/agents/rt4/upgrade-progress",
 		"/api/agents/rt4/binary",
+		"/api/agents/rt4/package",
 	}
 	for _, p := range cases {
 		if !isAgentReportPath(p) {
