@@ -45,7 +45,7 @@ An empty value disables the listener. Allow inbound UDP port 5140 from the switc
 
 ## 2. Register the agent
 
-Create an external router in NetPulse, then create its agent token through the admin API:
+Create a managed switch in NetPulse with the address of its console, then create its agent token through the admin API:
 
 ```text
 POST /api/agents

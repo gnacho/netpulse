@@ -215,14 +215,22 @@ func TestFetchKeepsHostnameWhenUptimeUnavailable(t *testing.T) {
 
 func TestAttachWithoutUptimeOmitsSysInfo(t *testing.T) {
 	c := newRtlConsoleCache("1234", 300)
-	e := &rtlConsoleEntry{Firmware: "v0.1.0-ca60063", Model: "MS108GS-M2", MAC: "06:00:11:DD:24:2A", Hostname: "mercurys"}
+	e := &rtlConsoleEntry{Firmware: "v0.1.0-ca60063", Model: "MS108GS-M2", MAC: "06:00:11:DD:24:2A", Hostname: "mercurys", PolledAt: time.Now()}
 	c.mu.Lock()
 	c.byID["sw"] = e
 	c.mu.Unlock()
 
-	s := &server{rtlConsole: c, db: nil}
+	d, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	t.Cleanup(func() { d.Close() })
+	if _, err := routerstore.AddRouter(d.DB, routerstore.AddInput{Name: "sw", Host: "192.168.1.5", Type: "managed-switch"}); err != nil {
+		t.Fatalf("add sw: %v", err)
+	}
+	s := &server{rtlConsole: c, db: d}
 	pl := &probe.Payload{}
-	s.attachRTLConsole("sw", "192.168.1.5", pl)
+	s.attachRTLConsole("sw", pl)
 	if pl.Data.System == nil {
 		t.Fatal("sin System")
 	}
@@ -312,7 +320,7 @@ func TestRefreshIsRateLimited(t *testing.T) {
 	s.rtlConsole.db = conn
 
 	// Primera pasada: nombre automático, sondea y adopta.
-	s.maybeAdoptSwitchHostname(id, "192.168.1.5")
+	s.maybeAdoptSwitchHostname(id)
 	if got := waitRouterName(t, s, id, "mercurys"); got != "mercurys" {
 		t.Fatalf("nombre = %q", got)
 	}
@@ -322,7 +330,7 @@ func TestRefreshIsRateLimited(t *testing.T) {
 	}
 
 	// Segunda pasada inmediata: ya adoptado, no debe volver a sondear.
-	s.maybeAdoptSwitchHostname(id, "192.168.1.5")
+	s.maybeAdoptSwitchHostname(id)
 	time.Sleep(200 * time.Millisecond)
 	if got := atomic.LoadInt32(&logins); got != first {
 		t.Fatalf("logins %d → %d, no debería repetir dentro del refresco", first, got)
@@ -332,7 +340,7 @@ func TestRefreshIsRateLimited(t *testing.T) {
 	s.rtlConsole.mu.Lock()
 	s.rtlConsole.byID[id].PolledAt = time.Now().Add(-switchHostnameRefresh - time.Minute)
 	s.rtlConsole.mu.Unlock()
-	s.maybeAdoptSwitchHostname(id, "192.168.1.5")
+	s.maybeAdoptSwitchHostname(id)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) && atomic.LoadInt32(&logins) == first {
 		time.Sleep(50 * time.Millisecond)

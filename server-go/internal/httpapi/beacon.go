@@ -306,7 +306,7 @@ func (s *server) ingestBeacon(src string, raw []byte) {
 		if prev, okPrev := s.agents.StalePayload(p.Slug); okPrev && prev != nil && prev.Data.System != nil {
 			fdbPayload.Data.System = prev.Data.System
 		} else {
-			s.attachRTLConsole(p.Slug, src, fdbPayload)
+			s.attachRTLConsole(p.Slug, fdbPayload)
 		}
 		s.agents.Ingest(fdbPayload)
 		s.persistAgentState(p.Slug, s.agents.Snapshot(p.Slug))
@@ -394,12 +394,12 @@ func (s *server) ingestBeacon(src string, raw []byte) {
 		if s.rtlConsole != nil {
 			s.rtlConsole.noteBeacon(p.Slug, p.Fw)
 		}
-		s.maybeAdoptSwitchHostname(p.Slug, src)
+		s.maybeAdoptSwitchHostname(p.Slug)
 	} else {
 		// #639: el beacon no lleva firmware/uptime; el server los obtiene de
 		// la consola HTTP del switch (poll cacheado) y los adjunta como
 		// System para que polledFromAgent los convierta en board/uptimeSec.
-		s.attachRTLConsole(p.Slug, src, pl)
+		s.attachRTLConsole(p.Slug, pl)
 	}
 	// Fallback de cambios de link por delta entre beacons (#291): si el
 	// firmware no manda eventos, el cambio se detecta comparando el payload

@@ -43,7 +43,7 @@ Un valor vacío desactiva el listener. Permite UDP 5140 entrante desde el switch
 
 ## 2. Registra el agente
 
-Crea un router de tipo externo en NetPulse y después genera su token de agente mediante la API de administración:
+Crea un switch gestionado en NetPulse con la dirección de su consola y después genera su token de agente mediante la API de administración:
 
 ```text
 POST /api/agents

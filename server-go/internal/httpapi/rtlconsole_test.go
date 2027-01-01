@@ -117,9 +117,17 @@ func TestRtlConsoleSnapshotAttachesSystem(t *testing.T) {
 	}
 
 	// attach sobre un payload de beacon: System debe llevar board+uptime.
-	s := &server{rtlConsole: c}
+	d, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	t.Cleanup(func() { d.Close() })
+	if _, err := routerstore.AddRouter(d.DB, routerstore.AddInput{Name: "switch16", Host: host, Type: "managed-switch"}); err != nil {
+		t.Fatalf("add switch16: %v", err)
+	}
+	s := &server{rtlConsole: c, db: d}
 	pl := &probe.Payload{Data: probe.PayloadData{}}
-	s.attachRTLConsole("switch16", host, pl)
+	s.attachRTLConsole("switch16", pl)
 	if pl.Data.System == nil {
 		t.Fatal("attach no adjuntó System")
 	}
@@ -215,7 +223,10 @@ func TestParseTimeUptimeFormats(t *testing.T) {
 func TestRtlConsoleTogglePorRouter(t *testing.T) {
 	srv := newRTLConsoleServer(t, 3600)
 	defer srv.Close()
-	host := strings.TrimPrefix(srv.URL, "http://")
+	// The saved address never has a port, so the fake console is reached through
+	// the hook.
+	pointConsoleAt(t, srv.URL)
+	const host = "192.0.2.10"
 
 	cfg := &config.Config{DataDir: t.TempDir(), AuthUser: "admin", AuthPass: "test12345678"}
 	d, err := db.Open(cfg.DataDir)
@@ -246,7 +257,7 @@ func TestRtlConsoleTogglePorRouter(t *testing.T) {
 
 	// OFF: el attach no toca la consola ni inyecta System.
 	plOff := &probe.Payload{Data: probe.PayloadData{}}
-	s.attachRTLConsole("switch-off", host, plOff)
+	s.attachRTLConsole("switch-off", plOff)
 	if plOff.Data.System != nil {
 		t.Fatalf("toggle OFF inyectó System: %+v", plOff.Data.System)
 	}
@@ -256,10 +267,10 @@ func TestRtlConsoleTogglePorRouter(t *testing.T) {
 
 	// ON explícito: inyecta System como siempre.
 	plOn := &probe.Payload{Data: probe.PayloadData{}}
-	s.attachRTLConsole("switch-on", host, plOn)
+	s.attachRTLConsole("switch-on", plOn)
 	deadline := time.Now().Add(3 * time.Second)
 	for plOn.Data.System == nil && time.Now().Before(deadline) {
-		s.attachRTLConsole("switch-on", host, plOn)
+		s.attachRTLConsole("switch-on", plOn)
 		time.Sleep(50 * time.Millisecond)
 	}
 	if plOn.Data.System == nil {
@@ -268,10 +279,10 @@ func TestRtlConsoleTogglePorRouter(t *testing.T) {
 
 	// Legacy (DEFAULT 1): también inyecta.
 	plLegacy := &probe.Payload{Data: probe.PayloadData{}}
-	s.attachRTLConsole("switch-legacy", host, plLegacy)
+	s.attachRTLConsole("switch-legacy", plLegacy)
 	deadline = time.Now().Add(3 * time.Second)
 	for plLegacy.Data.System == nil && time.Now().Before(deadline) {
-		s.attachRTLConsole("switch-legacy", host, plLegacy)
+		s.attachRTLConsole("switch-legacy", plLegacy)
 		time.Sleep(50 * time.Millisecond)
 	}
 	if plLegacy.Data.System == nil {
