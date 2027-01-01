@@ -3,6 +3,7 @@ package orchestr
 import (
 	"encoding/base64"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -30,7 +31,7 @@ func TestAdGuardOpsAbortaSiForkFabricante(t *testing.T) {
 }
 
 func TestAdGuardOpsDisable(t *testing.T) {
-	ops, err := AdGuardOps(AdGuardDesired{Enabled: false}, AdGuardScenario{})
+	ops, err := AdGuardOps(AdGuardDesired{Enabled: false}, AdGuardScenario{Dnsmasq: map[string][]string{"server": {adGuardServer}}})
 	if err != nil {
 		t.Fatalf("disable inesperado error: %v", err)
 	}
@@ -57,7 +58,7 @@ func TestAdGuardOpsDisable(t *testing.T) {
 }
 
 func TestAdGuardOpsEscenarioApk(t *testing.T) {
-	sc := AdGuardScenario{ApkAvailable: true, Arch: "x86_64", AdguardSuffix: "amd64"}
+	sc := AdGuardScenario{Dnsmasq: map[string][]string{}, ApkAvailable: true, Arch: "x86_64", AdguardSuffix: "amd64"}
 	ops, err := AdGuardOps(AdGuardDesired{Enabled: true, Port: "5300", UpstreamDNS: "9.9.9.9"}, sc)
 	if err != nil {
 		t.Fatalf("apk inesperado error: %v", err)
@@ -75,7 +76,7 @@ func TestAdGuardOpsEscenarioApk(t *testing.T) {
 	// El puerto deseado (5300) solo afecta a la UI (bind_port/tcp_check).
 	hasForward := false
 	for _, op := range ops {
-		if op.Kind == "uci_set" && op.Args["option"] == "server" && op.Args["value"] == "127.0.0.1#"+adGuardDNSPort {
+		if op.Kind == "uci_add_list" && op.Args["option"] == "server" && op.Args["value"] == "127.0.0.1#"+adGuardDNSPort {
 			hasForward = true
 		}
 	}
@@ -96,7 +97,7 @@ func TestAdGuardOpsEscenarioApk(t *testing.T) {
 }
 
 func TestAdGuardOpsEscenarioOpkg(t *testing.T) {
-	sc := AdGuardScenario{OpkgAvailable: true, Arch: "mips", AdguardSuffix: "mips"}
+	sc := AdGuardScenario{Dnsmasq: map[string][]string{}, OpkgAvailable: true, Arch: "mips", AdguardSuffix: "mips"}
 	ops, err := AdGuardOps(AdGuardDesired{Enabled: true}, sc)
 	if err != nil {
 		t.Fatalf("opkg inesperado error: %v", err)
@@ -108,7 +109,7 @@ func TestAdGuardOpsEscenarioOpkg(t *testing.T) {
 }
 
 func TestAdGuardOpsEscenarioNoneBinarioYaPresente(t *testing.T) {
-	sc := AdGuardScenario{BinaryPresent: true, Arch: "aarch64", AdguardSuffix: "arm64"}
+	sc := AdGuardScenario{Dnsmasq: map[string][]string{}, BinaryPresent: true, Arch: "aarch64", AdguardSuffix: "arm64"}
 	ops, err := AdGuardOps(AdGuardDesired{Enabled: true}, sc)
 	if err != nil {
 		t.Fatalf("none inesperado error: %v", err)
@@ -123,19 +124,19 @@ func TestAdGuardOpsEscenarioNoneBinarioYaPresente(t *testing.T) {
 }
 
 func TestAdGuardOpsEscenarioBinary(t *testing.T) {
-	sc := AdGuardScenario{Arch: "aarch64", AdguardSuffix: "arm64"}
+	sc := AdGuardScenario{Dnsmasq: map[string][]string{}, Arch: "aarch64", AdguardSuffix: "arm64"}
 	ops, err := AdGuardOps(AdGuardDesired{Enabled: true, Port: "3000", UpstreamDNS: "1.1.1.1"}, sc)
 	if err != nil {
 		t.Fatalf("binary inesperado error: %v", err)
 	}
 	// Secuencia esperada: download → extract → mv → chmod → write_file config
 	// → write_file init.d → chmod init.d → enable → start → tcp_check UI →
-	// uci_set ×2 → commit → dnsmasq restart.
+	// tcp_check DNS → server + noresolv + marca → commit → dnsmasq restart.
 	kinds := make([]string, len(ops))
 	for i, op := range ops {
 		kinds[i] = op.Kind
 	}
-	wantSeq := []string{"download", "extract_tarball", "mv", "chmod", "write_file", "write_file", "chmod", "service", "service", "tcp_check", "uci_set", "uci_set", "uci_commit", "service"}
+	wantSeq := []string{"download", "extract_tarball", "mv", "chmod", "write_file", "write_file", "chmod", "service", "service", "tcp_check", "tcp_check", "uci_add_list", "uci_set", "uci_set", "uci_commit", "service"}
 	if len(kinds) != len(wantSeq) {
 		t.Fatalf("binary plan length: got %d want %d\nkinds: %v", len(kinds), len(wantSeq), kinds)
 	}
@@ -148,7 +149,7 @@ func TestAdGuardOpsEscenarioBinary(t *testing.T) {
 }
 
 func TestAdGuardOpsBinaryURLContieneVersionYSuffix(t *testing.T) {
-	sc := AdGuardScenario{Arch: "aarch64", AdguardSuffix: "arm64"}
+	sc := AdGuardScenario{Dnsmasq: map[string][]string{}, Arch: "aarch64", AdguardSuffix: "arm64"}
 	ops, err := AdGuardOps(AdGuardDesired{Enabled: true}, sc)
 	if err != nil {
 		t.Fatalf("binary inesperado error: %v", err)
@@ -172,7 +173,7 @@ func TestAdGuardOpsBinaryURLContieneVersionYSuffix(t *testing.T) {
 func TestAdGuardOpsBinaryFallbackSuffix(t *testing.T) {
 	// Arch desconocida → fallback "arm64" en la URL (no rompe, el plan sigue
 	// siendo válido; fallaría en apply-time si la arch real no es arm64).
-	sc := AdGuardScenario{Arch: "exotic", AdguardSuffix: ""}
+	sc := AdGuardScenario{Dnsmasq: map[string][]string{}, Arch: "exotic", AdguardSuffix: ""}
 	ops, err := AdGuardOps(AdGuardDesired{Enabled: true}, sc)
 	if err != nil {
 		t.Fatalf("binary fallback inesperado error: %v", err)
@@ -187,7 +188,7 @@ func TestAdGuardOpsDNSForwardMatchConfigBinary(t *testing.T) {
 	// Regresión issue #269: el puerto que dnsmasq reenvía (127.0.0.1#X) debe
 	// coincidir con el dns.port de la config de AdGuard, y el DNS no debe
 	// chocar con la UI (bind_port). Antes reenviaba al puerto de la UI.
-	sc := AdGuardScenario{Arch: "aarch64", AdguardSuffix: "arm64"}
+	sc := AdGuardScenario{Dnsmasq: map[string][]string{}, Arch: "aarch64", AdguardSuffix: "arm64"}
 	ops, err := AdGuardOps(AdGuardDesired{Enabled: true, Port: "3000", UpstreamDNS: "1.1.1.1"}, sc)
 	if err != nil {
 		t.Fatalf("binary inesperado error: %v", err)
@@ -196,12 +197,12 @@ func TestAdGuardOpsDNSForwardMatchConfigBinary(t *testing.T) {
 	// puerto de reenvío dnsmasq
 	var fwdPort string
 	for _, op := range ops {
-		if op.Kind == "uci_set" && op.Args["option"] == "server" {
+		if op.Kind == "uci_add_list" && op.Args["option"] == "server" {
 			fwdPort = strings.TrimPrefix(op.Args["value"], "127.0.0.1#")
 		}
 	}
 	if fwdPort == "" {
-		t.Fatal("no se encontró op uci_set server de reenvío")
+		t.Fatal("no se encontró op uci_add_list server de reenvío")
 	}
 	if fwdPort != adGuardDNSPort {
 		t.Errorf("dnsmasq reenvía a %q, esperado %q", fwdPort, adGuardDNSPort)
@@ -210,7 +211,7 @@ func TestAdGuardOpsDNSForwardMatchConfigBinary(t *testing.T) {
 	// puerto de la UI (bind_port / tcp_check) debe ser distinto del DNS
 	var uiPort string
 	for _, op := range ops {
-		if op.Kind == "tcp_check" {
+		if op.Kind == "tcp_check" && uiPort == "" {
 			uiPort = op.Args["port"]
 		}
 	}
@@ -234,4 +235,115 @@ func TestAdGuardOpsDNSForwardMatchConfigBinary(t *testing.T) {
 		}
 	}
 	validateAll(t, ops)
+}
+
+// dnsmasqAfter aplica a una copia de opts las ops que tocan dnsmasq, con la
+// semántica de uci: borrar una opción que no existe es un error.
+func dnsmasqAfter(t *testing.T, opts map[string][]string, ops []executor.Op) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	for k, v := range opts {
+		out[k] = v
+	}
+	for _, op := range ops {
+		opt := op.Args["option"]
+		switch op.Kind {
+		case "uci_set":
+			out[opt] = []string{op.Args["value"]}
+		case "uci_add_list":
+			out[opt] = append(append([]string{}, out[opt]...), op.Args["value"])
+		case "uci_delete":
+			if _, ok := out[opt]; !ok {
+				t.Errorf("uci_delete de %q, que no existe", opt)
+			}
+			delete(out, opt)
+		}
+	}
+	return out
+}
+
+func TestAdGuardKeepsTheUserDnsmasqOptions(t *testing.T) {
+	mark := adGuardNoResolvMark
+	cases := []struct {
+		name                     string
+		before, enabled, restore map[string][]string
+	}{
+		{"por defecto",
+			map[string][]string{},
+			map[string][]string{"server": {adGuardServer}, "noresolv": {"1"}, mark: {"1"}},
+			map[string][]string{}},
+		{"servers del usuario",
+			map[string][]string{"server": {"/lan/192.0.2.1", "192.0.2.53"}},
+			map[string][]string{"server": {"/lan/192.0.2.1", "192.0.2.53", adGuardServer}, "noresolv": {"1"}, mark: {"1"}},
+			map[string][]string{"server": {"/lan/192.0.2.1", "192.0.2.53"}}},
+		{"noresolv del usuario",
+			map[string][]string{"noresolv": {"1"}, "server": {"192.0.2.53"}},
+			map[string][]string{"noresolv": {"1"}, "server": {"192.0.2.53", adGuardServer}},
+			map[string][]string{"noresolv": {"1"}, "server": {"192.0.2.53"}}},
+		{"restos de una versión anterior",
+			map[string][]string{"no_resolv": {"1"}, "server": {adGuardServer}},
+			map[string][]string{"server": {adGuardServer}, "noresolv": {"1"}, mark: {"1"}},
+			map[string][]string{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sc := AdGuardScenario{BinaryPresent: true, Dnsmasq: c.before}
+			ops, err := AdGuardOps(AdGuardDesired{Enabled: true}, sc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			validateAll(t, ops)
+			sc.Dnsmasq = dnsmasqAfter(t, c.before, ops)
+			if !reflect.DeepEqual(sc.Dnsmasq, c.enabled) {
+				t.Errorf("activado: got %v want %v", sc.Dnsmasq, c.enabled)
+			}
+			again, _ := AdGuardOps(AdGuardDesired{Enabled: true}, sc)
+			if got := dnsmasqAfter(t, sc.Dnsmasq, again); !reflect.DeepEqual(got, c.enabled) {
+				t.Errorf("activado dos veces: got %v want %v", got, c.enabled)
+			}
+			ops, err = AdGuardOps(AdGuardDesired{}, sc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			validateAll(t, ops)
+			sc.Dnsmasq = dnsmasqAfter(t, sc.Dnsmasq, ops)
+			if !reflect.DeepEqual(sc.Dnsmasq, c.restore) {
+				t.Errorf("desactivado: got %v want %v", sc.Dnsmasq, c.restore)
+			}
+			ops, _ = AdGuardOps(AdGuardDesired{}, sc)
+			if got := dnsmasqAfter(t, sc.Dnsmasq, ops); !reflect.DeepEqual(got, c.restore) {
+				t.Errorf("desactivado dos veces: got %v want %v", got, c.restore)
+			}
+		})
+	}
+}
+
+// AdGuard tiene que contestar antes de que dnsmasq dependa de él.
+func TestAdGuardChecksDNSBeforeTouchingDnsmasq(t *testing.T) {
+	for _, sc := range []AdGuardScenario{{BinaryPresent: true}, {ApkAvailable: true}, {OpkgAvailable: true}, {AdguardSuffix: "arm64"}} {
+		sc.Dnsmasq = map[string][]string{}
+		ops, err := AdGuardOps(AdGuardDesired{Enabled: true}, sc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checked := false
+		for _, op := range ops {
+			if op.Kind == "tcp_check" && op.Args["port"] == adGuardDNSPort {
+				checked = true
+			}
+			if op.Args["config"] == "dhcp" && !checked {
+				t.Errorf("%s: %s antes de comprobar el DNS", sc.InstallMethod(), op.Kind)
+			}
+		}
+	}
+}
+
+func TestAdGuardRefusesWhatItCannotKeep(t *testing.T) {
+	if _, err := AdGuardOps(AdGuardDesired{}, AdGuardScenario{}); err == nil {
+		t.Error("sin leer dnsmasq no debe haber plan")
+	}
+	sc := AdGuardScenario{Dnsmasq: map[string][]string{"server": {adGuardServer, "192.0.2.1@eth0"}}}
+	if _, err := AdGuardOps(AdGuardDesired{}, sc); err == nil {
+		t.Error("un server que el agente no admite debe parar el plan, no perderse")
+	}
 }

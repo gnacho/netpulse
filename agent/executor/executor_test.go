@@ -962,3 +962,28 @@ func TestApplyOwnershipDisabled(t *testing.T) {
 		t.Fatalf("esperaba applied con ownership desactivado, got %s (error=%s)", res.Status, res.Error)
 	}
 }
+
+// Un plan con su propio uci_commit: si falla una op posterior, revert ya no
+// sirve y hay que restaurar el snapshot.
+func TestApplyFailureAfterACommitRestoresTheSnapshot(t *testing.T) {
+	fr := newFakeRunner()
+	snap := "config dnsmasq\n\toption domainneeded '1'\n"
+	fr.outputs["uci export dhcp"] = snap
+	fr.responses["/etc/init.d/adguardhome start"] = 1
+	e := &Executor{run: fr, now: time.Now}
+
+	res := e.Apply([]Op{
+		{Kind: "uci_set", Args: map[string]string{"config": "dhcp", "section": "@dnsmasq[0]", "option": "noresolv", "value": "1"}, Desc: "Set"},
+		{Kind: "uci_commit", Args: map[string]string{"config": "dhcp"}, Desc: "Commit"},
+		{Kind: "service", Args: map[string]string{"name": "adguardhome", "action": "start"}, Desc: "Start"},
+	})
+	if res.Status != "rolled_back" || res.Op != "Start" || res.Snapshot != "dhcp" {
+		t.Errorf("got %+v, want rolled_back at Start with the dhcp snapshot", res)
+	}
+	if len(fr.inputs) != 1 || fr.inputs[0] != snap {
+		t.Errorf("snapshot not restored: %q", fr.inputs)
+	}
+	if !strings.Contains(strings.Join(fr.calls, "\n"), "/etc/init.d/dnsmasq reload") {
+		t.Error("dnsmasq must reload the restored config")
+	}
+}

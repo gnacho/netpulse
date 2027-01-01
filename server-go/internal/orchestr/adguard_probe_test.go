@@ -2,6 +2,7 @@ package orchestr
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -289,5 +290,17 @@ Mem:           512         300          80          10         132         212
 	sc := parseAdGuardProbe(out)
 	if sc.AvailableRAM != 212 {
 		t.Errorf("AvailableRAM: got %d want 212", sc.AvailableRAM)
+	}
+}
+
+func TestParseAdGuardProbeDnsmasq(t *testing.T) {
+	sc := parseAdGuardProbe("===DNSMASQ===\ndhcp.cfg01411c=dnsmasq\ndhcp.cfg01411c.domainneeded='1'\n" +
+		"dhcp.cfg01411c.server='/lan/192.0.2.1' '1.1.1.1#53'\ndhcp.cfg01411c.note='it'\\''s a b'\n===END===\n")
+	want := map[string][]string{"domainneeded": {"1"}, "server": {"/lan/192.0.2.1", "1.1.1.1#53"}, "note": {"it's a b"}}
+	if !reflect.DeepEqual(sc.Dnsmasq, want) {
+		t.Errorf("got %q want %q", sc.Dnsmasq, want)
+	}
+	if sc := parseAdGuardProbe("===DNSMASQ===\n===END===\n"); sc.Dnsmasq != nil {
+		t.Errorf("sin sección debe ser nil, got %v", sc.Dnsmasq)
 	}
 }
