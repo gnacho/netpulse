@@ -79,6 +79,9 @@ jobs:
       - name: Tests del helper de actualización estable (install.sh)
         run: bash deploy/tests/stable-apply.test.sh
 
+      - name: Tests de install-agent.sh --update-netgrip
+        run: bash deploy/tests/install-agent-netgrip.test.sh
+
   server:
     runs-on: ubuntu-latest
     steps:
