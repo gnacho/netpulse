@@ -18,6 +18,7 @@ const (
 	ctxUser ctxKey = iota
 	ctxSessionID
 	ctxAPIToken
+	ctxAPITokenValid
 	ctxShareToken
 	ctxShareLinkID
 	ctxShareScopeKind
@@ -71,6 +72,14 @@ const (
 func APITokenFromContext(ctx context.Context) string {
 	s, _ := ctx.Value(ctxAPIToken).(string)
 	return s
+}
+
+// APITokenValidFromContext devuelve la función que vuelve a validar el token API
+// de la petición, para las respuestas largas que deben acabar si se revoca o
+// caduca (nil si no es token).
+func APITokenValidFromContext(ctx context.Context) func() bool {
+	f, _ := ctx.Value(ctxAPITokenValid).(func() bool)
+	return f
 }
 
 // ShareTokenFromContext devuelve true si la petición se autenticó con un enlace
@@ -180,6 +189,10 @@ func RequireAuth(d *db.DB, secret string, tv TokenValidator, next http.Handler) 
 					}
 					ctx := context.WithValue(r.Context(), ctxUser, user)
 					ctx = context.WithValue(ctx, ctxAPIToken, scope)
+					ctx = context.WithValue(ctx, ctxAPITokenValid, func() bool {
+						user, _ := tv.ValidateBearer(raw)
+						return user != nil
+					})
 					next.ServeHTTP(w, r.WithContext(ctx))
 					return
 				}
