@@ -370,6 +370,7 @@ func (s *server) handleIngestAgent(w http.ResponseWriter, r *http.Request) {
 	// Un pusher externo puede mandar MAC en minúsculas o con guiones y el resto
 	// del servidor compara las claves de forma exacta: se normaliza una vez aquí.
 	normalizePayloadMACs(&p)
+	stripPayloadSecrets(&p)
 	internetPlan := s.takeInternetRounds(&p)
 	if !s.acceptAgentPush(&p) {
 		writeJSON(w, http.StatusOK, ingestAnswer(internetPlan, map[string]any{"ok": true, "stale": true}))
@@ -906,16 +907,16 @@ func (s *server) agentInstallLine(r *http.Request, slug, token string) string {
 	// #1737: el one-liner solo usaba curl y en un router sin curl (BusyBox
 	// pelado, lo que reportó MassiPi) fallaba con "curl: not found" antes de
 	// llegar al instalador. Se mantiene curl cuando está y se cae a wget, que
-	// sí viene en todos los firmwares OpenWrt. wget de BusyBox no conoce
-	// --ca-certificate, así que se intenta con la CA y se reintenta sin
-	// verificar el certificado: el pin del servidor (--server-fp) y el token
-	// de un solo uso siguen protegiendo el resto del flujo.
+	// sí viene en todos los firmwares OpenWrt.
+	// #2661: a download that cannot be verified stops here. The script runs
+	// as root and is the one that applies the server pin, so a substituted
+	// script would skip it. BusyBox wget has no --ca-certificate.
 	dest := "/tmp/netpulse-install-agent.sh"
 	var download string
 	if curlCACert != "" {
 		download = fmt.Sprintf(
-			"if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3%s -o %s %s; else wget -q --ca-certificate=\"$NPCA\" -O %s %s || wget -q --no-check-certificate -O %s %s; fi",
-			curlCACert, dest, scriptURL, dest, scriptURL, dest, scriptURL)
+			"if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3%s -o %s %s; else wget -q --ca-certificate=\"$NPCA\" -O %s %s || { echo 'netpulse: the download failed or this wget cannot verify the server certificate; check the address, or install curl and run the line again' >&2; false; }; fi",
+			curlCACert, dest, scriptURL, dest, scriptURL)
 	} else {
 		download = fmt.Sprintf(
 			"if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3 -o %s %s; else wget -q -O %s %s; fi",
