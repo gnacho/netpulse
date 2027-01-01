@@ -222,6 +222,10 @@ ssh $SSH_IDENT_ARGS "$SSH" "if command -v curl >/dev/null 2>&1; then curl -fsSk 
     fatal 15 "the router cannot reach $SERVER/api/health. Check that the host and the port are reachable from the router network. With TLS on the server the URL is https and the router must reach that port. To use another URL in the agents, set NETPULSE_AGENT_URL on the server (the LAN one, for instance)"
 }
 
+TMP=$(mktemp -d) || fatal 34 "mktemp failed"
+cleanup() { rm -rf "$TMP"; }
+trap cleanup EXIT INT TERM
+
 # ----------------------------------------------------- netgrip handoff --
 # Si el router ya corre NetGrip, su agente EMBEBIDO cubre el sondeo: no se
 # instala el standalone. Se le entrega la config (sin pisar la existente) y
@@ -290,7 +294,13 @@ HANDOFF
                 fatal 43 "downgrade refused (use --force if you really want it)"
             fi
         fi
-        $FETCH "$NG_URL" -o "$TMP/netgrip-update.pkg" || fatal 42 "download failed: $NG_URL"
+        # Salida estándar y no -o: en wget, -o es el fichero de registro.
+        $FETCH "$NG_URL" > "$TMP/netgrip-update.pkg" || fatal 42 "download failed: $NG_URL"
+        $FETCH "$NG_URL.sha256" > "$TMP/netgrip-update.sha256" || fatal 42 "download failed: $NG_URL.sha256"
+        command -v sha256sum >/dev/null 2>&1 || fatal 21 "sha256sum is missing"
+        SUM_REF=$(awk 'NR==1 {print $1}' "$TMP/netgrip-update.sha256")
+        SUM_FILE=$(sha256sum "$TMP/netgrip-update.pkg" | awk '{print $1}')
+        [ -n "$SUM_REF" ] && [ "$SUM_FILE" = "$SUM_REF" ] || fatal 33 "sha256 MISMATCH ($NG_ASSET)"
         scp -Oq $SSH_IDENT_ARGS "$TMP/netgrip-update.pkg" "$SSH:/tmp/netgrip-update.pkg"
         ssh $SSH_IDENT_ARGS "$SSH" "$NG_INST && rm -f /tmp/netgrip-update.pkg"
         ok "NetGrip updated to $NG_TAG"
@@ -305,10 +315,6 @@ fi
 # ------------------------------------------------------------------ binario --
 BIN_DST="/usr/sbin/$BIN_NAME"
 [ "$USE_TMP" -eq 1 ] && BIN_DST="/tmp/$BIN_NAME"
-
-TMP=$(mktemp -d) || fatal 34 "mktemp failed"
-cleanup() { rm -rf "$TMP"; }
-trap cleanup EXIT INT TERM
 
 if [ -n "$BINARY" ]; then
     [ -f "$BINARY" ] || fatal 30 "local binary not found: $BINARY"
