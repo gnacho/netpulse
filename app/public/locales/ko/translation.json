@@ -2545,6 +2545,8 @@
       "pwMinLength": "최소 10자",
       "pwConfirm": "비밀번호 재입력",
       "pwMismatch": "비밀번호가 일치하지 않습니다",
+      "pwRevokeTokens": "내 API 토큰도 취소",
+      "pwRevokeTokensHint": "선택하지 않으면 변경 후에도 토큰이 계속 작동합니다.",
       "pwSubmit": "비밀번호 변경",
       "pwSubmitting": "변경 중…",
       "pwChanged": "비밀번호를 변경했습니다",

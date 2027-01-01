@@ -2564,6 +2564,8 @@
       "pwMinLength": "Pelo menos 10 caracteres",
       "pwConfirm": "Repetir a palavra-passe",
       "pwMismatch": "As palavras-passe não coincidem",
+      "pwRevokeTokens": "Revogar também os meus tokens de API",
+      "pwRevokeTokensHint": "Se não a marcar, os seus tokens continuam a funcionar após a alteração.",
       "pwSubmit": "Alterar palavra-passe",
       "pwSubmitting": "A alterar…",
       "pwChanged": "Palavra-passe atualizada",

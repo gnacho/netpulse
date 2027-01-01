@@ -6000,6 +6000,8 @@ export default function Settings() {
   const [pwCurrent, setPwCurrent] = useState('')
   const [pwNew, setPwNew] = useState('')
   const [pwConfirm, setPwConfirm] = useState('')
+  const [pwRevokeTokens, setPwRevokeTokens] = useState(false)
+  const [tokensVersion, setTokensVersion] = useState(0) // remounts the token list
   const [pwBusy, setPwBusy] = useState(false)
   const [pwError, setPwError] = useState<string | null>(null)
   const [pwChanged, setPwChanged] = useState(false)
@@ -6013,7 +6015,7 @@ export default function Settings() {
       const res = await fetch('/api/auth/password', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ current: pwCurrent, password: pwNew }),
+        body: JSON.stringify({ current: pwCurrent, password: pwNew, revokeTokens: pwRevokeTokens }),
       })
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { message?: string } | null
@@ -6023,13 +6025,15 @@ export default function Settings() {
       setPwCurrent('')
       setPwNew('')
       setPwConfirm('')
+      if (pwRevokeTokens) setTokensVersion((v) => v + 1)
+      setPwRevokeTokens(false)
       notify()
     } catch (err) {
       setPwError(err instanceof Error ? err.message : t('settings.session.pwError'))
     } finally {
       setPwBusy(false)
     }
-  }, [pwBusy, pwCurrent, pwNew, pwConfirm, t, notify])
+  }, [pwBusy, pwCurrent, pwNew, pwConfirm, pwRevokeTokens, t, notify])
 
   // ——— Nombre para el saludo del Resumen (SPEC-65 D65-5/7d) ———
   const [nameDraft, setNameDraft] = useState('')
@@ -6996,7 +7000,7 @@ export default function Settings() {
         {!isDemo && (
           <div className="order-205">
             <Card title={t('tokens.title')} index={6} reduce={reduce}>
-              <TokensManager />
+              <TokensManager key={tokensVersion} />
               <ShareLinksCard />
             </Card>
           </div>
@@ -7258,6 +7262,18 @@ export default function Settings() {
                   aria-label={t('settings.session.pwConfirm')}
                   className="h-10 rounded-lg border border-border bg-elevated px-3 text-sm text-text-primary"
                 />
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-text-primary">
+                  <input
+                    type="checkbox"
+                    checked={pwRevokeTokens}
+                    onChange={(e) => setPwRevokeTokens(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
+                  />
+                  <span>
+                    {t('settings.session.pwRevokeTokens')}
+                    <span className="block text-caption text-text-muted">{t('settings.session.pwRevokeTokensHint')}</span>
+                  </span>
+                </label>
                 {pwError && (
                   <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-caption text-danger">
                     {pwError}

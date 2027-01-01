@@ -2564,6 +2564,8 @@
       "pwMinLength": "Mindestens 10 Zeichen",
       "pwConfirm": "Passwort wiederholen",
       "pwMismatch": "Die Passwörter stimmen nicht überein",
+      "pwRevokeTokens": "Auch meine API-Tokens widerrufen",
+      "pwRevokeTokensHint": "Ohne diese Option funktionieren deine Tokens nach der Änderung weiter.",
       "pwSubmit": "Passwort ändern",
       "pwSubmitting": "Wird geändert…",
       "pwChanged": "Passwort aktualisiert",
