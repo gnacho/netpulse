@@ -5,8 +5,13 @@ package httpapi_test
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -126,5 +131,65 @@ func TestBackupTimeSettingValidation(t *testing.T) {
 	}
 	if st, cfg := put(`{"time":""}`); st != http.StatusOK || cfg.Time != "" {
 		t.Fatalf("time vacío debe limpiar: status %d cfg %+v", st, cfg)
+	}
+}
+
+// The download has to be a complete database on its own. Rows that still live
+// in the WAL used to be missing from it, with a 200 and no warning.
+func TestBackupDownloadIncludesRowsStillInTheWAL(t *testing.T) {
+	srv := makeTestServer(t)
+	_, adminCookie, _ := loginCookie(t, srv.URL, "admin", "test123456")
+	for i := 0; i < 200; i++ {
+		if _, err := srv.db.Exec("INSERT INTO kv (key, value) VALUES (?, ?)", fmt.Sprintf("wal.%d", i), "v"); err != nil {
+			t.Fatalf("insert: %v", err)
+		}
+	}
+
+	download := func() error {
+		req, _ := http.NewRequest("GET", srv.URL+"/api/backup/download", nil)
+		req.AddCookie(&http.Cookie{Name: "session", Value: adminCookie})
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return err
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return fmt.Errorf("status %d", res.StatusCode)
+		}
+		f, err := os.Create(filepath.Join(t.TempDir(), "copy.db"))
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(f, res.Body); err != nil {
+			f.Close()
+			return err
+		}
+		if err := f.Close(); err != nil {
+			return err
+		}
+		copied, err := sql.Open("sqlite", f.Name())
+		if err != nil {
+			return err
+		}
+		defer copied.Close()
+		var rows int
+		if err := copied.QueryRow("SELECT COUNT(*) FROM kv WHERE key LIKE 'wal.%'").Scan(&rows); err != nil {
+			return err
+		}
+		if rows != 200 {
+			return fmt.Errorf("rows in the copy: got %d want 200", rows)
+		}
+		return nil
+	}
+
+	// Two at once: they used to share one temporary file.
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() { errs <- download() }()
+	}
+	for i := 0; i < 2; i++ {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
 	}
 }
