@@ -1621,7 +1621,11 @@
         "stopped": "Arrêtée",
         "unknown": "Inconnu"
       },
-      "source": "Poussées par l'hôte lui-même. NetPulse se contente de les afficher."
+      "source": "Poussées par l'hôte lui-même. NetPulse se contente de les afficher.",
+      "node": "nœud {{name}}",
+      "ready": "Prêt",
+      "notReady": "Pas prêt",
+      "readyUnknown": "Disponibilité inconnue"
     },
     "wireguard": {
       "lastIp": "Dernière IP",

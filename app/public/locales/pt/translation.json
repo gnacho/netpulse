@@ -1621,7 +1621,11 @@
         "stopped": "Parada",
         "unknown": "Desconhecido"
       },
-      "source": "É o próprio host que as envia. O NetPulse apenas as mostra."
+      "source": "É o próprio host que as envia. O NetPulse apenas as mostra.",
+      "node": "nó {{name}}",
+      "ready": "Pronto",
+      "notReady": "Não pronto",
+      "readyUnknown": "Prontidão desconhecida"
     },
     "wireguard": {
       "lastIp": "Último IP",

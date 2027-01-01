@@ -1610,7 +1610,11 @@
         "stopped": "停止",
         "unknown": "不明"
       },
-      "source": "ホスト自身が送信します。NetPulse は表示するだけです。"
+      "source": "ホスト自身が送信します。NetPulse は表示するだけです。",
+      "node": "ノード {{name}}",
+      "ready": "準備完了",
+      "notReady": "準備未完了",
+      "readyUnknown": "準備状態は不明"
     },
     "wireguard": {
       "lastIp": "最終 IP",

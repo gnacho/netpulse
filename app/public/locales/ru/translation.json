@@ -1687,6 +1687,10 @@
         "unknown": "Неизвестно"
       },
       "source": "Её передаёт сам хост. NetPulse только показывает её.",
+      "node": "узел {{name}}",
+      "ready": "Готов",
+      "notReady": "Не готов",
+      "readyUnknown": "Готовность неизвестна",
       "total_one": "{{count}} нагрузка",
       "total_few": "{{count}} нагрузки",
       "total_many": "{{count}} нагрузок"

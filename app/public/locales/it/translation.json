@@ -1621,7 +1621,11 @@
         "stopped": "Arrestato",
         "unknown": "Sconosciuto"
       },
-      "source": "Li invia l'host stesso. NetPulse si limita a mostrarli."
+      "source": "Li invia l'host stesso. NetPulse si limita a mostrarli.",
+      "node": "nodo {{name}}",
+      "ready": "Pronto",
+      "notReady": "Non pronto",
+      "readyUnknown": "Stato di preparazione sconosciuto"
     },
     "wireguard": {
       "lastIp": "Ultimo IP",
