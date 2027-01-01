@@ -13,7 +13,7 @@ require (
 	github.com/showwin/speedtest-go v1.8.3
 	golang.org/x/crypto v0.59.0
 	golang.org/x/net v0.63.0
-	golang.org/x/oauth2 v0.36.0
+	golang.org/x/oauth2 v0.38.0
 	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.63.0
 )
