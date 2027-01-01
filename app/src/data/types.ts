@@ -743,6 +743,14 @@ export interface WorkloadItem {
 export interface WorkloadsInfo {
   /** Stable host/node id, when the pusher declares one. */
   parent?: string
+  /**
+   * The host's OWN k8s identity when a node agent pushes it:
+   * "control-plane"|"worker" and "ready"|"not-ready"|"unknown".
+   * Absent = not reported (API outage or non-k8s host) — render the
+   * census alone, never a guessed identity.
+   */
+  nodeRole?: string
+  nodeReady?: string
   /** Empty = the host reported and runs nothing. */
   items?: WorkloadItem[]
 }

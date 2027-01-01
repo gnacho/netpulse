@@ -1621,7 +1621,11 @@
         "stopped": "Gestoppt",
         "unknown": "Unbekannt"
       },
-      "source": "Wird vom Host selbst gepusht. NetPulse zeigt es nur an."
+      "source": "Wird vom Host selbst gepusht. NetPulse zeigt es nur an.",
+      "node": "Knoten {{name}}",
+      "ready": "Bereit",
+      "notReady": "Nicht bereit",
+      "readyUnknown": "Bereitschaft unbekannt"
     },
     "wireguard": {
       "lastIp": "Letzte IP",

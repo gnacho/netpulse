@@ -1282,7 +1282,11 @@
         "stopped": "已停止",
         "unknown": "未知"
       },
-      "source": "由主机自身上报。NetPulse 只是展示它。"
+      "source": "由主机自身上报。NetPulse 只是展示它。",
+      "node": "节点 {{name}}",
+      "ready": "就绪",
+      "notReady": "未就绪",
+      "readyUnknown": "就绪状态未知"
     },
     "wireguard": {
       "lastIp": "最近 IP",
