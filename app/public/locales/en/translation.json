@@ -3943,6 +3943,11 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "rack-problems": {
+        "title": "The rack tells you what does not add up",
+        "body": "A Problems panel on the rack lists devices that overlap or do not fit, cables on a port or device that is gone, and differences between the cables you drew and the links NetPulse detects. Click an entry to highlight the device or the cable. The entry goes away when you fix it.",
+        "caption": "A cable on a port that does not exist, found and fixed."
+      },
       "internet-health": {
         "title": "The line tells you when it goes down",
         "body": "Internet health pings two addresses from the main router once a minute and keeps the latency, the loss and every outage with its start and length. When an outage is confirmed the router traces the route, so each outage also says where the connection stopped. It closes the alert when the line is back and sends an \"Internet is back\" notice. A DNS check is optional and shows when the line works but names do not resolve.",

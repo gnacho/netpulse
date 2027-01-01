@@ -72,6 +72,28 @@
       <p class="caption text-muted" data-i18n="changelogPage.note" style="margin-bottom:1.5rem;">Las notas de release están escritas en inglés. La página está traducida.</p>
       <div class="changelog">
         <details class="changelog-entry" open>
+  <summary><span class="changelog-tag">v2.63.0</span><span class="changelog-arrow" aria-hidden="true">▾</span></summary>
+  <div class="changelog-body">
+<h3>NetPulse 2.63.0</h3>
+<p>This release fixes a high severity security problem, so please update. It also turns the daily instance count off by default, and the rack gets a panel that lists what is wrong with a layout, a portable file and image export.</p>
+<h4>Security fix: update if you share access to your panel</h4>
+<p>Anyone with a session, a read-only API token or a share link of the whole network could plant a command that ran as root on a router the next time an administrator reinstalled or upgraded an agent. It was possible when neither <code>NETPULSE_AGENT_URL</code> nor <code>NETPULSE_PUBLIC_URL</code> was set and the panel had only been opened as <code>localhost</code> or by a name without a dot. Versions 2.58.0 to 2.62.0 are affected.</p>
+<p>Only an administrator can set that address now. NetPulse checks it, quotes every value it writes into the scripts that run on a router, and verifies the agent package before installing it. If you can't update yet, set <code>NETPULSE_AGENT_URL</code> to the address of your server and restart it. The details are in the advisory <a href="https://github.com/gnacho/netpulse/security/advisories/GHSA-p8xw-966j-6g4v">GHSA-p8xw-966j-6g4v</a>.</p>
+<h4>The instance count is off by default</h4>
+<p>Since September the server has sent a request once a day to the project's website with a random installation id, the version, and the OS and architecture. Meanwhile the website and the security document said there was no telemetry, which was wrong. It is now off unless you set <code>NETPULSE_TELEMETRY=1</code>. The <a href="https://github.com/gnacho/netpulse/blob/v2.63.0/docs/SECURITY.md">security document</a> says what it sends and lists the other connections that NetPulse makes on its own.</p>
+<h4>The rack tells you what does not add up</h4>
+<p>A Problems panel on the rack lists devices that overlap or do not fit, cables on a port or device that is gone, and stored ports that do not match the ones the device reports. It also compares the cables you drew with the links NetPulse detects, in both directions. Click an entry to highlight the device or the cable. The entry goes away when you fix it.</p>
+<p class="changelog-figure"><img src="/assets/releases/2.63.0/rack-problems.gif" alt="The Problems panel of the rack with a cable on a port that does not exist, highlighted and then fixed" loading="lazy" decoding="async" /></p>
+<h4>Also added in this release</h4>
+<ul><li>The rack can be exported to a JSON file and imported in another installation. A redacted version hides MAC addresses, labels and locations so you can share a design. The import shows what would change before writing, and saves a backup of the previous rack.</li><li>The rack can also be exported as an SVG or PNG image, one rack or all of them, in the dark or light theme.</li><li>The workloads panel of a Kubernetes node shows its role and whether it is ready.</li><li>The uplink of each unit is worked out once from manual attachments, LLDP and FDB, and the map, the unit detail and the client list all use that result.</li></ul>
+<h4>Fixed</h4>
+<ul><li>An old manual attachment can no longer leave two units hanging from each other, cut off from the gateway on the map.</li><li>The PNG export of the topology works again. The browser was blocking the image, as reported in #2594.</li><li>AdGuard Home in standard mode counts and lists its clients, up to the 100 that AdGuard Home reports. The counter was always 0 in #2596.</li><li>The cable visibility selector of the rack works. All cables were drawn in its three modes.</li></ul>
+<h4>Thanks</h4>
+<ul><li><strong>@ooclaar</strong> for the private report of the security problem, with a full reproduction.</li><li><strong>@xzyk210957</strong> for #2601, the traffic capture that led to the change in the instance count.</li><li><strong>@mgrupenhoff</strong> for #2578, the single calculation of the uplinks and the loops it breaks.</li><li><strong>@brainnoms</strong> for #2589, the role and state of Kubernetes nodes.</li><li><strong>@MassiPi</strong> for #2594, the topology image that could not be exported.</li><li><strong>@edwardally</strong> for #2596, the AdGuard Home clients that were always 0.</li></ul>
+<p>The complete list of changes is in the <a href="https://netpulse.cloudless.club/changelog">changelog</a>.</p>
+  </div>
+</details>
+<details class="changelog-entry">
   <summary><span class="changelog-tag">v2.62.0</span><span class="changelog-arrow" aria-hidden="true">▾</span></summary>
   <div class="changelog-body">
 <h3>NetPulse 2.62.0</h3>

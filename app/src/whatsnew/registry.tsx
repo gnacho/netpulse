@@ -29,6 +29,7 @@ import { TenLanguagesDemo } from './cards/TenLanguagesDemo'
 import { InternetHealthDemo } from './cards/InternetHealthDemo'
 import { ModemSignalDemo } from './cards/ModemSignalDemo'
 import { AccessPointDemo } from './cards/AccessPointDemo'
+import { RackProblemsDemo } from './cards/RackProblemsDemo'
 import { AlertActionsDemo } from './cards/AlertActionsDemo'
 import { NameSourceDemo } from './cards/NameSourceDemo'
 import { PrivacyModeDemo } from './cards/PrivacyModeDemo'
@@ -61,6 +62,14 @@ import { SshHostKeyDemo } from './cards/SshHostKeyDemo'
  * tema ni al idioma.
  */
 export const CARDS: WhatsNewCard[] = [
+  {
+    id: 'rack-problems',
+    version: '2.63.0',
+    icon: TriangleAlert,
+    author: 'gnacho',
+    pr: 2604,
+    Demo: RackProblemsDemo,
+  },
   {
     id: 'ten-languages',
     version: '2.62.0',

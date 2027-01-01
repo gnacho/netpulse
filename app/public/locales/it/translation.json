@@ -3943,6 +3943,11 @@
     "online": "online",
     "offline": "offline",
     "cards": {
+      "rack-problems": {
+        "title": "Il rack ti dice cosa non torna",
+        "body": "Un pannello dei problemi nel rack elenca i dispositivi che si sovrappongono o non entrano, i cavi su una porta o un dispositivo che non c'è più e le differenze tra i cavi disegnati e i collegamenti rilevati da NetPulse. Fai clic su una voce per evidenziare il dispositivo o il cavo. La voce scompare quando correggi il problema.",
+        "caption": "Un cavo su una porta che non esiste, trovato e corretto."
+      },
       "internet-health": {
         "title": "La linea avvisa quando cade",
         "body": "La salute di Internet manda un ping a due indirizzi dal router principale una volta al minuto e conserva latenza, perdita e ogni interruzione con inizio e durata. Quando un'interruzione è confermata il router traccia la rotta, quindi ognuna dice anche dove si è fermata la connessione. Chiude l'avviso al ritorno della linea e ne manda uno di \"Internet è tornato\". Il controllo DNS è facoltativo e mostra quando la linea funziona ma i nomi non si risolvono.",

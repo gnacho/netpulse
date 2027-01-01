@@ -3943,6 +3943,11 @@
     "online": "en ligne",
     "offline": "hors ligne",
     "cards": {
+      "rack-problems": {
+        "title": "Le rack vous dit ce qui ne colle pas",
+        "body": "Un panneau de problèmes dans le rack liste les équipements qui se chevauchent ou ne rentrent pas, les câbles sur un port ou un équipement disparu, et les différences entre les câbles dessinés et les liens détectés par NetPulse. Cliquez sur une entrée pour mettre en évidence l'équipement ou le câble. L'entrée disparaît une fois le problème corrigé.",
+        "caption": "Un câble sur un port qui n'existe pas, trouvé et corrigé."
+      },
       "internet-health": {
         "title": "La ligne prévient quand elle tombe",
         "body": "La santé Internet fait un ping vers deux adresses depuis le routeur principal une fois par minute et garde la latence, la perte et chaque coupure avec son début et sa durée. Quand une coupure est confirmée, le routeur trace la route, donc chacune indique aussi où la connexion s'est arrêtée. L'alerte se ferme au retour de la ligne et un avis \"Internet est revenu\" est envoyé. La vérification DNS est optionnelle et montre quand la ligne marche mais pas les noms.",
