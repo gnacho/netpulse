@@ -269,6 +269,7 @@ func (s *server) registerSwitchFirmwareRoutes(mux *http.ServeMux) {
 			Image   string `json:"image"`
 		}
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		if body.Confirm != slug {

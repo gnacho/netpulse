@@ -45,6 +45,7 @@ func (s *server) registerNtfyRoutes(mux *http.ServeMux) {
 			Clear bool `json:"clear"`
 		}
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		cfg := ntfy.LoadConfig(adapter)

@@ -140,6 +140,7 @@ func (s *server) registerFirmwareOwutRoutes(mux *http.ServeMux) {
 			Force         bool     `json:"force"`
 		}
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		if body.TargetVersion == "" {
@@ -207,6 +208,7 @@ func (s *server) registerFirmwareOwutRoutes(mux *http.ServeMux) {
 			Force         bool     `json:"force"`
 		}
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		cmd := firmware.OwutDownloadCmd(firmware.OwutCmd{
@@ -299,6 +301,7 @@ func (s *server) registerFirmwareOwutRoutes(mux *http.ServeMux) {
 		id := r.PathValue("routerId")
 		var body firmware.Recurrence
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		prev := firmware.LoadRecurrence(s.db.DB, id)

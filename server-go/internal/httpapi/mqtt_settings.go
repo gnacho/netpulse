@@ -88,6 +88,7 @@ func (s *server) registerMQTTRoutes(mux *http.ServeMux, mgr *mqttpub.Manager, or
 			TLSInsecure *bool  `json:"tlsInsecure"`
 		}
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		cfg := mgr.Config()
@@ -143,6 +144,7 @@ func (s *server) registerMQTTRoutes(mux *http.ServeMux, mgr *mqttpub.Manager, or
 			TLSInsecure *bool  `json:"tlsInsecure"`
 		}
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		cfg := mgr.Config()

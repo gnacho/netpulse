@@ -275,6 +275,7 @@ func (s *server) registerFirmwareRoutes(mux *http.ServeMux) {
 			Packages []string `json:"packages"`
 		}
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		list, err := firmware.AddOwutRemovePkgs(s.pool, host, body.Packages)
@@ -299,6 +300,7 @@ func (s *server) registerFirmwareRoutes(mux *http.ServeMux) {
 			Checksum       string `json:"checksum"`
 		}
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		// #761: la URL de la imagen ya no es obligatoria al guardar el target;
@@ -418,6 +420,7 @@ func (s *server) registerFirmwareRoutes(mux *http.ServeMux) {
 			Message   string `json:"message,omitempty"`
 		}
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		if body.UpgradeID == 0 {
@@ -453,6 +456,7 @@ func (s *server) registerFirmwareRoutes(mux *http.ServeMux) {
 			NewVersion string `json:"newVersion,omitempty"`
 		}
 		if st := readJSONBody(w, r, &body); st != 0 {
+			writeBodyError(w, st, "invalid_body", "")
 			return
 		}
 		if body.UpgradeID == 0 {
