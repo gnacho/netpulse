@@ -236,10 +236,12 @@ func (s *server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleMyPassword (#465): PUT /api/auth/password {current, password} → 204.
+// handleMyPassword (#465): PUT /api/auth/password
+// {current, password, revokeTokens?} → 204.
 // Verifica la contraseña actual contra el hash almacenado, aplica la misma
 // política que el alta (10..128) e invalida las demás sesiones del usuario;
 // la sesión que pide el cambio sigue viva (no se desloguea a sí mismo).
+// Los tokens de API siguen activos salvo que se pida revocarlos (#2626).
 func (s *server) handleMyPassword(w http.ResponseWriter, r *http.Request) {
 	me := auth.UserFromContext(r.Context())
 	if me.OIDC {
@@ -247,8 +249,9 @@ func (s *server) handleMyPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Current  *string `json:"current"`
-		Password *string `json:"password"`
+		Current      *string `json:"current"`
+		Password     *string `json:"password"`
+		RevokeTokens bool    `json:"revokeTokens"`
 	}
 	if st := readJSONBody(w, r, &body); st != 0 {
 		writeBodyError(w, st, "invalid_input", "current y password son obligatorios")
@@ -273,14 +276,36 @@ func (s *server) handleMyPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error")
 		return
 	}
-	_, _ = s.db.Exec("UPDATE users SET pass_hash = ? WHERE id = ?", newHash, me.ID)
-	clearUCIBootstrapPassword()
-	if current := auth.SessionIDFromRequest(s.db, s.secret, r); current != "" {
-		_, _ = s.db.Exec("DELETE FROM sessions WHERE user_id = ? AND id <> ?", me.ID, current)
-	} else {
-		auth.DestroyUserSessions(s.db, me.ID)
+	current := auth.SessionIDFromRequest(s.db, s.secret, r)
+	if err := s.changeOwnPassword(me.ID, newHash, current, body.RevokeTokens); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
 	}
+	clearUCIBootstrapPassword()
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// changeOwnPassword saves the new hash and ends the user's other sessions, and
+// their API tokens if asked to. All or nothing: a token that was meant to be
+// revoked must not survive a change reported as done.
+func (s *server) changeOwnPassword(userID int64, hash, keepSession string, revokeTokens bool) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec("UPDATE users SET pass_hash = ? WHERE id = ?", hash, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM sessions WHERE user_id = ? AND id <> ?", userID, keepSession); err != nil {
+		return err
+	}
+	if revokeTokens {
+		if _, err := tx.Exec("DELETE FROM api_tokens WHERE user_id = ?", userID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // handleSetPassword: {password 6..128} → 204 + destroyUserSessions.

@@ -1155,3 +1155,57 @@ func TestDeviceTrafficInvalidMAC(t *testing.T) {
 		t.Fatalf("expected 400 for invalid mac, got %d", res.StatusCode)
 	}
 }
+
+// Changing your own password keeps your API tokens unless you ask to revoke
+// them, and never touches the tokens of other users (#2626).
+func TestMyPasswordChangeRevokesTokensOnRequest(t *testing.T) {
+	srv := makeTestServer(t)
+	_, cookie, _ := loginCookie(t, srv.URL, "admin", "test123456")
+	var adminID int64
+	if err := srv.db.QueryRow("SELECT id FROM users WHERE username = 'admin'").Scan(&adminID); err != nil {
+		t.Fatal(err)
+	}
+	tokens := apitoken.NewStore(srv.db, srv.secret)
+	_, mine, err := tokens.Create("mine", apitoken.ScopeRead, adminID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, other, err := tokens.Create("other", apitoken.ScopeRead, adminID+1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(body string, want int) {
+		t.Helper()
+		req, _ := http.NewRequest("PUT", srv.URL+"/api/auth/password", strings.NewReader(body))
+		req.Header.Set("Cookie", "session="+cookie)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != want {
+			t.Fatalf("PUT %s: got %d want %d", body, res.StatusCode, want)
+		}
+	}
+
+	change(`{"current":"test123456","password":"second-pass-1"}`, 204)
+	if tokens.Validate(mine) == nil {
+		t.Fatal("token revoked without asking")
+	}
+	change(`{"current":"wrong-pass-99","password":"third-pass-11","revokeTokens":true}`, 401)
+	if tokens.Validate(mine) == nil {
+		t.Fatal("token revoked by a rejected change")
+	}
+	change(`{"current":"second-pass-1","password":"third-pass-11","revokeTokens":true}`, 204)
+	if tokens.Validate(mine) != nil {
+		t.Fatal("token still valid after asking to revoke it")
+	}
+	if tokens.Validate(other) == nil {
+		t.Fatal("another user's token was revoked")
+	}
+	res := get(t, srv.URL, "/api/auth/me", cookie)
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("current session: got %d want 200", res.StatusCode)
+	}
+}

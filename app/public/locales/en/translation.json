@@ -2564,6 +2564,8 @@
       "pwMinLength": "At least 10 characters",
       "pwConfirm": "Repeat password",
       "pwMismatch": "Passwords do not match",
+      "pwRevokeTokens": "Also revoke my API tokens",
+      "pwRevokeTokensHint": "If you leave this off, your tokens keep working after the change.",
       "pwSubmit": "Change password",
       "pwSubmitting": "Changing…",
       "pwChanged": "Password updated",

@@ -2545,6 +2545,8 @@
       "pwMinLength": "10文字以上",
       "pwConfirm": "パスワードを再入力",
       "pwMismatch": "パスワードが一致しません",
+      "pwRevokeTokens": "自分のAPIトークンも失効させる",
+      "pwRevokeTokensHint": "オフのままにすると、変更後もトークンは引き続き使えます。",
       "pwSubmit": "パスワードを変更",
       "pwSubmitting": "変更中…",
       "pwChanged": "パスワードを更新しました",

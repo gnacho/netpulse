@@ -2205,6 +2205,8 @@
       "pwMinLength": "至少 10 个字符",
       "pwConfirm": "重复密码",
       "pwMismatch": "两次密码不一致",
+      "pwRevokeTokens": "同时吊销我的 API 令牌",
+      "pwRevokeTokensHint": "如果不勾选，修改密码后令牌仍然有效。",
       "pwSubmit": "修改密码",
       "pwSubmitting": "正在修改…",
       "pwChanged": "密码已更新",
