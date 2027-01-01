@@ -299,12 +299,13 @@ func (s *server) registerBackupRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/backup/download", auth.RequireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		backupDir := filepath.Join(s.cfg.DataDir, "backups")
 		_ = ensureBackupDir(backupDir)
-		tmpFile := filepath.Join(backupDir, "export-temp.db")
-		if err := copyFile(s.db.Path, tmpFile); err != nil {
+		snapshot, err := openDBSnapshot(s.db.DB, backupDir)
+		if err != nil {
+			log.Printf("[netpulse] backup: DB download failed: %v", err)
 			writeError(w, http.StatusInternalServerError, "backup_error")
 			return
 		}
-		defer os.Remove(tmpFile)
+		defer snapshot.Close()
 
 		if u := auth.UserFromContext(r.Context()); u != nil {
 			log.Printf("[netpulse] backup: full DB download (includes kv secrets) by admin %s", u.Username)
@@ -312,28 +313,26 @@ func (s *server) registerBackupRoutes(mux *http.ServeMux) {
 		w.Header().Set("X-Netpulse-Backup-Contains-Credentials", "true")
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="netpulse-%s.db"`, time.Now().UTC().Format("20060102-150405")))
-		http.ServeFile(w, r, tmpFile)
+		http.ServeContent(w, r, "", time.Time{}, snapshot)
 	})))
 }
 
-func copyFile(src, dst string) error {
-	srcFile, err := os.Open(src)
+// openDBSnapshot devuelve una copia consistente de la BD, abierta y ya borrada
+// del disco: desaparece al cerrarla. Con VACUUM INTO por lo mismo que en
+// writeBackupArchive (#1866): copiar el fichero vivo deja fuera lo que aún está
+// en el WAL.
+func openDBSnapshot(d *sql.DB, dir string) (*os.File, error) {
+	tmp, err := os.CreateTemp(dir, "export-*.tmp")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer srcFile.Close()
-
-	dstFile, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, backupFileMode)
-	if err != nil {
-		return err
+	name := tmp.Name()
+	tmp.Close()
+	defer os.Remove(name)
+	if _, err := d.Exec("VACUUM INTO ?", name); err != nil {
+		return nil, err
 	}
-	defer dstFile.Close()
-	if err := dstFile.Chmod(backupFileMode); err != nil {
-		return err
-	}
-
-	_, err = dstFile.ReadFrom(srcFile)
-	return err
+	return os.Open(name)
 }
 
 // writeBackupArchive escribe el backup completo (#1864) en un único tar.gz:

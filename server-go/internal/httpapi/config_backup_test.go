@@ -88,3 +88,36 @@ func TestConfigBackupListRequiresAdmin(t *testing.T) {
 		t.Fatalf("list sin sesión: esperaba 401, got %d", res.StatusCode)
 	}
 }
+
+// A snapshot over the cap is refused. It used to be cut at the cap and stored
+// as if it were complete.
+func TestConfigBackupUploadRejectsOversizedSnapshot(t *testing.T) {
+	ts := makeTestServer(t)
+	setAgentToken(t, ts, "flint2", "secret-token-123")
+
+	upload := func(id string, size int) int {
+		req, _ := http.NewRequest("POST", ts.URL+"/api/config-backup", bytes.NewReader(make([]byte, size)))
+		req.Header.Set("X-Router-ID", "flint2")
+		req.Header.Set("X-Snapshot-ID", id)
+		req.Header.Set("Authorization", "Bearer secret-token-123")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("request: %v", err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if got := upload("at-cap", 10<<20); got != http.StatusOK {
+		t.Errorf("10 MiB: got %d want 200", got)
+	}
+	if got := upload("over-cap", 10<<20+1); got != http.StatusRequestEntityTooLarge {
+		t.Errorf("10 MiB + 1: got %d want 413", got)
+	}
+	var stored int
+	if err := ts.db.QueryRow("SELECT COUNT(*) FROM config_snapshots").Scan(&stored); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if stored != 1 {
+		t.Errorf("stored snapshots: got %d want 1", stored)
+	}
+}

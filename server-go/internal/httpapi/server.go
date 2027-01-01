@@ -904,6 +904,8 @@ func (s *server) handleConfigBackupList(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"snapshots": snaps})
 }
 
+const maxConfigBackupUpload = 10 << 20
+
 func (s *server) handleConfigBackupUpload(w http.ResponseWriter, r *http.Request) {
 	if s.configBackup == nil {
 		writeError(w, http.StatusNotFound, "config_backup_disabled")
@@ -921,9 +923,14 @@ func (s *server) handleConfigBackupUpload(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	data, err := io.ReadAll(io.LimitReader(r.Body, 10<<20))
+	data, err := io.ReadAll(io.LimitReader(r.Body, maxConfigBackupUpload+1))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "read body: "+err.Error())
+		return
+	}
+	if len(data) > maxConfigBackupUpload {
+		writeError(w, http.StatusRequestEntityTooLarge, "backup_too_large",
+			fmt.Sprintf("snapshot over %d MB", maxConfigBackupUpload>>20))
 		return
 	}
 	if len(data) == 0 {
