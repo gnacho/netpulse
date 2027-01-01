@@ -1747,13 +1747,7 @@ func (s *server) handleAgentUninstall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Router del slug (misma resolución de host que usa rearm/reinstall).
-	host := ""
-	for _, rc := range routerstore.ListRouters(s.db.DB) {
-		if rc.ID == slug {
-			host = rc.Host
-			break
-		}
-	}
+	host := s.sshHostFor(slug)
 	if host == "" {
 		writeError(w, http.StatusConflict, "router_unknown", "no router with that slug in the routers table")
 		return
