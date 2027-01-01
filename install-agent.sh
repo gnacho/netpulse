@@ -260,23 +260,33 @@ fi
 HANDOFF
 
     if [ "$UPDATE_NETGRIP" -eq 1 ]; then
-        # Versión instalada (registry apk/opkg; vacío si es binario manual)
-        CUR=$(ssh $SSH_IDENT_ARGS "$SSH" "(apk info netgrip 2>/dev/null || opkg status netgrip 2>/dev/null | sed -n 's/^Version: //p') | head -1")
+        # La versión la dice el binario: NetGrip se actualiza solo y el registro
+        # de apk/opkg se queda en la del último paquete.
+        CUR=$(ssh $SSH_IDENT_ARGS "$SSH" "/usr/sbin/netgrip -version 2>/dev/null | head -1" | grep -E '^v?[0-9]' | sed 's/^v//' || true)
+        [ -n "$CUR" ] || CUR=$(ssh $SSH_IDENT_ARGS "$SSH" "(apk info netgrip 2>/dev/null || opkg status netgrip 2>/dev/null | sed -n 's/^Version: //p') | head -1")
         if command -v curl >/dev/null 2>&1; then FETCH="curl -fsSL --retry 3 --connect-timeout 10"
         elif command -v wget >/dev/null 2>&1; then FETCH="wget -q -O-"
         else fatal 21 "curl or wget is required"; fi
         NG_TAG=$($FETCH "https://api.github.com/repos/gnacho/netgrip/releases/latest" \
             | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | cut -d'"' -f4) || fatal 41 "could not resolve the latest NetGrip release"
         NG_VER=$(echo "$NG_TAG" | sed 's/^v//')
-        ARCH=$(ssh $SSH_IDENT_ARGS "$SSH" uname -m)
+        # Misma tabla que el install.sh de NetGrip: el .apk va por familia y el
+        # .ipk por la arquitectura exacta de OpenWrt.
+        ARCH=$(ssh $SSH_IDENT_ARGS "$SSH" '. /etc/openwrt_release && echo "$DISTRIB_ARCH"')
         case "$ARCH" in
-            aarch64|arm64) NG_ARCH=arm64 ;;
-            *) fatal 20 "NetGrip only publishes arm64 builds (router: $ARCH)" ;;
+            x86_64) NG_ARCH=amd64 ;;
+            aarch64_*) NG_ARCH=arm64 ;;
+            arm_arm926ej-s*|arm_xscale*|arm_fa526*) NG_ARCH=armv5 ;;
+            arm_arm1176jzf-s*|arm_mpcore*) NG_ARCH=armv6 ;;
+            arm_*) NG_ARCH=armv7 ;;
+            mipsel_*) NG_ARCH=mipsle ;;
+            mips_*) NG_ARCH=mips ;;
+            *) fatal 20 "NetGrip has no build for this router (${ARCH:-unknown architecture})" ;;
         esac
         if ssh $SSH_IDENT_ARGS "$SSH" command -v apk >/dev/null 2>&1; then
             NG_ASSET="netgrip-${NG_VER}-r1-${NG_ARCH}.apk"; NG_INST="apk add --allow-untrusted /tmp/netgrip-update.pkg"
         else
-            NG_ASSET="netgrip_${NG_VER}-1_aarch64_cortex-a53.ipk"; NG_INST="opkg install /tmp/netgrip-update.pkg"
+            NG_ASSET="netgrip_${NG_VER}-1_${ARCH}.ipk"; NG_INST="opkg install /tmp/netgrip-update.pkg"
         fi
         NG_URL="https://github.com/gnacho/netgrip/releases/download/${NG_TAG}/${NG_ASSET}"
         info "updating NetGrip to $NG_TAG (installed: ${CUR:-unknown})"
