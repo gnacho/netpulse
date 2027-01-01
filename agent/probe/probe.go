@@ -165,10 +165,9 @@ const (
 	// cada push y queda persistido en kv agent.state.<slug>. El parser 802.11r
 	// no usa la PSK, así que filtrarla no quita información a la vista.
 	CmdUciWireless = `uci -q show wireless 2>/dev/null | ` + uciWirelessSecretsFilter
-	// uciWirelessSecretsFilter: líneas `option` con secretos fuera del push
-	// (key/PSK/SAE/contraseñas/RADIUS). Se conserva el resto del volcado tal
-	// cual. Busybox grep -E soporta la alternancia.
-	uciWirelessSecretsFilter = `grep -v -E '\.(key|sae_key|wpa_psk|psk|password|secret|radius_secret)='`
+	// uciWirelessSecretsFilter drops the lines whose option holds a secret
+	// (#2660). See uciWirelessSecretPattern in uciwireless_secrets.go.
+	uciWirelessSecretsFilter = `grep -v -E '` + uciWirelessSecretPattern + `'`
 	// CmdPortStates: "<name> <operstate> <speed> <dsa> <type> <conduit>" por
 	// interfaz.
 	//   - dsa: "dsa" cuando la interfaz es un conduit DSA (tiene el directorio

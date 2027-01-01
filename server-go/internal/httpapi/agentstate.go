@@ -33,6 +33,20 @@ type persistedAgentState struct {
 	BridgeMAC string         `json:"bridgeMAC,omitempty"`
 }
 
+// stripPayloadSecrets drops the Wi-Fi secrets that agents older than 3.0.66
+// still send (#2660). It reports whether there was anything to drop.
+func stripPayloadSecrets(p *probe.Payload) bool {
+	if p == nil || p.Data.Wireless == nil {
+		return false
+	}
+	clean := probe.StripWirelessSecrets(p.Data.Wireless.UciWirelessRaw)
+	if clean == p.Data.Wireless.UciWirelessRaw {
+		return false
+	}
+	p.Data.Wireless.UciWirelessRaw = clean
+	return true
+}
+
 func agentStateKey(slug string) string { return agentStateKeyPrefix + slug }
 
 // persistAgentState vuelca el último push del slug a kv. Best-effort: si la
@@ -72,6 +86,9 @@ func NewStateRestorer(d *db.DB) func(*adapters.AgentRegistry) {
 			return
 		}
 		defer rows.Close()
+		// States saved with Wi-Fi secrets (#2660), rewritten once the rows are
+		// closed: a unit that no longer reports would keep them for good.
+		cleaned := map[string]string{}
 		for rows.Next() {
 			var key, raw string
 			if err := rows.Scan(&key, &raw); err != nil {
@@ -89,6 +106,11 @@ func NewStateRestorer(d *db.DB) func(*adapters.AgentRegistry) {
 			// (#2134) puede traerlas en minúsculas o con guiones. Ingest no
 			// normaliza, así que se hace aquí, una vez, al restaurarlo.
 			normalizePayloadMACs(ps.Payload)
+			if stripPayloadSecrets(ps.Payload) {
+				if b, err := json.Marshal(ps); err == nil {
+					cleaned[key] = string(b)
+				}
+			}
 			bridgeMAC, _ := macaddr.ParseOrWarn(macWarn, "agentstate.bridge_mac router="+slug, ps.BridgeMAC)
 			reg.Restore(slug, &adapters.AgentState{
 				Payload:   ps.Payload,
@@ -97,6 +119,12 @@ func NewStateRestorer(d *db.DB) func(*adapters.AgentRegistry) {
 				Host:      ps.Host,
 				BridgeMAC: bridgeMAC,
 			})
+		}
+		rows.Close()
+		for key, value := range cleaned {
+			if _, err := d.Exec("UPDATE kv SET value = ? WHERE key = ?", value, key); err != nil {
+				log.Printf("[netpulse] warning: could not remove the Wi-Fi secrets from %s: %v", key, err)
+			}
 		}
 	}
 }
