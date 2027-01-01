@@ -480,11 +480,19 @@ log() { logger -t "$LOG_TAG" "$*" 2>/dev/null || echo "$LOG_TAG: $*"; }
 fail() {
     log "ERROR: $*"
     rm -f "$MARKER"
-    echo "$*" > "$ERRFILE" 2>/dev/null || true
+    publish "$ERRFILE" "$*"
     exit 1
+}
+# El directorio de datos es del servicio: el fichero se prepara en $WORK, que
+# es de root, y se mueve encima, sin abrir lo que hubiera en el destino.
+publish() {
+    printf '%s\n' "$2" > "$WORK/out" && chmod 0644 "$WORK/out" && mv -fT "$WORK/out" "$1" \
+        || log "no se pudo escribir $1"
 }
 
 [ -f "$MARKER" ] || exit 0
+WORK="$(mktemp -d "$SERVER_BIN.update.XXXXXX")" || { log "ERROR: mktemp"; rm -f "$MARKER"; exit 1; }
+trap 'rm -rf "$WORK"' EXIT
 
 target=""; sha=""; staged=""
 while IFS='=' read -r k v; do
@@ -495,17 +503,20 @@ while IFS='=' read -r k v; do
     esac
 done < "$MARKER"
 [ -n "$target" ] && [ -n "$sha" ] && [ -n "$staged" ] || fail "stable_marker_invalid"
-case "$target" in v[0-9]*) ;; *) fail "stable_marker_invalid" ;; esac
+printf '%s\n' "$target" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' || fail "stable_marker_invalid"
+case "$staged" in */updates/netpulse.new) ;; *) fail "stable_marker_invalid" ;; esac
 [ -f "$staged" ] || fail "stable_marker_invalid"
 
-echo "$sha  $staged" | sha256sum -c - >/dev/null 2>&1 || fail "stable_checksum_mismatch"
+# Se verifica y se instala la misma copia.
+cp "$staged" "$WORK/bin" || fail "stable_install_failed"
+echo "$sha  $WORK/bin" | sha256sum -c - >/dev/null 2>&1 || fail "stable_checksum_mismatch"
 
 cp -a "$SERVER_BIN" "$BACKUP" 2>/dev/null || true
-install -T -m 0755 "$staged" "$SERVER_BIN" || fail "stable_install_failed"
+install -T -m 0755 "$WORK/bin" "$SERVER_BIN" || fail "stable_install_failed"
 
 # Marcador de éxito ANTES del reinicio (patrón #444): el arranque nuevo lo
 # usa para confirmar el apply en el historial.
-printf '%s\n' "$target" > "$APPLIED"
+publish "$APPLIED" "$target"
 rm -f "$MARKER" "$staged"
 log "swap a $target hecho; reiniciando $SERVICE"
 systemctl restart "$SERVICE.service" || fail "stable_install_failed"
