@@ -1996,6 +1996,8 @@
     "refreshNow": "지금 새로고침",
     "refreshing": "새로고침 중…",
     "resetView": "가운데 정렬 및 보기 초기화",
+    "fullscreen": "전체 화면",
+    "exitFullscreen": "전체 화면 종료",
     "export": {
       "button": "내보내기",
       "title": "맵 내보내기",

@@ -115,6 +115,7 @@ export default function InstallPrompt() {
       {visible && !installed && (
         <motion.div
           role="dialog"
+          data-passive
           aria-label={t('installPrompt.title')}
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}

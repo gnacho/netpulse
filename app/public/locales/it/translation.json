@@ -2013,6 +2013,8 @@
     "refreshNow": "Aggiorna ora",
     "refreshing": "Aggiornamento…",
     "resetView": "Centra e ripristina la vista",
+    "fullscreen": "Schermo intero",
+    "exitFullscreen": "Esci da schermo intero",
     "export": {
       "button": "Esporta",
       "title": "Esporta la mappa",

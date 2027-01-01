@@ -2,11 +2,11 @@
  * NetPulse — Página Topología `/topology` (topology.md).
  * Header con controles → mapa SVG animado (pan/zoom) → leyenda + enlaces.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Check, ChevronRight, Download, MapPin, Maximize, Pencil, RefreshCw, RotateCcw, Search, Tag, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, ChevronRight, Download, MapPin, Maximize, Maximize2, Minimize2, Pencil, RefreshCw, RotateCcw, Search, Tag, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu,
@@ -19,6 +19,15 @@ import { Switch } from '@/components/ui/switch'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { LegendCard, LegendSheet } from '@/components/topology/LegendCard'
 import { LinksTable } from '@/components/topology/LinksTable'
+import {
+  OVERLAY_CLOSE_GRACE_MS,
+  exitFullscreenCompat,
+  getFullscreenElement,
+  hasOpenOverlay,
+  requestFullscreenCompat,
+  shouldExitFullscreenOnEscape,
+  shouldExitOnFullscreenChange,
+} from '@/components/topology/fullscreen'
 
 import { TopologyMap } from '@/components/topology/TopologyMap'
 import type { TopologyMapApi, View } from '@/components/topology/TopologyMap'
@@ -27,6 +36,7 @@ import { buildTopologyModel } from '@/components/topology/model'
 import { useNetPulse } from '@/data/DataProvider'
 import { useAuth } from '@/data/AuthContext'
 import type { Device } from '@/data/mock'
+import { cn } from '@/lib/utils'
 
 const EASE = [0.16, 1, 0.3, 1] as [number, number, number, number]
 
@@ -64,11 +74,13 @@ function ControlButton({
   label,
   onClick,
   disabled,
+  pressed,
   children,
 }: {
   label: string
   onClick?: () => void
   disabled?: boolean
+  pressed?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -77,6 +89,7 @@ function ControlButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
+      aria-pressed={pressed}
       title={label}
       className="flex h-9 w-9 items-center justify-center rounded-lg text-text-secondary transition-colors duration-150 hover:bg-hover hover:text-text-primary active:bg-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-text-secondary"
     >
@@ -126,6 +139,125 @@ export default function Topology() {
   const mapApi = useRef<TopologyMapApi>({})
   // #2345: exportacion del mapa (SVG/PNG sin MAC ni IP) con aviso previo.
   const [exportOpen, setExportOpen] = useState(false)
+  // #2599: full-screen mode for the topology map (Fullscreen API on <html> so
+  // portaled dialogs stay visible, with fixed viewport fallback for iOS Safari).
+  const [fullscreen, setFullscreen] = useState(false)
+  const fullscreenRef = useRef(false)
+  fullscreenRef.current = fullscreen
+  const overlayClosingAtRef = useRef(0)
+  const prevFullscreenRef = useRef(false)
+
+  const toggleFullscreen = useCallback(() => {
+    const next = !fullscreenRef.current
+    setFullscreen(next)
+    if (next) {
+      void requestFullscreenCompat(document.documentElement)
+    } else {
+      void exitFullscreenCompat(document)
+    }
+  }, [])
+
+  useEffect(() => {
+    const root = document.documentElement
+    if (fullscreen) {
+      root.dataset.topologyFullscreen = '1'
+    } else {
+      delete root.dataset.topologyFullscreen
+    }
+  }, [fullscreen])
+
+  // Ensure fullscreen state and document attribute are cleaned up on unmount
+  // (e.g., navigating to a router or device detail from a tooltip).
+  useEffect(() => {
+    return () => {
+      delete document.documentElement.dataset.topologyFullscreen
+      void exitFullscreenCompat(document)
+    }
+  }, [])
+
+  // Fit visible nodes when entering fullscreen; refresh text scale on exit
+  // without discarding the user's pan/zoom.
+  useEffect(() => {
+    const wasFull = prevFullscreenRef.current
+    prevFullscreenRef.current = fullscreen
+    if (fullscreen && !wasFull) {
+      const id = window.setTimeout(() => mapApi.current.reset?.(), 120)
+      return () => window.clearTimeout(id)
+    }
+    if (!fullscreen && wasFull) {
+      const id = window.setTimeout(() => {
+        const v = mapApi.current.getView?.()
+        if (v) mapApi.current.setView?.(v)
+      }, 120)
+      return () => window.clearTimeout(id)
+    }
+  }, [fullscreen])
+
+  // Esc closes an open dialog/sheet/menu first and only leaves fullscreen when
+  // none is open. Capture phase records whether an overlay was open before
+  // Radix closes it; fullscreenchange keeps viewport fullscreen if the browser
+  // exited native fullscreen while an overlay was open.
+  useEffect(() => {
+    if (!fullscreen) return
+    let overlayClosedOnKeydown = false
+
+    const onKeyDownCapture = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      overlayClosedOnKeydown = hasOpenOverlay(document)
+      if (overlayClosedOnKeydown) {
+        overlayClosingAtRef.current = Date.now()
+      }
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        shouldExitFullscreenOnEscape({
+          active: fullscreenRef.current,
+          key: e.key,
+          defaultPrevented: e.defaultPrevented,
+          hasOpenOverlay: hasOpenOverlay(document),
+          overlayClosedOnKeydown,
+        })
+      ) {
+        setFullscreen(false)
+        void exitFullscreenCompat(document)
+      }
+      overlayClosedOnKeydown = false
+    }
+
+    const onFullscreenChange = () => {
+      const fsEl = getFullscreenElement(document)
+      const open = hasOpenOverlay(document)
+      const recent = Date.now() - overlayClosingAtRef.current < OVERLAY_CLOSE_GRACE_MS
+      if (
+        shouldExitOnFullscreenChange({
+          active: fullscreenRef.current,
+          fullscreenElement: fsEl,
+          hasOpenOverlay: open,
+          recentlyClosedOverlay: recent,
+        })
+      ) {
+        setFullscreen(false)
+      } else if (fsEl === null && open) {
+        // Browsers like Chrome consume Esc to exit native fullscreen without
+        // delivering keydown to the page; forward Esc so the open dialog closes.
+        overlayClosingAtRef.current = Date.now()
+        const target = document.activeElement instanceof HTMLElement ? document.activeElement : document
+        target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDownCapture, true)
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange)
+    return () => {
+      document.removeEventListener('keydown', onKeyDownCapture, true)
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('fullscreenchange', onFullscreenChange)
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
+    }
+  }, [fullscreen])
 
   // Etiquetado manual (issue #142 Fase B): clic en un chip abre el panel de
   // overrides con esa MAC preseleccionada. Solo admin y modo live.
@@ -405,6 +537,17 @@ export default function Topology() {
       <ControlButton label={t('topology.resetView')} onClick={() => mapApi.current.reset?.()}>
         <Maximize className="h-[18px] w-[18px]" strokeWidth={1.75} />
       </ControlButton>
+      <ControlButton
+        label={fullscreen ? t('topology.exitFullscreen') : t('topology.fullscreen')}
+        onClick={toggleFullscreen}
+        pressed={fullscreen}
+      >
+        {fullscreen ? (
+          <Minimize2 className="h-[18px] w-[18px]" strokeWidth={1.75} />
+        ) : (
+          <Maximize2 className="h-[18px] w-[18px]" strokeWidth={1.75} />
+        )}
+      </ControlButton>
     </>
   )
 
@@ -603,10 +746,18 @@ export default function Topology() {
 
       {/* ② Map canvas */}
       <section
-        className="relative h-[70dvh] min-h-[420px] rounded-2xl border border-border bg-canvas lg:h-[600px]"
+        className={cn(
+          'bg-canvas',
+          fullscreen
+            ? 'fixed inset-0 z-[45] m-0 h-auto min-h-0 overscroll-none rounded-none border-0'
+            : 'relative h-[70dvh] min-h-[420px] rounded-2xl border border-border lg:h-[600px]',
+        )}
         aria-label={t('topology.interactiveMap')}
       >
-        <div className="mesh-bg pointer-events-none absolute inset-0 overflow-hidden rounded-2xl" aria-hidden />
+        <div
+          className={cn('mesh-bg pointer-events-none absolute inset-0 overflow-hidden', !fullscreen && 'rounded-2xl')}
+          aria-hidden
+        />
         <TopologyMap
           model={model}
           apiRef={mapApi}
@@ -621,7 +772,12 @@ export default function Topology() {
         />
         {/* #2344: buscador sobre el lienzo (nombre, IP o MAC) */}
         <div
-          className="absolute left-3 top-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-2"
+          className={cn(
+            'absolute z-10 flex items-center gap-2',
+            fullscreen
+              ? 'left-[calc(0.75rem+env(safe-area-inset-left))] top-[calc(0.75rem+env(safe-area-inset-top))] max-w-[calc(100%-5rem-env(safe-area-inset-left)-env(safe-area-inset-right))]'
+              : 'left-3 top-3 max-w-[calc(100%-1.5rem)]',
+          )}
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="relative">
@@ -667,15 +823,24 @@ export default function Topology() {
             nodos son arrastrables mientras se edita el layout. */}
         {canEdit && editMode && (
           <div
-            className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-xl border border-accent/40 bg-elevated/95 px-4 py-2 text-caption font-medium text-accent shadow-lg backdrop-blur-md"
+            className={cn(
+              'pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 rounded-xl border border-accent/40 bg-elevated/95 px-4 py-2 text-caption font-medium text-accent shadow-lg backdrop-blur-md',
+              fullscreen ? 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))]' : 'bottom-3',
+            )}
             role="status"
           >
             {t('topology.editBanner')}
           </div>
         )}
-        {/* Zoom flotante (móvil: los controles del header quedan lejos del mapa) */}
+        {/* Zoom flotante (móvil: los controles del header quedan lejos del mapa;
+            en pantalla completa también en desktop porque el header queda debajo) */}
         <div
-          className="absolute right-3 top-3 z-10 flex flex-col gap-0.5 rounded-xl border border-border bg-elevated/90 p-1 backdrop-blur-md lg:hidden"
+          className={cn(
+            'absolute z-10 flex flex-col gap-0.5 rounded-xl border border-border bg-elevated/90 p-1 backdrop-blur-md',
+            fullscreen
+              ? 'right-[calc(0.75rem+env(safe-area-inset-right))] top-[calc(0.75rem+env(safe-area-inset-top))]'
+              : 'right-3 top-3 lg:hidden',
+          )}
           onPointerDown={(e) => e.stopPropagation()}
         >
           {zoomControls}
@@ -685,7 +850,14 @@ export default function Topology() {
             overflow-hidden porque recortaría los tooltips (#88). Sin este
             recorte, el sheet cerrado (trasladado y:236) cuelga por debajo del
             mapa y tapa la tabla de enlaces (#183). */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
+        <div
+          className={cn(
+            'pointer-events-none absolute overflow-hidden',
+            fullscreen
+              ? 'left-[env(safe-area-inset-left)] right-[env(safe-area-inset-right)] top-0 bottom-[env(safe-area-inset-bottom)]'
+              : 'inset-0 rounded-2xl',
+          )}
+        >
           <LegendSheet model={modelSinFiltrar} />
         </div>
       </section>

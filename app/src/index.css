@@ -431,3 +431,17 @@ html[data-privacy="1"] [data-privacy-blur="1"] {
   filter: blur(5px);
   user-select: none;
 }
+
+/* #2599: fullscreen topology map. Lock page scroll so Safari on iPhone does not
+   rubber-band behind the fixed canvas, and clear main's view-transition-name so
+   its stacking context does not trap the fixed map below z-40 shell chrome. */
+html[data-topology-fullscreen="1"],
+html[data-topology-fullscreen="1"] body {
+  overflow: hidden;
+}
+html[data-topology-fullscreen="1"] {
+  scrollbar-gutter: auto;
+}
+html[data-topology-fullscreen="1"] main {
+  view-transition-name: none;
+}
