@@ -3866,6 +3866,18 @@
     "staleClean": "Ports aufräumen",
     "staleCleaned": "{{count}} veraltete Ports aus dem Profil entfernt",
     "staleNothing": "Es lassen sich keine Ports aufräumen",
+    "problems": {
+      "title": "Probleme",
+      "mount_out_of_rack": "{{a}} passt nicht in sein Rack",
+      "mount_overlap": "{{a}} und {{b}} überlappen sich",
+      "cable_missing_mount": "Ein Kabel führt zu einem Gerät, das nicht mehr montiert ist",
+      "cable_missing_port": "{{a}} hat ein Kabel an Port {{port}}, der nicht im Profil steht",
+      "cable_conflict": "Port {{port}} von {{a}} ist mit einem anderen Gerät verkabelt, erkannt wird dort aber {{b}}",
+      "cable_unconfirmed": "Das Kabel zwischen {{a}} und {{b}} wird von der Erkennung nicht bestätigt",
+      "link_undeclared": "{{a}} und {{b}} sind verbunden, aber es ist kein Kabel eingezeichnet",
+      "ports_gone": "{{a}}: Ports im Profil, die das Gerät nicht mehr meldet ({{ports}})",
+      "ports_new": "{{a}}: vom Gerät gemeldete Ports, die im Profil fehlen ({{ports}})"
+    },
     "export": "Exportieren",
     "exportTitle": "Rack exportieren",
     "exportRedact": "Private Details schwärzen",

@@ -3750,6 +3750,18 @@
     "staleClean": "清理端口",
     "staleCleaned": "已从配置中移除 {{count}} 个残留端口",
     "staleNothing": "没有可清理的端口",
+    "problems": {
+      "title": "问题",
+      "mount_out_of_rack": "{{a}} 超出了机柜范围",
+      "mount_overlap": "{{a}} 与 {{b}} 重叠",
+      "cable_missing_mount": "有网线连接到已不在机柜中的设备",
+      "cable_missing_port": "{{a}} 的端口 {{port}} 接有网线，但该端口不在其配置中",
+      "cable_conflict": "{{a}} 的端口 {{port}} 接到了另一台设备，但检测到的是 {{b}}",
+      "cable_unconfirmed": "检测结果未能确认 {{a}} 与 {{b}} 之间的网线",
+      "link_undeclared": "{{a}} 与 {{b}} 已连接，但没有画出网线",
+      "ports_gone": "{{a}}：配置中有设备不再报告的端口（{{ports}}）",
+      "ports_new": "{{a}}：设备报告了配置中没有的端口（{{ports}}）"
+    },
     "export": "导出",
     "exportTitle": "导出机柜",
     "exportRedact": "隐藏隐私信息",

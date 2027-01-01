@@ -3846,6 +3846,18 @@
     "staleClean": "포트 정리",
     "staleCleaned": "프로필에서 오래된 포트 {{count}}개를 제거했습니다",
     "staleNothing": "정리할 수 있는 포트가 없습니다",
+    "problems": {
+      "title": "문제",
+      "mount_out_of_rack": "{{a}}: 랙에 들어가지 않습니다",
+      "mount_overlap": "{{a}}, {{b}}: 위치가 겹칩니다",
+      "cable_missing_mount": "더 이상 장착되어 있지 않은 장치로 연결된 케이블이 있습니다",
+      "cable_missing_port": "{{a}}: 프로필에 없는 포트 {{port}}에 케이블이 있습니다",
+      "cable_conflict": "{{a}}의 포트 {{port}}: 다른 장치로 배선되어 있지만 감지된 장치는 {{b}}입니다",
+      "cable_unconfirmed": "{{a}} - {{b}}: 감지 결과로 확인되지 않은 케이블입니다",
+      "link_undeclared": "{{a}} - {{b}}: 연결되어 있지만 그려진 케이블이 없습니다",
+      "ports_gone": "{{a}}: 장치가 더 이상 보고하지 않는 프로필 포트({{ports}})",
+      "ports_new": "{{a}}: 장치가 보고하지만 프로필에 없는 포트({{ports}})"
+    },
     "export": "내보내기",
     "exportTitle": "랙 내보내기",
     "exportRedact": "비공개 정보 가리기",

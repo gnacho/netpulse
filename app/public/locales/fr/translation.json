@@ -3866,6 +3866,18 @@
     "staleClean": "Nettoyer les ports",
     "staleCleaned": "{{count}} ports obsolètes retirés du profil",
     "staleNothing": "Aucun port ne peut être nettoyé",
+    "problems": {
+      "title": "Problèmes",
+      "mount_out_of_rack": "{{a}} ne tient pas dans son rack",
+      "mount_overlap": "{{a}} et {{b}} se chevauchent",
+      "cable_missing_mount": "Un câble mène à un équipement qui n'est plus monté",
+      "cable_missing_port": "{{a}} a un câble sur le port {{port}}, absent de son profil",
+      "cable_conflict": "Le port {{port}} de {{a}} est câblé vers un autre équipement, mais c'est {{b}} qui y est détecté",
+      "cable_unconfirmed": "La détection ne confirme pas le câble entre {{a}} et {{b}}",
+      "link_undeclared": "{{a}} et {{b}} sont connectés, mais aucun câble n'est dessiné",
+      "ports_gone": "{{a}} : ports du profil que l'équipement ne signale plus ({{ports}})",
+      "ports_new": "{{a}} : ports signalés par l'équipement et absents de son profil ({{ports}})"
+    },
     "export": "Exporter",
     "exportTitle": "Exporter le rack",
     "exportRedact": "Masquer les données privées",
