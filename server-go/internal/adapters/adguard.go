@@ -98,7 +98,7 @@ type adGuardStatsRaw struct {
 	NumReplacedSafebrows *int64          `json:"num_replaced_safebrowsing"`
 	NumReplacedParental  int64           `json:"num_replaced_parental"`
 	AvgProcessingTime    float64         `json:"avg_processing_time"`
-	NumClients           int64           `json:"num_clients"`
+	TopClients           json.RawMessage `json:"top_clients"`
 	TopBlockedDomains    json.RawMessage `json:"top_blocked_domains"`
 }
 
@@ -127,6 +127,7 @@ func (c *AdGuardClient) GetStats(ctx context.Context) (*AdGuardStats, error) {
 	blocked := stats.NumBlockedFiltering
 
 	scheme, host, port := c.endpoint()
+	clients := len(parseTopClients(stats.TopClients))
 
 	blockedPct := 0.0
 	if queries > 0 {
@@ -157,10 +158,82 @@ func (c *AdGuardClient) GetStats(ctx context.Context) (*AdGuardStats, error) {
 		Queries24h: queries, Blocked24h: blocked, BlockedPct: blockedPct,
 		TrackersBlocked: trackers,
 		DNSLatencyMs:    int(math.Round(stats.AvgProcessingTime * 1000)),
-		ClientsUsing:    int(stats.NumClients), ClientsTotal: int(stats.NumClients),
+		ClientsUsing:    clients, ClientsTotal: clients,
 		TopBlocked:  parseTopBlocked(stats.TopBlockedDomains, 5),
 		FilterLists: filterLists, Rules: rules,
 	}, nil
+}
+
+// parseTopClients returns the client ids (an IP or a ClientID) that sent
+// queries in the statistics window, busiest first. AdGuard Home has no client
+// total in /control/stats: this list is the count, and it stops at 100 (#2596).
+func parseTopClients(raw json.RawMessage) []string {
+	var arr []map[string]json.Number
+	if len(raw) == 0 || json.Unmarshal(raw, &arr) != nil {
+		return nil
+	}
+	out := make([]string, 0, len(arr))
+	for _, m := range arr {
+		for id := range m {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// QueryClients lists the clients that GetStats counts, with the name AdGuard
+// Home knows them by (#2596). Names are best-effort: without them the client
+// is listed by its id.
+func (c *AdGuardClient) QueryClients(ctx context.Context) ([]AdguardClient, error) {
+	ctx, cancel := context.WithTimeout(ctx, adguardHTTPTimeout)
+	defer cancel()
+
+	var stats adGuardStatsRaw
+	if err := c.get(ctx, "/control/stats", &stats); err != nil {
+		return nil, err
+	}
+	var known struct {
+		Clients []struct {
+			Name              string   `json:"name"`
+			IDs               []string `json:"ids"`
+			UseGlobalSettings bool     `json:"use_global_settings"`
+			BlockedServices   []string `json:"blocked_services"`
+		} `json:"clients"`
+		AutoClients []struct {
+			IP   string `json:"ip"`
+			Name string `json:"name"`
+		} `json:"auto_clients"`
+	}
+	_ = c.get(ctx, "/control/clients", &known)
+
+	byID := map[string]AdguardClient{}
+	for _, a := range known.AutoClients {
+		byID[a.IP] = AdguardClient{Name: a.Name, UseGlobalSettings: true}
+	}
+	// Clients set up by hand win over the ones AdGuard Home discovered.
+	for _, k := range known.Clients {
+		for _, id := range k.IDs {
+			byID[id] = AdguardClient{
+				Name: k.Name, UseGlobalSettings: k.UseGlobalSettings,
+				BlockedServices: len(k.BlockedServices),
+			}
+		}
+	}
+
+	ids := parseTopClients(stats.TopClients)
+	out := make([]AdguardClient, 0, len(ids))
+	for _, id := range ids {
+		cl, ok := byID[id]
+		if !ok {
+			cl.UseGlobalSettings = true
+		}
+		if cl.Name == "" {
+			cl.Name = id
+		}
+		cl.IP = id
+		out = append(out, cl)
+	}
+	return out, nil
 }
 
 // parseTopBlocked: top 5; acepta [{domain: count}] y [["domain", count]].
