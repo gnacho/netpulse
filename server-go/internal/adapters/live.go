@@ -6775,13 +6775,16 @@ func (l *Live) GetMetricsRows(context.Context) []MetricsRow {
 	return rows
 }
 
-// GetAdguardClients: solo GL tiene /control/clients (nil si no configurado).
+// GetAdguardClients: los clientes de AdGuard Home (nil si no configurado).
 func (l *Live) GetAdguardClients(ctx context.Context) ([]AdguardClient, error) {
-	_, gl := l.getAdguardClient()
-	if gl == nil {
-		return nil, nil
+	std, gl := l.getAdguardClient()
+	if gl != nil {
+		return gl.QueryClients(ctx)
 	}
-	return gl.QueryClients(ctx)
+	if std != nil {
+		return std.QueryClients(ctx)
+	}
+	return nil, nil
 }
 
 // usteerAPRaw es la forma cruda de una entrada de `ubus call usteer

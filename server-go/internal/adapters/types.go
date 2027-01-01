@@ -1441,7 +1441,7 @@ type Snapshotter interface {
 	// por router y radio, o (nil, nil) si ningún router responde → 503.
 	GetSurvey(ctx context.Context) (*SurveyOverview, error)
 	// GetAdguardClients devuelve los clientes AdGuard, (nil, nil) si no hay
-	// cliente configurado o no soporta queryClients, o error → 502.
+	// cliente configurado, o error → 502.
 	GetAdguardClients(ctx context.Context) ([]AdguardClient, error)
 	// Close libera recursos (conexiones SSH, clientes HTTP).
 	Close() error
