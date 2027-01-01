@@ -284,17 +284,24 @@ func TestParseUnknownLine(t *testing.T) {
 }
 
 // TestParseSyslogTimeYearWrap cubre el salto de año: evento de 31 dic
-// parseado en enero debe caer al año pasado.
+// parseado en enero debe caer al año pasado. Usa un "ahora" fijo: antes
+// asumía que hoy era agosto y fallaba si el test corría el 31 de diciembre.
 func TestParseSyslogTimeYearWrap(t *testing.T) {
-	// Suponemos que hoy es agosto: evento "Dec 31 23:59:59" → año pasado.
-	ts := parseSyslogTime("Dec", "31", "23", "59", "59")
+	now := time.Date(2027, time.January, 2, 10, 0, 0, 0, time.Local)
+	ts := parseSyslogTimeAt("Dec", "31", "23", "59", "59", now)
 	if ts == 0 {
 		t.Fatal("ts = 0")
 	}
 	parsed := time.UnixMilli(ts)
-	now := time.Now()
-	if parsed.After(now) {
-		t.Errorf("evento Dec 31 debería ser pasado, got %v (now %v)", parsed, now)
+	if parsed.Year() != 2026 {
+		t.Errorf("evento Dec 31 parseado en enero debería ser del año pasado, got %v", parsed)
+	}
+	// El 31 de diciembre por la mañana, las 23:59 de ese día están a menos de
+	// 24 h: se quedan en el año en curso (mismo día).
+	sameDay := time.Date(2026, time.December, 31, 7, 0, 0, 0, time.Local)
+	ts2 := parseSyslogTimeAt("Dec", "31", "23", "59", "59", sameDay)
+	if got := time.UnixMilli(ts2); got.Year() != 2026 || got.Day() != 31 {
+		t.Errorf("evento Dec 31 el mismo día: got %v", got)
 	}
 }
 

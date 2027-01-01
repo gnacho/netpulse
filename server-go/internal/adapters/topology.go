@@ -332,9 +332,9 @@ func cfgIsSwitch(c RouterConfig) bool {
 //     gateway (#1373). Sin esa MAC en su FDB el switch no reclama nada: sin
 //     root port no se distingue arriba de abajo.
 //   - Si varios switches reclaman la misma MAC (el trunk de sw1 ve también a
-//     los clientes de sw2), gana el más profundo según la evidencia de uplink
-//     (override > lldp > fdb, la precedencia de BuildTopoSemantics); empate
-//     de profundidad → id menor (determinista).
+//     los clientes de sw2), gana el más profundo según uplinks (ya fusionados
+//     con precedencia override > lldp > fdb); empate de profundidad → id menor
+//     (determinista).
 //   - Un puerto del switch con hoja inferida #1325 ya creada recibe los
 //     attach de sus clientes (la hoja se llena; no se rodea).
 //   - Solo se re-anclan devices atribuidos al gateway con banda cable/"—"
@@ -344,7 +344,7 @@ func cfgIsSwitch(c RouterConfig) bool {
 //     absorbe después la pasada #1374 sin dejar huérfanos.
 //
 // Mutates devices; dists solo se lee.
-func claimSwitchFdbClients(polled map[string]*routerPolled, devices []Device, dists []DistributionNode, gatewayID string, fdbEv, lldpEv, overrideEv map[string]topoParent) {
+func claimSwitchFdbClients(polled map[string]*routerPolled, devices []Device, dists []DistributionNode, gatewayID string, uplinks map[string]topoParent) {
 	if gatewayID == "" {
 		return
 	}
@@ -367,44 +367,11 @@ func claimSwitchFdbClients(polled map[string]*routerPolled, devices []Device, di
 	}
 	sort.Strings(ids)
 
-	// Uplinks por precedencia (override > lldp > fdb) y profundidad desde el
-	// gateway para el desempate entre switches.
-	up := map[string]topoParent{}
-	for rid, ev := range fdbEv {
-		if rid != gatewayID {
-			up[rid] = ev
-		}
-	}
-	for rid, ev := range lldpEv {
-		if rid != gatewayID {
-			up[rid] = ev // el LLDP pisa la FDB (#1279)
-		}
-	}
-	for rid, ev := range overrideEv {
-		if rid != gatewayID && ev.parent != rid {
-			up[rid] = ev // el override manual lo pisa todo (#1321)
-		}
-	}
-	depth := map[string]int{gatewayID: 0}
-	for iter := 0; iter <= len(ids); iter++ {
-		changed := false
-		for _, rid := range ids {
-			if rid == gatewayID {
-				continue
-			}
-			ev, ok := up[rid]
-			if !ok {
-				continue
-			}
-			if d, seen := depth[ev.parent]; seen && depth[rid] < d+1 {
-				depth[rid] = d + 1
-				changed = true
-			}
-		}
-		if !changed {
-			break
-		}
-	}
+	// Profundidad desde el gateway según los uplinks ya fusionados para el
+	// desempate entre switches. Un switch sin camino al gateway (sin evidencia,
+	// cadena cortada o ciclo) no tiene profundidad: cuenta 0 y pierde frente a
+	// cualquiera anclado.
+	depth := uplinkDepths(gatewayID, ids, uplinks)
 
 	// Reclamos por MAC: el switch más profundo gana.
 	type swClaim struct {

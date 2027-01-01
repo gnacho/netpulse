@@ -1,13 +1,13 @@
 // topology_override.go — Capa 2 manual de topología (issue #142, Fase A):
 // overrides persistidos que se aplican DESPUÉS del autodiscover
-// (inferTopology) y ANTES del modelo semántico (BuildTopoSemantics).
+// (inferTopology) y ANTES del modelo semántico (buildTopoSemantics).
 //
 // Reglas:
 //   - "hypervisor" (MAC): el host es un hipervisor aunque su puerto tenga
 //     varios hosts físicos (caso citadel-01: CTs BC:24:11 mezclados con
 //     otros equipos en el mismo puerto). Las MACs con OUI de hipervisor del
 //     MISMO puerto+router se re-anidan bajo el host. No se crea distnode:
-//     el host actúa de device-hub y BuildTopoSemantics dibuja los CTs bajo
+//     el host actúa de device-hub y buildTopoSemantics dibuja los CTs bajo
 //     él igual que el switch gestionado (topo_semantics.go:164-174).
 //   - "switch" (MAC): el equipo es un switch gestionado aunque no anuncie
 //     LLDP. Su puerto se convierte en distnode managed y el resto del puerto

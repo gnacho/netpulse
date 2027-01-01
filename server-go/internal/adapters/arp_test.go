@@ -7,6 +7,7 @@ import (
 
 	"github.com/gnacho/netpulse/agent/macaddr"
 	"github.com/gnacho/netpulse/agent/probe"
+	"github.com/gnacho/netpulse/server-go/internal/config"
 	"github.com/gnacho/netpulse/server-go/internal/db"
 )
 
@@ -462,5 +463,83 @@ func TestBuildDevicesKeepsArpOnBridgeUplink(t *testing.T) {
 	}
 	if devs := l.buildDevices(polled, ""); len(devs) != 1 {
 		t.Fatalf("el vecino de la LAN de un AP debe aparecer, got %+v", devs)
+	}
+}
+
+// #1485: attributeDeviceSet saca la boca WAN del sondeo del gateway, así que la
+// ONT bridged lleva WanSide en las tres vías que lo usan.
+func TestAttributeDevicesWanSideArp(t *testing.T) {
+	l := NewLive(nil, nil, nil, nil)
+	cfg := RouterConfig{ID: "gw", Name: "Gateway", IsGateway: true}
+	// Un SetRouters a mitad de tick ya ha cambiado el gateway: manda el que
+	// recibe attributeDeviceSet, el mismo del resto del tick.
+	l.gatewayCfg = &RouterConfig{ID: "new-gw", IsGateway: true}
+	ont := macaddr.MustParse("C0:49:43:A3:D1:34")
+	p := &routerPolled{
+		cfg:     cfg,
+		arp:     map[macaddr.MAC]string{ont: "192.168.1.1"},
+		arpDevs: map[macaddr.MAC]string{ont: "eth2"},
+	}
+	p.wanInfo.Port = "eth2"
+
+	built, _ := l.attributeDeviceSet(map[string]*routerPolled{"gw": p}, "gw", 1000)
+	for _, d := range built.devices {
+		if d.MAC == ont {
+			if !d.WanSide {
+				t.Fatalf("ONT: %+v, esperaba WanSide (ARP en la boca WAN del gateway)", d)
+			}
+			return
+		}
+	}
+	t.Fatalf("la ONT no aparece en devices: %+v", built.devices)
+}
+
+// Una ONT bridged descubierta por ARP en la boca WAN del gateway no debe
+// aparecer en los clientes del detalle del router ni sumar en el reparto por banda,
+// mientras un cliente cableado LAN normal sí se lista y cuenta.
+func TestGetRouterDetailSkipsWanSideOnt(t *testing.T) {
+	pool := noSSHPool()
+	cfg := RouterConfig{ID: "gw", Name: "Gateway", Host: "192.0.2.1", IsGateway: true}
+	l := NewLive(&config.Config{}, nil, []RouterConfig{cfg}, pool)
+	ont := macaddr.MustParse("10:00:00:00:00:10")
+	lanCli := macaddr.MustParse("10:00:00:00:00:11")
+	p := &routerPolled{
+		cfg: cfg,
+		fdb: map[macaddr.MAC]string{lanCli: "lan1"},
+		arp: map[macaddr.MAC]string{
+			ont:    "192.0.2.254",
+			lanCli: "192.0.2.20",
+		},
+		arpDevs: map[macaddr.MAC]string{
+			ont:    "eth2",
+			lanCli: "br-lan",
+		},
+	}
+	p.wanInfo.Port = "eth2"
+	l.lastPolled = map[string]*routerPolled{"gw": p}
+
+	det, err := l.GetRouterDetail(context.Background(), "gw")
+	if err != nil || det == nil {
+		t.Fatalf("GetRouterDetail: det=%v err=%v", det, err)
+	}
+	sawLan := false
+	for _, c := range det.Clients {
+		if c.MAC == ont {
+			t.Errorf("la ONT del lado WAN no debería estar en det.Clients, obtuve {MAC:%s RouterID:%q Band:%q Online:%t WanSide:%t}",
+				c.MAC, c.RouterID, c.Band, c.Online, c.WanSide)
+		}
+		if c.MAC == lanCli {
+			sawLan = true
+		}
+	}
+	if !sawLan || len(det.Clients) != 1 {
+		t.Errorf("det.Clients = %+v, esperaba solo el cliente cableado LAN %s", det.Clients, lanCli)
+	}
+	extras, ok := det.Extras.(liveExtras)
+	if !ok {
+		t.Fatalf("det.Extras tiene tipo %T, esperaba liveExtras", det.Extras)
+	}
+	if extras.BandSplit.Cable != 1 {
+		t.Errorf("BandSplit.Cable = %d, esperaba 1 (solo el cliente LAN, sin la ONT WAN)", extras.BandSplit.Cable)
 	}
 }

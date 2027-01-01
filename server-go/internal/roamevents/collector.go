@@ -440,6 +440,12 @@ var months = map[string]int{
 // parseSyslogTime convierte "Aug 8 19:21:45" → epoch ms (asumiendo año actual).
 // Devuelve 0 si el mes no se reconoce.
 func parseSyslogTime(mon, day, hh, mm, ss string) int64 {
+	return parseSyslogTimeAt(mon, day, hh, mm, ss, time.Now())
+}
+
+// parseSyslogTimeAt es parseSyslogTime con un "ahora" explícito, para poder
+// probar el salto de año sin depender de la fecha en que corra el test.
+func parseSyslogTimeAt(mon, day, hh, mm, ss string, now time.Time) int64 {
 	month, ok := months[mon]
 	if !ok {
 		return 0
@@ -448,7 +454,6 @@ func parseSyslogTime(mon, day, hh, mm, ss string) int64 {
 	h, _ := strconv.Atoi(hh)
 	mi, _ := strconv.Atoi(mm)
 	s, _ := strconv.Atoi(ss)
-	now := time.Now()
 	t := time.Date(now.Year(), time.Month(month), d, h, mi, s, 0, time.Local)
 	// Si la fecha parseada es más de 1 día en el futuro, probablemente el
 	// evento fue del año pasado (28 dic parseado en enero).

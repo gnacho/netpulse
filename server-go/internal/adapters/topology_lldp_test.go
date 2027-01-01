@@ -213,7 +213,7 @@ func TestInferTopologyLldpCadenaClientes(t *testing.T) {
 	}
 }
 
-// BuildTopoSemantics: la cadena switch→switch emite un enlace dist distnode→
+// buildTopoSemantics: la cadena switch→switch emite un enlace dist distnode→
 // distnode (From = Parent), además del router→raíz.
 func TestTopoSemanticsCadenaLldp(t *testing.T) {
 	routers := []Router{
@@ -228,7 +228,7 @@ func TestTopoSemanticsCadenaLldp(t *testing.T) {
 		{RouterID: "flint2", Band: "cable", Port: "lan3", ID: "pc1", MAC: macaddr.MustParse("04:D4:C4:8B:30:A7"), AttachTo: "dist-flint2-lan3", Online: true},
 		{RouterID: "swA", Band: "cable", Port: "ge5", ID: "pc2", MAC: macaddr.MustParse("DC:A6:32:4F:77:02"), AttachTo: "dist-swA-ge5", Online: true},
 	}
-	sem := BuildTopoSemantics(routers, devices, WireGuardStats{}, dists, "", nil, nil, nil)
+	sem := buildTopoSemantics(routers, devices, WireGuardStats{}, dists, "", nil, nil)
 
 	var gotDist []TopoLink
 	for _, l := range sem.Links {

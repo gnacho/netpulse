@@ -6,11 +6,64 @@
 package reinstall
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gnacho/netpulse/server-go/internal/agentbin"
+	"github.com/gnacho/netpulse/server-go/internal/openwrtpkg"
 )
+
+// shQuote encierra un valor en comillas simples POSIX para meterlo en un
+// script que corre como root en el router: dentro de comillas simples el shell
+// no expande NADA ($(...), backticks ni comillas dobles quedan literales), y
+// una comilla simple del valor se cierra y se reabre escapada ('\”).
+func shQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// pkgDigestsCache: los paquetes se derivan de los binarios embebidos (fijos
+// durante la vida del proceso) y el .ipk es determinista (epoch fijo), así que
+// el sha256 de cada uno se calcula una vez.
+var pkgDigestsCache struct {
+	once sync.Once
+	ipk  map[string]string
+	apk  map[string]string
+}
+
+// PackageDigests devuelve el sha256 del .ipk por arquitectura (compuesto al
+// vuelo desde el binario embebido, igual que los sirve handleAgentPackage) y
+// del asset .apk (si existe). El script los compara antes de instalar el
+// paquete: el camino del paquete no tenía una verificación equivalente a la
+// del binario suelto.
+func PackageDigests() (ipk, apk map[string]string) {
+	pkgDigestsCache.once.Do(func() {
+		pkgDigestsCache.ipk = map[string]string{}
+		pkgDigestsCache.apk = map[string]string{}
+		for _, arch := range []string{"arm64", "arm", "amd64", "mipsle", "mips"} {
+			if f, err := agentbin.Open(arch); err == nil {
+				if b, rerr := io.ReadAll(f); rerr == nil {
+					if p, perr := openwrtpkg.BuildIPK(arch, agentbin.EmbeddedAgentVersion, b); perr == nil {
+						sum := sha256.Sum256(p)
+						pkgDigestsCache.ipk[arch] = hex.EncodeToString(sum[:])
+					}
+				}
+				f.Close()
+			}
+			if f, err := agentbin.OpenAsset(arch, "apk"); err == nil {
+				if b, rerr := io.ReadAll(f); rerr == nil {
+					sum := sha256.Sum256(b)
+					pkgDigestsCache.apk[arch] = hex.EncodeToString(sum[:])
+				}
+				f.Close()
+			}
+		}
+	})
+	return pkgDigestsCache.ipk, pkgDigestsCache.apk
+}
 
 // Trust is how an agent reaches the server over HTTPS. FORK.
 //
@@ -166,11 +219,11 @@ NETPULSE_SCAN_INTERVAL=$SCAN_VALUE
 ` + func() string {
 		wanLine := "# NETPULSE_WAN_TARGET=1.1.1.1    # solo si este equipo es el gateway"
 		if targets.WanTarget != "" {
-			wanLine = "NETPULSE_WAN_TARGET=" + targets.WanTarget
+			wanLine = "NETPULSE_WAN_TARGET=$WAN_TARGET"
 		}
 		gwLine := "# NETPULSE_GW_TARGET=192.168.8.1 # ping al gateway (APs)"
 		if targets.GwTarget != "" {
-			gwLine = "NETPULSE_GW_TARGET=" + targets.GwTarget
+			gwLine = "NETPULSE_GW_TARGET=$GW_TARGET"
 		}
 		return wanLine + "\n" + gwLine
 	}() + `
@@ -218,12 +271,12 @@ if [ -f "$UCI_CFG" ] && command -v uci >/dev/null 2>&1; then
 ` + func() string {
 		out := ""
 		if targets.WanTarget != "" {
-			out += "\tuci -q set netpulse-agent.main.wan_target=\"" + targets.WanTarget + "\" || true\n"
+			out += "\tuci -q set netpulse-agent.main.wan_target=\"$WAN_TARGET\" || true\n"
 		} else {
 			out += "\tuci -q delete netpulse-agent.main.wan_target || true\n"
 		}
 		if targets.GwTarget != "" {
-			out += "\tuci -q set netpulse-agent.main.gw_target=\"" + targets.GwTarget + "\" || true\n"
+			out += "\tuci -q set netpulse-agent.main.gw_target=\"$GW_TARGET\" || true\n"
 		} else {
 			out += "\tuci -q delete netpulse-agent.main.gw_target || true\n"
 		}
@@ -286,10 +339,12 @@ func EnvScript(slug, token, serverURL, serverFP string, targets WanTargets, trus
 set -e
 INIT=/etc/init.d/netpulse-agent
 ENV_FILE=/etc/netpulse-agent.env
-SERVER="` + serverURL + `"
-SLUG="` + slug + `"
-TOKEN="` + token + `"
-SERVER_FP="` + serverFP + `"
+SERVER=` + shQuote(serverURL) + `
+SLUG=` + shQuote(slug) + `
+TOKEN=` + shQuote(token) + `
+SERVER_FP=` + shQuote(serverFP) + `
+WAN_TARGET=` + shQuote(targets.WanTarget) + `
+GW_TARGET=` + shQuote(targets.GwTarget) + `
 ` + progressBlock + caSetupBlock(tr) + envRewriteBlock(targets) + uciConfigBlock(targets) + preserveOnSysupgrade + `
 # Releer el env: el agente lo lee del fichero en cada arranque (#1287), así
 # que basta un restart del init procd (respawn inmediato).
@@ -311,32 +366,36 @@ func ScriptWithTargets(slug, token, serverURL, serverFP string, digests map[stri
 		serverFP = tr.ServerFP
 	}
 	caSetup := caSetupBlock(tr)
+	ipkSums, apkSums := PackageDigests()
 	return `#!/bin/sh
 set -e
 INIT=/etc/init.d/netpulse-agent
 BIN=/usr/sbin/netpulse-agent
 ENV_FILE=/etc/netpulse-agent.env
-SERVER="` + serverURL + `"
-SLUG="` + slug + `"
-TOKEN="` + token + `"
-SERVER_FP="` + serverFP + `"
+SERVER=` + shQuote(serverURL) + `
+SLUG=` + shQuote(slug) + `
+TOKEN=` + shQuote(token) + `
+SERVER_FP=` + shQuote(serverFP) + `
+WAN_TARGET=` + shQuote(targets.WanTarget) + `
+GW_TARGET=` + shQuote(targets.GwTarget) + `
 ` + progressBlock + caSetup + `
 # FORK: verify https downloads against the server's root when there is one
 CURL_TLS=""; WGET_TLS=""
 if [ -f ` + caPath + ` ]; then CURL_TLS="--cacert ` + caPath + `"; WGET_TLS="--ca-certificate=` + caPath + `"; fi
 
 # Detectar arquitectura del router y el digest esperado del binario embebido
+# (y el del paquete de esa arquitectura, que se verifica antes de instalarlo).
 ARCH=$(uname -m)
 case "$ARCH" in
-	aarch64|arm64)  GOARCH=arm64; SHA256="` + digests["arm64"] + `" ;;
-	armv7l|armv7|armhf|arm) GOARCH=arm; SHA256="` + digests["arm"] + `" ;;
-	x86_64|amd64)   GOARCH=amd64; SHA256="` + digests["amd64"] + `" ;;
+	aarch64|arm64)  GOARCH=arm64; SHA256=` + shQuote(digests["arm64"]) + `; IPK_SHA256=` + shQuote(ipkSums["arm64"]) + `; APK_SHA256=` + shQuote(apkSums["arm64"]) + ` ;;
+	armv7l|armv7|armhf|arm) GOARCH=arm; SHA256=` + shQuote(digests["arm"]) + `; IPK_SHA256=` + shQuote(ipkSums["arm"]) + `; APK_SHA256=` + shQuote(apkSums["arm"]) + ` ;;
+	x86_64|amd64)   GOARCH=amd64; SHA256=` + shQuote(digests["amd64"]) + `; IPK_SHA256=` + shQuote(ipkSums["amd64"]) + `; APK_SHA256=` + shQuote(apkSums["amd64"]) + ` ;;
 	mips)
 		# uname -m dice "mips" para AMBOS endianness: el byte EI_DATA (5º del
 		# ELF) decide. head|tail|tr en vez de "od -t": busybox no lo garantiza.
 		case "$(head -c 6 /bin/sh | tail -c 1 | tr '\001\002' '12')" in
-			1) GOARCH=mipsle; SHA256="` + digests["mipsle"] + `" ;;
-			2) GOARCH=mips;  SHA256="` + digests["mips"] + `" ;;
+			1) GOARCH=mipsle; SHA256=` + shQuote(digests["mipsle"]) + `; IPK_SHA256=` + shQuote(ipkSums["mipsle"]) + `; APK_SHA256=` + shQuote(apkSums["mipsle"]) + ` ;;
+			2) GOARCH=mips;  SHA256=` + shQuote(digests["mips"]) + `; IPK_SHA256=` + shQuote(ipkSums["mips"]) + `; APK_SHA256=` + shQuote(apkSums["mips"]) + ` ;;
 			*) echo "could not detect the endianness of $ARCH" >&2; exit 20 ;;
 		esac ;;
 	*) echo "unsupported arch: $ARCH" >&2; exit 20 ;;
@@ -359,20 +418,38 @@ pkg_fetch() {
 		wget -q $WGET_TLS -T 60 -O "$2" --header="Authorization: Bearer $TOKEN" "$1" 2>/dev/null
 	fi
 }
+# El paquete descargado (http sin TLS incluido) se instala como root y no
+# estaba verificado: se compara su sha256 con el que el server embebió en este
+# script, igual que el binario suelto. Si no consta digest o no cuadra, se
+# descarta y se sigue por el camino del binario suelto (que sí verifica).
+pkg_verify() {
+	[ -s "$1" ] || return 1
+	[ -n "$2" ] || return 1
+	GOT_PKG=$(sha256sum "$1" 2>/dev/null | awk '{print $1}')
+	[ "$GOT_PKG" = "$2" ]
+}
 if command -v opkg >/dev/null 2>&1; then
 	pkg_fetch "$PKG_URL&format=ipk" /tmp/netpulse-agent.ipk || rm -f /tmp/netpulse-agent.ipk
-	if [ -s /tmp/netpulse-agent.ipk ] && opkg install --force-reinstall /tmp/netpulse-agent.ipk >/dev/null 2>&1; then
-		PKG_OK=1
-	else
-		echo "netpulse-agent: the .ipk package did not install, continuing with the loose files" >&2
+	if pkg_verify /tmp/netpulse-agent.ipk "$IPK_SHA256"; then
+		if opkg install --force-reinstall /tmp/netpulse-agent.ipk >/dev/null 2>&1; then
+			PKG_OK=1
+		else
+			echo "netpulse-agent: the .ipk package did not install, continuing with the loose files" >&2
+		fi
+	elif [ -s /tmp/netpulse-agent.ipk ]; then
+		echo "netpulse-agent: the .ipk package failed sha256 verification, continuing with the loose files" >&2
 	fi
 	rm -f /tmp/netpulse-agent.ipk
 elif command -v apk >/dev/null 2>&1; then
 	pkg_fetch "$PKG_URL&format=apk" /tmp/netpulse-agent.apk || rm -f /tmp/netpulse-agent.apk
-	if [ -s /tmp/netpulse-agent.apk ] && apk add --allow-untrusted /tmp/netpulse-agent.apk >/dev/null 2>&1; then
-		PKG_OK=1
-	else
-		echo "netpulse-agent: the .apk package did not install, continuing with the loose files" >&2
+	if pkg_verify /tmp/netpulse-agent.apk "$APK_SHA256"; then
+		if apk add --allow-untrusted /tmp/netpulse-agent.apk >/dev/null 2>&1; then
+			PKG_OK=1
+		else
+			echo "netpulse-agent: the .apk package did not install, continuing with the loose files" >&2
+		fi
+	elif [ -s /tmp/netpulse-agent.apk ]; then
+		echo "netpulse-agent: the .apk package failed sha256 verification, continuing with the loose files" >&2
 	fi
 	rm -f /tmp/netpulse-agent.apk
 fi
@@ -638,7 +715,7 @@ UCI_CFG=/etc/config/netpulse-agent
 if [ -f "$UCI_CFG" ] && command -v uci >/dev/null 2>&1; then
 	uci -q set netpulse-agent.main.server="$SERVER" || true
 	uci -q set netpulse-agent.main.slug="$SLUG" || true
-	uci -q set netpulse-agent.main.token=` + token + ` || true
+	uci -q set netpulse-agent.main.token="$TOKEN" || true
 	uci -q commit netpulse-agent || true
 fi`
 	}
@@ -646,6 +723,7 @@ fi`
 set -e
 ENV_FILE=` + envFile + `
 INIT=` + initPath + `
+TOKEN=` + shQuote(token) + `
 # El env debe existir: el router ya tenía el agente instalado.
 [ -f "$ENV_FILE" ] || { echo "$ENV_FILE does not exist, token not updated" >&2; exit 30; }
 # Conservar el server y el slug del env existente para no romper la config.
@@ -663,7 +741,7 @@ umask 077
 cat > "$ENV_FILE.tmp" <<EOF
 NETPULSE_SERVER=$SERVER
 NETPULSE_SLUG=$SLUG
-NETPULSE_TOKEN=` + token + `
+NETPULSE_TOKEN=$TOKEN
 EOF
 if [ -n "$FP" ]; then
 	echo "NETPULSE_SERVER_FP=$FP" >> "$ENV_FILE.tmp"

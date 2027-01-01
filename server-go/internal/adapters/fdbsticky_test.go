@@ -2,10 +2,12 @@
 package adapters
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
+	"github.com/gnacho/netpulse/server-go/internal/config"
 )
 
 // TestOverlayStickyFdb: las MACs recordadas (frescas) que faltan en el FDB
@@ -187,5 +189,27 @@ func TestBuildDevicesGatewayLocalWinsOverSticky(t *testing.T) {
 	devs := l.buildDevices(polled, "")
 	if d := mustDevice(t, devs, "44:44:44:44:44:44"); d.RouterID != "gateway" {
 		t.Fatalf("RouterID=%q (want gateway: boca local fresca manda)", d.RouterID)
+	}
+}
+
+// El detalle de un router debe conservar la boca de un cliente callado, como
+// hace el overview.
+func TestGetRouterDetailKeepsQuietClientPort(t *testing.T) {
+	cfg := RouterConfig{ID: "gw", Name: "Gateway", Host: "192.0.2.1", IsGateway: true}
+	l := NewLive(&config.Config{}, nil, []RouterConfig{cfg}, noSSHPool())
+	cli := macaddr.MustParse("10:00:00:00:00:11")
+	poll := func(fdb map[macaddr.MAC]string) *routerPolled {
+		return &routerPolled{cfg: cfg, fdb: fdb, arp: map[macaddr.MAC]string{cli: "192.0.2.20"}}
+	}
+	l.lastPolled = map[string]*routerPolled{"gw": poll(map[macaddr.MAC]string{cli: "lan1"})}
+	l.attributedDevices()
+
+	l.lastPolled = map[string]*routerPolled{"gw": poll(map[macaddr.MAC]string{})}
+	det, err := l.GetRouterDetail(context.Background(), "gw")
+	if err != nil || det == nil {
+		t.Fatalf("GetRouterDetail: det=%v err=%v", det, err)
+	}
+	if len(det.Clients) != 1 || det.Clients[0].Port != "lan1" {
+		t.Errorf("det.Clients = %+v, esperaba el cliente callado en lan1", det.Clients)
 	}
 }
