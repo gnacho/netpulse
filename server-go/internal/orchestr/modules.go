@@ -21,6 +21,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/gnacho/netpulse/agent/executor"
 )
@@ -58,8 +59,11 @@ func AdGuardOps(desired AdGuardDesired, sc AdGuardScenario) ([]executor.Op, erro
 	if sc.ManagedByFirmware {
 		return nil, ErrManagedByFirmware
 	}
+	if sc.Dnsmasq == nil {
+		return nil, errors.New("could not read dhcp.@dnsmasq[0] from the router")
+	}
 	if !desired.Enabled {
-		return adGuardDisableOps(), nil
+		return adGuardDisableOps(sc.Dnsmasq)
 	}
 	port := desired.Port
 	if port == "" {
@@ -72,53 +76,130 @@ func AdGuardOps(desired AdGuardDesired, sc AdGuardScenario) ([]executor.Op, erro
 	switch sc.InstallMethod() {
 	case "none":
 		// Binario oficial ya presente: solo configurar DNS + arrancar.
-		return adGuardConfigOps(port, dns), nil
+		return adGuardConfigOps(port, dns, sc.Dnsmasq), nil
 	case "apk":
 		install := executor.Op{Kind: "apk_install", Args: map[string]string{"package": "adguard-home"}, Desc: "Install AdGuard Home (apk)"}
-		return append([]executor.Op{install}, adGuardConfigOps(port, dns)...), nil
+		return append([]executor.Op{install}, adGuardConfigOps(port, dns, sc.Dnsmasq)...), nil
 	case "opkg":
 		install := executor.Op{Kind: "install", Args: map[string]string{"package": "adguard-home"}, Desc: "Install AdGuard Home (opkg)"}
-		return append([]executor.Op{install}, adGuardConfigOps(port, dns)...), nil
+		return append([]executor.Op{install}, adGuardConfigOps(port, dns, sc.Dnsmasq)...), nil
 	default: // "binary": download oficial de GitHub.
 		return adGuardBinaryOps(sc, port, dns), nil
 	}
 }
 
 // adGuardConfigOps: asume AdGuard ya instalado (opkg/apk/binario presente).
-// Configura el DNS forwarding de dnsmasq hacia el puerto DNS de AdGuard (fijo,
-// adGuardDNSPort) y arranca el servicio procd. tcp_check al puerto de la UI
-// (bind_port) verifica que el servicio levantó de verdad (si no, el executor
-// revierte staged). El puerto port es SOLO de la UI, no del resolver (issue #269).
-func adGuardConfigOps(port, dns string) []executor.Op {
+// Arranca el servicio procd y, cuando tcp_check confirma que levantó en el
+// puerto de la UI (bind_port), configura el DNS forwarding de dnsmasq hacia el
+// puerto DNS de AdGuard (fijo, adGuardDNSPort). El puerto port es SOLO de la UI, no del resolver (issue #269).
+func adGuardConfigOps(port, dns string, dnsmasq map[string][]string) []executor.Op {
 	_ = dns // el upstream lo fija la config de AdGuard en write_file, no dnsmasq
-	return []executor.Op{
-		{Kind: "uci_set", Args: map[string]string{"config": "dhcp", "section": "@dnsmasq[0]", "option": "no_resolv", "value": "1"}, Desc: "Don't use /etc/resolv.conf"},
-		{Kind: "uci_set", Args: map[string]string{"config": "dhcp", "section": "@dnsmasq[0]", "option": "server", "value": "127.0.0.1#" + adGuardDNSPort}, Desc: "Forward DNS to AdGuard on port " + adGuardDNSPort},
-		{Kind: "uci_commit", Args: map[string]string{"config": "dhcp"}, Desc: "Commit DHCP changes"},
+	return append([]executor.Op{
 		{Kind: "service", Args: map[string]string{"name": "adguardhome", "action": "enable"}, Desc: "Enable AdGuard Home on boot"},
 		{Kind: "service", Args: map[string]string{"name": "adguardhome", "action": "start"}, Desc: "Start AdGuard Home"},
 		{Kind: "tcp_check", Args: map[string]string{"host": "127.0.0.1", "port": port}, Desc: "Check AdGuard Home UI is listening"},
-		{Kind: "service", Args: map[string]string{"name": "dnsmasq", "action": "restart"}, Desc: "Restart dnsmasq to apply DNS forwarding"},
-	}
+	}, adGuardForwardOps(dnsmasq)...)
 }
 
-// adGuardDisableOps: restaura el DNS de dnsmasq y para/deshabilita AdGuard.
-// No desinstala el paquete ni borra el binario (idempotente para re-activar).
-func adGuardDisableOps() []executor.Op {
-	return []executor.Op{
-		{Kind: "uci_delete", Args: map[string]string{"config": "dhcp", "section": "@dnsmasq[0]", "option": "server"}, Desc: "Remove AdGuard DNS forwarding"},
-		{Kind: "uci_delete", Args: map[string]string{"config": "dhcp", "section": "@dnsmasq[0]", "option": "no_resolv"}, Desc: "Restore /etc/resolv.conf usage"},
-		{Kind: "uci_commit", Args: map[string]string{"config": "dhcp"}, Desc: "Commit DHCP changes"},
-		{Kind: "service", Args: map[string]string{"name": "dnsmasq", "action": "restart"}, Desc: "Restart dnsmasq"},
-		{Kind: "service", Args: map[string]string{"name": "adguardhome", "action": "disable"}, Desc: "Disable AdGuard Home on boot"},
-		{Kind: "service", Args: map[string]string{"name": "adguardhome", "action": "stop"}, Desc: "Stop AdGuard Home"},
+// adGuardServer es la entrada `list server` de dnsmasq que apunta a AdGuard.
+const adGuardServer = "127.0.0.1#" + adGuardDNSPort
+
+// adGuardNoResolvMark recuerda que el noresolv lo puso este módulo, para no
+// quitar al desactivar uno que ya tuviera el usuario.
+const adGuardNoResolvMark = "np_noresolv"
+
+func dnsmasqOp(kind, option, value, desc string) executor.Op {
+	args := map[string]string{"config": "dhcp", "section": "@dnsmasq[0]", "option": option}
+	if value != "" {
+		args["value"] = value
 	}
+	return executor.Op{Kind: kind, Args: args, Desc: desc}
+}
+
+// adGuardForwardOps: dnsmasq reenvía a AdGuard y deja de leer resolv.conf. Va
+// detrás de arrancar AdGuard y comprueba antes su puerto DNS: con noresolv, un
+// AdGuard que no contesta deja la red sin DNS. Los `server` del usuario se
+// conservan.
+func adGuardForwardOps(dnsmasq map[string][]string) []executor.Op {
+	ops := []executor.Op{
+		{Kind: "tcp_check", Args: map[string]string{"host": "127.0.0.1", "port": adGuardDNSPort}, Desc: "Check AdGuard Home DNS is listening on port " + adGuardDNSPort},
+	}
+	servers := dnsmasq["server"]
+	if len(servers) == 1 && servers[0] == adGuardServer {
+		// Puede ser la opción suelta que escribían versiones anteriores, que
+		// dnsmasq no lee: se rehace como lista.
+		ops = append(ops, dnsmasqOp("uci_delete", "server", "", "Rewrite the AdGuard DNS forwarding as a list"))
+		servers = nil
+	}
+	if !slices.Contains(servers, adGuardServer) {
+		ops = append(ops, dnsmasqOp("uci_add_list", "server", adGuardServer, "Forward DNS to AdGuard on port "+adGuardDNSPort))
+	}
+	if !uciEnabled(dnsmasq["noresolv"]) {
+		ops = append(ops,
+			dnsmasqOp("uci_set", "noresolv", "1", "Don't use /etc/resolv.conf"),
+			dnsmasqOp("uci_set", adGuardNoResolvMark, "1", "Remember that NetPulse set noresolv"))
+	}
+	ops = append(ops, dropLegacyNoResolv(dnsmasq)...)
+	return append(ops,
+		executor.Op{Kind: "uci_commit", Args: map[string]string{"config": "dhcp"}, Desc: "Commit DHCP changes"},
+		executor.Op{Kind: "service", Args: map[string]string{"name": "dnsmasq", "action": "restart"}, Desc: "Restart dnsmasq to apply DNS forwarding"},
+	)
+}
+
+// dropLegacyNoResolv quita el `no_resolv` de versiones anteriores, un nombre
+// que dnsmasq no conoce.
+func dropLegacyNoResolv(dnsmasq map[string][]string) []executor.Op {
+	if _, ok := dnsmasq["no_resolv"]; !ok {
+		return nil
+	}
+	return []executor.Op{dnsmasqOp("uci_delete", "no_resolv", "", "Remove the old no_resolv option")}
+}
+
+func uciEnabled(values []string) bool {
+	return len(values) == 1 && slices.Contains([]string{"1", "on", "true", "yes", "enabled"}, values[0])
+}
+
+// adGuardDisableOps: quita de dnsmasq solo lo que puso el módulo y
+// para/deshabilita AdGuard. No desinstala el paquete ni borra el binario
+// (idempotente para re-activar). `uci delete` falla si la opción no existe,
+// así que solo se borra lo que el sondeo ha visto.
+func adGuardDisableOps(dnsmasq map[string][]string) ([]executor.Op, error) {
+	var ops []executor.Op
+	if servers := dnsmasq["server"]; slices.Contains(servers, adGuardServer) {
+		ops = append(ops, dnsmasqOp("uci_delete", "server", "", "Remove AdGuard DNS forwarding"))
+		for _, server := range servers {
+			if server == adGuardServer {
+				continue
+			}
+			keep := dnsmasqOp("uci_add_list", "server", server, "Keep DNS server "+server)
+			if err := executor.Validate(keep); err != nil {
+				return nil, fmt.Errorf("cannot keep DNS server %q: %w", server, err)
+			}
+			ops = append(ops, keep)
+		}
+	}
+	if _, ok := dnsmasq[adGuardNoResolvMark]; ok {
+		if _, ok := dnsmasq["noresolv"]; ok {
+			ops = append(ops, dnsmasqOp("uci_delete", "noresolv", "", "Restore /etc/resolv.conf usage"))
+		}
+		ops = append(ops, dnsmasqOp("uci_delete", adGuardNoResolvMark, "", "Forget the noresolv mark"))
+	}
+	ops = append(ops, dropLegacyNoResolv(dnsmasq)...)
+	if len(ops) > 0 {
+		ops = append(ops,
+			executor.Op{Kind: "uci_commit", Args: map[string]string{"config": "dhcp"}, Desc: "Commit DHCP changes"},
+			executor.Op{Kind: "service", Args: map[string]string{"name": "dnsmasq", "action": "restart"}, Desc: "Restart dnsmasq"})
+	}
+	return append(ops,
+		executor.Op{Kind: "service", Args: map[string]string{"name": "adguardhome", "action": "disable"}, Desc: "Disable AdGuard Home on boot"},
+		executor.Op{Kind: "service", Args: map[string]string{"name": "adguardhome", "action": "stop"}, Desc: "Stop AdGuard Home"},
+	), nil
 }
 
 // adGuardBinaryOps: escenario "binary" (download oficial de GitHub + init procd).
-// Plan (14 ops): download → extract → mv binario → chmod → write config →
+// Plan: download → extract → mv binario → chmod → write config →
 // write init.d → chmod init.d → enable + start service → tcp_check UI →
-// DNS forward + commit + dnsmasq restart.
+// adGuardForwardOps.
 //
 // La estructura del tarball oficial es `AdGuardHome/AdGuardHome` (binario) +
 // README/LICENSE/homepage; por eso se extrae a /tmp y se mueve solo el binario.
@@ -158,7 +239,7 @@ func adGuardBinaryOps(sc AdGuardScenario, port, dns string) []executor.Op {
 	}
 	url := fmt.Sprintf("https://github.com/AdguardTeam/AdGuardHome/releases/download/%s/AdGuardHome_linux_%s.tar.gz", adguardVersion, suffix)
 	config := fmt.Sprintf(adGuardConfigTemplate, port, dns)
-	return []executor.Op{
+	return append([]executor.Op{
 		{Kind: "download", Args: map[string]string{"url": url, "dest": "/tmp/AdGuardHome.tar.gz", "sha256": adguardSHA256(suffix)}, Desc: "Download AdGuard Home " + adguardVersion + " (" + suffix + ")"},
 		{Kind: "extract_tarball", Args: map[string]string{"src": "/tmp/AdGuardHome.tar.gz", "dest": "/tmp/agh-inst"}, Desc: "Extract tarball to /tmp/agh-inst"},
 		{Kind: "mv", Args: map[string]string{"src": "/tmp/agh-inst/AdGuardHome/AdGuardHome", "dest": "/usr/bin/AdGuardHome"}, Desc: "Install AdGuardHome binary to /usr/bin"},
@@ -169,11 +250,7 @@ func adGuardBinaryOps(sc AdGuardScenario, port, dns string) []executor.Op {
 		{Kind: "service", Args: map[string]string{"name": "adguardhome", "action": "enable"}, Desc: "Enable AdGuard Home on boot"},
 		{Kind: "service", Args: map[string]string{"name": "adguardhome", "action": "start"}, Desc: "Start AdGuard Home"},
 		{Kind: "tcp_check", Args: map[string]string{"host": "127.0.0.1", "port": port}, Desc: "Check AdGuard Home UI is listening"},
-		{Kind: "uci_set", Args: map[string]string{"config": "dhcp", "section": "@dnsmasq[0]", "option": "no_resolv", "value": "1"}, Desc: "Don't use /etc/resolv.conf"},
-		{Kind: "uci_set", Args: map[string]string{"config": "dhcp", "section": "@dnsmasq[0]", "option": "server", "value": "127.0.0.1#" + adGuardDNSPort}, Desc: "Forward DNS to AdGuard on port " + adGuardDNSPort},
-		{Kind: "uci_commit", Args: map[string]string{"config": "dhcp"}, Desc: "Commit DHCP changes"},
-		{Kind: "service", Args: map[string]string{"name": "dnsmasq", "action": "restart"}, Desc: "Restart dnsmasq to apply DNS forwarding"},
-	}
+	}, adGuardForwardOps(sc.Dnsmasq)...)
 }
 
 // adGuardConfigTemplate: config YAML mínimo de AdGuard Home para primer

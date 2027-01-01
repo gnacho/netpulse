@@ -223,12 +223,13 @@ CREATE TABLE IF NOT EXISTS orchestr_audit (
 
 **Operaciones** (plan generado):
 1. `install` AdGuard Home (opkg o binario + init script)
-2. `uci_set` dhcp.dnsmasq.no_resolv=1 (no usar /etc/resolv.conf)
-3. `uci_set` dhcp.dnsmasq.server=127.0.0.1#3001 (DNS hacia AdGuard)
-4. `service` adguard restart
-5. `service` dnsmasq restart
+2. `service` adguardhome enable + start
+3. `tcp_check` a la UI y al puerto DNS de AdGuard (5353)
+4. `uci_add_list` dhcp.@dnsmasq[0].server=127.0.0.1#5353 (DNS hacia AdGuard; los `server` del usuario se conservan)
+5. `uci_set` dhcp.@dnsmasq[0].noresolv=1 (no usar /etc/resolv.conf)
+6. `uci_commit` dhcp + `service` dnsmasq restart
 
-**Rollback**: revertir dhcp.dnsmasq.server al valor previo + parar AdGuard.
+**Rollback**: quitar el `server` y el `noresolv` que puso el módulo + parar AdGuard.
 
 **Healthcheck**: ping a 127.0.0.1#3001 (DNS responde) + ping WAN.
 

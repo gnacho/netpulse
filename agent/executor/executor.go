@@ -524,8 +524,8 @@ func Validate(op Op) error {
 }
 
 // Apply ejecuta una lista de Ops con snapshot, commit y healthcheck.
-// Devuelve applied si todo OK, rolled_back si el healthcheck falla, o
-// failed si alguna Op falla antes del commit.
+// Devuelve applied si todo OK, rolled_back si falla el healthcheck o una Op
+// posterior a un commit, o failed si alguna Op falla antes del commit.
 func (e *Executor) Apply(ops []Op) ApplyResult {
 	return e.ApplyWithVerify(ops, nil)
 }
@@ -562,6 +562,21 @@ func (e *Executor) applyChecked(ops []Op, start time.Time) ApplyResult {
 	services := affectedServices(ops)
 
 	// 3. Ejecutar Ops (staged, sin commit aún).
+	// Un plan puede llevar su propio uci_commit. Si falla algo después, `uci
+	// revert` ya no deshace nada y hay que volver a los snapshots.
+	committed := false
+	abort := func(op Op, msg string) ApplyResult {
+		res := ApplyResult{Status: "failed", Op: op.Desc, Error: msg}
+		if committed && len(snapshots) > 0 {
+			restoreSnapshots(e.run, snapshots)
+			reloadAfterRollback(e.run, affected, services)
+			res.Status, res.Snapshot = "rolled_back", strings.Join(affected, ",")
+		} else {
+			e.revertStaged(affected)
+		}
+		res.DurationMs = ms(e.now(), start)
+		return res
+	}
 	for _, op := range ops {
 		if op.Kind == "ownership_mode" {
 			// No-op en runtime: solo activa el flag en la fase de parseo.
@@ -575,41 +590,35 @@ func (e *Executor) applyChecked(ops []Op, start time.Time) ApplyResult {
 				cfg, secType := op.Args["config"], op.Args["type"]
 				out, code := e.run.Run("uci", "add", cfg, secType)
 				if code != 0 {
-					e.revertStaged(affected)
-					return ApplyResult{Status: "failed", Op: op.Desc, Error: fmt.Sprintf("uci_add exit %d", code), DurationMs: ms(e.now(), start)}
+					return abort(op, fmt.Sprintf("uci_add exit %d", code))
 				}
 				secName := strings.TrimSpace(out)
 				if secName == "" {
 					secName = fmt.Sprintf("@%s[-1]", secType)
 				}
 				if _, code := e.run.Run("uci", "set", fmt.Sprintf("%s.%s.np_managed=1", cfg, secName)); code != 0 {
-					e.revertStaged(affected)
-					return ApplyResult{Status: "failed", Op: op.Desc, Error: "uci_set_managed failed after uci_add", DurationMs: ms(e.now(), start)}
+					return abort(op, "uci_set_managed failed after uci_add")
 				}
 				continue
 			case "uci_set_named":
 				cfg, sec, secType := op.Args["config"], op.Args["section"], op.Args["type"]
 				if sectionExists(e.run, cfg, sec) {
 					if err := ownershipCheck(e.run, cfg, sec); err != nil {
-						e.revertStaged(affected)
-						return ApplyResult{Status: "failed", Op: op.Desc, Error: err.Error(), DurationMs: ms(e.now(), start)}
+						return abort(op, err.Error())
 					}
 				}
 				if _, code := e.run.Run("uci", "set", fmt.Sprintf("%s.%s=%s", cfg, sec, secType)); code != 0 {
-					e.revertStaged(affected)
-					return ApplyResult{Status: "failed", Op: op.Desc, Error: fmt.Sprintf("uci_set_named exit %d", code), DurationMs: ms(e.now(), start)}
+					return abort(op, fmt.Sprintf("uci_set_named exit %d", code))
 				}
 				if _, code := e.run.Run("uci", "set", fmt.Sprintf("%s.%s.np_managed=1", cfg, sec)); code != 0 {
-					e.revertStaged(affected)
-					return ApplyResult{Status: "failed", Op: op.Desc, Error: "uci_set_managed failed after uci_set_named", DurationMs: ms(e.now(), start)}
+					return abort(op, "uci_set_managed failed after uci_set_named")
 				}
 				continue
 			case "uci_set_managed":
 				// Esta op permite marcar/takeover secciones sin comprobación.
 				code := allowlist[op.Kind].exec(e.run, op.Args)
 				if code != 0 {
-					e.revertStaged(affected)
-					return ApplyResult{Status: "failed", Op: op.Desc, Error: fmt.Sprintf("uci_set_managed exit %d", code), DurationMs: ms(e.now(), start)}
+					return abort(op, fmt.Sprintf("uci_set_managed exit %d", code))
 				}
 				continue
 			}
@@ -618,8 +627,7 @@ func (e *Executor) applyChecked(ops []Op, start time.Time) ApplyResult {
 			// uci_add_list, uci_delete_section.
 			if cfg, sec, ok := opTargetConfigSection(op); ok {
 				if err := ownershipCheck(e.run, cfg, sec); err != nil {
-					e.revertStaged(affected)
-					return ApplyResult{Status: "failed", Op: op.Desc, Error: err.Error(), DurationMs: ms(e.now(), start)}
+					return abort(op, err.Error())
 				}
 			}
 		}
@@ -665,9 +673,11 @@ func (e *Executor) applyChecked(ops []Op, start time.Time) ApplyResult {
 				}
 				return ApplyResult{Status: "rolled_back", Op: op.Desc, Error: errKey, Snapshot: strings.Join(affected, ","), DurationMs: ms(e.now(), start)}
 			}
-			// Revert staged changes y salir.
-			e.revertStaged(affected)
-			return ApplyResult{Status: "failed", Op: op.Desc, Error: fmt.Sprintf("%s exit %d", op.Kind, code), DurationMs: ms(e.now(), start)}
+			// Deshacer y salir.
+			return abort(op, fmt.Sprintf("%s exit %d", op.Kind, code))
+		}
+		if op.Kind == "uci_commit" {
+			committed = true
 		}
 	}
 

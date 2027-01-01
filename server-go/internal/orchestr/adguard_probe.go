@@ -45,6 +45,9 @@ type AdGuardScenario struct {
 	// AvailableRAM: MB disponibles (`free -m`, columna available). Usado para
 	// el chequeo de recursos de AdGuard (necesita ~150-200 MB, issue #120).
 	AvailableRAM int
+	// Dnsmasq: opciones actuales de dhcp.@dnsmasq[0], con la lista completa de
+	// valores de cada una. nil si no se pudo leer la sección.
+	Dnsmasq map[string][]string
 }
 
 // probeCmd es el comando combinado de detección. Una sola sesión SSH.
@@ -64,6 +67,8 @@ echo '===BINARY==='
 test -x /usr/bin/AdGuardHome && echo present || echo absent
 echo '===MEM==='
 free -m
+echo '===DNSMASQ==='
+uci -q show dhcp.@dnsmasq[0]
 echo '===END==='`
 
 // DetectAdGuard ejecuta el comando combinado vía SSH y parsea el estado.
@@ -121,7 +126,64 @@ func parseAdGuardProbe(out string) AdGuardScenario {
 		sc.BinaryPresent = true
 	}
 	sc.AvailableRAM = parseFreeMem(strings.Join(sections["MEM"], "\n"))
+	sc.Dnsmasq = parseUCISection(sections["DNSMASQ"])
 	return sc
+}
+
+// parseUCISection lee la salida de `uci show` de una sola sección:
+//
+//	dhcp.cfg01411c=dnsmasq
+//	dhcp.cfg01411c.server='/lan/192.0.2.1' '1.1.1.1'
+//
+// uci escribe igual una opción suelta y una lista de un elemento.
+func parseUCISection(lines []string) map[string][]string {
+	var opts map[string][]string
+	for _, line := range lines {
+		key, raw, ok := strings.Cut(strings.TrimSpace(line), "=")
+		parts := strings.SplitN(key, ".", 3)
+		if !ok || len(parts) < 2 {
+			continue
+		}
+		if opts == nil {
+			opts = map[string][]string{}
+		}
+		if len(parts) < 3 {
+			continue
+		}
+		opts[parts[2]] = splitUCIValues(raw)
+	}
+	return opts
+}
+
+// splitUCIValues separa 'a' 'b' en sus valores. Una comilla simple dentro de un
+// valor sale como '\\\” y el valor sigue en el mismo elemento.
+func splitUCIValues(raw string) []string {
+	var out []string
+	var cur strings.Builder
+	quoted, started := false, false
+	for i := 0; i < len(raw); i++ {
+		switch c := raw[i]; {
+		case c == '\'':
+			quoted, started = !quoted, true
+		case c == '\\' && !quoted && i+1 < len(raw):
+			i++
+			cur.WriteByte(raw[i])
+			started = true
+		case c == ' ' && !quoted:
+			if started {
+				out = append(out, cur.String())
+				cur.Reset()
+				started = false
+			}
+		default:
+			cur.WriteByte(c)
+			started = true
+		}
+	}
+	if started {
+		out = append(out, cur.String())
+	}
+	return out
 }
 
 // parseFreeMem extrae la RAM disponible (MB) de la salida de `free -m`.
