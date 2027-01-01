@@ -6,7 +6,7 @@ require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/gnacho/netpulse/agent v0.0.0
-	github.com/gonzalop/mq v0.13.0
+	github.com/gonzalop/mq v0.14.0
 	github.com/gosnmp/gosnmp v1.47.0
 	github.com/m-lab/ndt7-client-go v0.10.1
 	github.com/mark3labs/mcp-go v1.7.0
