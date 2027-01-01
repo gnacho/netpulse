@@ -773,10 +773,17 @@ func TestValidateTcpCheck(t *testing.T) {
 	}
 }
 
+// En un MT7621, AdGuard Home tarda hasta 20 s en abrir su puerto DNS.
+func TestTcpCheckWaitsForASlowRouter(t *testing.T) {
+	if tcpCheckBudget < 40*time.Second {
+		t.Errorf("tcpCheckBudget = %v, too short for a service that takes 20 s to listen", tcpCheckBudget)
+	}
+}
+
 // TestTcpCheckExecOpenThenClosed: el exec de tcp_check devuelve 0 si el
 // puerto está abierto y 1 si está cerrado (healthcheck real de servicio).
 func TestTcpCheckExecOpenThenClosed(t *testing.T) {
-	// Acortar el budget para que el caso "cerrado" no tarde 10 s en el test.
+	// Acortar el budget para que el caso "cerrado" no tarde 60 s en el test.
 	prev := tcpCheckBudget
 	tcpCheckBudget = 300 * time.Millisecond
 	defer func() { tcpCheckBudget = prev }()
