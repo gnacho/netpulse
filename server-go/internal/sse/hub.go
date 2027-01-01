@@ -3,7 +3,7 @@
 //   - NUNCA Content-Encoding manual.
 //   - Primer evento `snapshot` inmediato; heartbeat `:hb` cada 30 s.
 //   - MAX_SSE_CLIENTS → 503 {error:'too_many_clients'}.
-//   - Sesión revocada (detectado en broadcast) → evento `bye` y cierre.
+//   - Sesión o token de API revocados (detectado en broadcast) → evento `bye` y cierre.
 //   - Formato de evento: `event: <nombre>\ndata: <JSON>\n\n`.
 package sse
 
@@ -32,11 +32,14 @@ const idleDeadline = 3 * Heartbeat
 type client struct {
 	id        int
 	sessionID string
-	w         http.ResponseWriter
-	flusher   http.Flusher
-	wmu       sync.Mutex
-	done      chan struct{}
-	once      sync.Once
+	// tokenValid is set instead of sessionID when the client signed in with
+	// an API token.
+	tokenValid func() bool
+	w          http.ResponseWriter
+	flusher    http.Flusher
+	wmu        sync.Mutex
+	done       chan struct{}
+	once       sync.Once
 	// FORK: finished is set, under wmu, before HandleStream returns. After
 	// that the ResponseWriter is dead - writing to it panics inside
 	// net/http and takes the whole server down - yet a Broadcast that
@@ -105,8 +108,16 @@ func (h *Hub) remove(c *client) {
 	c.close()
 }
 
+// authorized tells whether the credential the client connected with still holds.
+func (h *Hub) authorized(c *client) bool {
+	if c.tokenValid != nil {
+		return c.tokenValid()
+	}
+	return auth.GetSession(h.db, c.sessionID) != nil
+}
+
 // Broadcast envía `event` con `data` (JSON) a todos los clientes. Si la
-// sesión de un cliente ya no existe/expiró → evento `bye` y cierre (la
+// sesión o el token de API de un cliente ya no existe/expiró → evento `bye` y cierre (la
 // comprobación solo ocurre durante un broadcast, como en Node).
 //
 // Cada escritura corre en su propia goroutine: el broadcast se lanza desde
@@ -128,7 +139,7 @@ func (h *Hub) Broadcast(event string, data any) {
 
 	for _, c := range list {
 		go func(c *client) {
-			if auth.GetSession(h.db, c.sessionID) == nil {
+			if !h.authorized(c) {
 				_ = c.write("event: bye\ndata: {}\n\n")
 				h.remove(c)
 				return
@@ -153,7 +164,8 @@ func (h *Hub) NotifyShutdown() {
 	}
 }
 
-// HandleStream sirve GET /api/stream (requiere sesión: RequireAuth antes).
+// HandleStream sirve GET /api/stream (requiere sesión o token de API:
+// RequireAuth antes).
 func (h *Hub) HandleStream(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -168,7 +180,7 @@ func (h *Hub) HandleStream(w http.ResponseWriter, r *http.Request) {
 		auth.WriteError(w, http.StatusServiceUnavailable, "too_many_clients")
 		return
 	}
-	c := &client{id: h.nextID, sessionID: sessionID, w: w, flusher: flusher, done: make(chan struct{})}
+	c := &client{id: h.nextID, sessionID: sessionID, tokenValid: auth.TokenCheckFromContext(r.Context()), w: w, flusher: flusher, done: make(chan struct{})}
 	h.nextID++
 	h.clients[c.id] = c
 	h.mu.Unlock()

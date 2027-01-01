@@ -22,6 +22,7 @@ const (
 	ctxShareLinkID
 	ctxShareScopeKind
 	ctxShareScopeID
+	ctxTokenCheck
 )
 
 // UserFromContext devuelve el usuario autenticado (nil si no hay).
@@ -71,6 +72,14 @@ const (
 func APITokenFromContext(ctx context.Context) string {
 	s, _ := ctx.Value(ctxAPIToken).(string)
 	return s
+}
+
+// TokenCheckFromContext returns a function that tells whether the API token of
+// the request is still valid, or nil if the request did not use one. Long-lived
+// responses (GET /api/stream) call it to notice a revoked or expired token.
+func TokenCheckFromContext(ctx context.Context) func() bool {
+	f, _ := ctx.Value(ctxTokenCheck).(func() bool)
+	return f
 }
 
 // ShareTokenFromContext devuelve true si la petición se autenticó con un enlace
@@ -180,6 +189,10 @@ func RequireAuth(d *db.DB, secret string, tv TokenValidator, next http.Handler) 
 					}
 					ctx := context.WithValue(r.Context(), ctxUser, user)
 					ctx = context.WithValue(ctx, ctxAPIToken, scope)
+					ctx = context.WithValue(ctx, ctxTokenCheck, func() bool {
+						u, _ := tv.ValidateBearer(raw)
+						return u != nil
+					})
 					next.ServeHTTP(w, r.WithContext(ctx))
 					return
 				}
