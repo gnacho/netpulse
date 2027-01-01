@@ -122,12 +122,14 @@ func (s *server) uciShow(host, config string) ([]string, error) {
 
 // runUCICommands encadena comandos uci + `uci commit <config>` en UNA sesión
 // SSH. `uci commit` es el límite atómico: si un `uci set/delete` falla antes,
-// el `&&` corta y /etc/config queda intacto (staging descartado).
+// el `&&` corta, /etc/config queda intacto y `uci revert` descarta lo que ya
+// estaba en staging, para que no entre en el siguiente commit.
 func (s *server) runUCICommands(host, config string, commands []string) error {
 	if s.pool == nil {
 		return fmt.Errorf("no SSH pool")
 	}
 	script := strings.Join(append(commands, "uci commit "+config), " && ")
+	script = "{ " + script + "; } || { uci revert " + config + "; false; }"
 	_, err := s.pool.Run(host, script, uciApplyTimeout)
 	return err
 }
