@@ -749,7 +749,7 @@ export default function Topology() {
         className={cn(
           'bg-canvas',
           fullscreen
-            ? 'fixed inset-0 z-[45] h-auto min-h-0 overscroll-none rounded-none border-0'
+            ? 'fixed inset-0 z-[45] m-0 h-auto min-h-0 overscroll-none rounded-none border-0'
             : 'relative h-[70dvh] min-h-[420px] rounded-2xl border border-border lg:h-[600px]',
         )}
         aria-label={t('topology.interactiveMap')}

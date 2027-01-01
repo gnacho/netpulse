@@ -8,8 +8,10 @@
  * in Safari on iPhone), the map still fills the viewport via fixed positioning.
  */
 
+/** `data-passive` marks a dialog that Esc does not close (the install prompt):
+ *  it must not keep the map in full screen. */
 export const OPEN_OVERLAY_SELECTOR =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+  '[role="dialog"]:not([data-passive]), [role="alertdialog"], [role="menu"], [role="listbox"]'
 
 /** Window after an Escape keydown that closed an overlay during which a
  *  browser-triggered `fullscreenchange` should keep viewport fullscreen. */
