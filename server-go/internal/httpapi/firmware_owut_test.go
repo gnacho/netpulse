@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -252,7 +253,11 @@ func TestOwutDownloadOutlivesWriteTimeout(t *testing.T) {
 		{contains: "owut download", delay: sshDelay, out: "Downloading image to /tmp/firmware.bin\n__owut_exit__=0\n"},
 	}}
 	ts, rid := makeOwutTestServer(t, ssh, 500*time.Millisecond)
-	_, cookie, _ := loginCookie(t, ts.URL, "admin", "test123456")
+	// Only the download is under test: the password hash alone can take longer
+	// than 500 ms on a busy machine, so sign in through a server without limit.
+	signIn := httptest.NewServer(ts.Config.Handler)
+	defer signIn.Close()
+	_, cookie, _ := loginCookie(t, signIn.URL, "admin", "test123456")
 
 	started := time.Now()
 	res := postJSON(t, ts.URL, "/api/firmware-upgrades/"+rid+"/owut-download", `{"targetVersion":"25.12.6"}`, cookie)
