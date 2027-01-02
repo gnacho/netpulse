@@ -336,10 +336,9 @@ func cleanSwitchHostname(raw string) string {
 // sesión del operador en la consola.
 const switchHostnameRefresh = 6 * time.Hour
 
-// rtlConsoleBase construye la URL de la consola a partir del host (la IP de
-// origen del beacon, o la de la fila). Variable para que los tests puedan
-// apuntar a una consola falsa en un puerto efímero: en producción el firmware
-// siempre escucha en el 80.
+// rtlConsoleBase construye la URL de la consola a partir del host de la fila.
+// Variable para que los tests puedan apuntar a una consola falsa en un puerto
+// efímero: en producción el firmware siempre escucha en el 80.
 var rtlConsoleBase = func(host string) string { return "http://" + host }
 
 func (c *rtlConsoleCache) fetch(host string) (*rtlConsoleEntry, error) {
@@ -468,7 +467,7 @@ func parseTimeUptime(body string) (uint64, error) {
 // inyección: polledFromAgent mapea System.Board→board, SysInfo.Uptime→
 // uptimeSec y BridgeMAC→brMac, y buildRouter pinta Firmware/Uptime/MAC sin
 // cambios en el front.
-func (s *server) attachRTLConsole(slug, host string, pl *probe.Payload) {
+func (s *server) attachRTLConsole(slug string, pl *probe.Payload) {
 	if s.rtlConsole == nil || pl == nil {
 		return
 	}
@@ -477,7 +476,8 @@ func (s *server) attachRTLConsole(slug, host string, pl *probe.Payload) {
 	// humana. Con el sondeo desactivado este camino no toca la red (los datos
 	// de sistema llegan por el beacon v1.3+, #865, cuando el firmware lo
 	// soporta).
-	if !s.consolePollingEnabled(slug) {
+	host := s.rtlConsoleHost(slug)
+	if host == "" {
 		return
 	}
 	e := s.rtlConsole.snapshot(slug, host)
@@ -501,17 +501,23 @@ func (s *server) attachRTLConsole(slug, host string, pl *probe.Payload) {
 	pl.Data.System = sd
 }
 
-// consolePollingEnabled lee el toggle del router (default ON: cualquier error
-// o router desconocido mantiene el comportamiento previo).
-func (s *server) consolePollingEnabled(slug string) bool {
+// rtlConsoleHost returns the address of the console of a managed switch, or ""
+// when it must not be polled: unknown unit, another type, or polling turned
+// off (#863). The poll sends the console password, which all the switches
+// share, so the address comes only from what an administrator saved. The
+// source of a beacon is not proof of anything: whoever holds the token of any
+// unit chooses it.
+func (s *server) rtlConsoleHost(slug string) string {
 	if s.db == nil {
-		return true
+		return ""
 	}
-	var v int
-	if err := s.db.DB.QueryRow("SELECT console_polling FROM routers WHERE id = ?", slug).Scan(&v); err != nil {
-		return true
+	var host string
+	if err := s.db.DB.QueryRow(
+		`SELECT host FROM routers WHERE id = ? AND type = 'managed-switch' AND console_polling = 1`, slug,
+	).Scan(&host); err != nil {
+		return ""
 	}
-	return v == 1
+	return strings.TrimSpace(host)
 }
 
 // maybeAdoptSwitchHostname sondea la consola solo mientras el nombre de la
@@ -521,11 +527,12 @@ func (s *server) consolePollingEnabled(slug string) bool {
 // operador. El hostname no viaja en el datagrama, así que para nombrar el
 // switch hay que entrar en la consola UNA vez: en cuanto el nombre se adopta
 // (o si un operador ya lo puso), este camino deja de tocar la red.
-func (s *server) maybeAdoptSwitchHostname(slug, host string) {
+func (s *server) maybeAdoptSwitchHostname(slug string) {
 	if s.rtlConsole == nil || s.db == nil {
 		return
 	}
-	if !s.consolePollingEnabled(slug) {
+	host := s.rtlConsoleHost(slug)
+	if host == "" {
 		return
 	}
 	var name string

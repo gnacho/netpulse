@@ -4166,6 +4166,16 @@
         "title": "Entscheide, welche Netze als Clients zählen",
         "body": "Jedes logische Netz auf einer Einheit, die kein Gateway ist, kann im Panel Client-Erkennung auf Automatisch, An oder Aus stehen. Automatisch ignoriert das Netz, das den Uplink trägt, während eine WLAN-Assoziation oder ein Bridge-Eintrag weiterhin gewinnt, und das Ausschalten löscht nie die Historie.",
         "caption": "Beispieleinheit. Automatisch lässt das Uplink-Netz aus der Client-Liste heraus."
+      },
+      "open-ports": {
+        "title": "Sieh, was zum Internet offen ist",
+        "body": "Die Seite jedes Routers zeigt die Ports, die er aus dem Internet hereinlässt, und das Gerät dahinter, auch die, die Konsolen und Programme per UPnP selbst öffnen. Kommt ein neuer dazu, bekommst du eine Meldung. Dafür ist der neue Agent nötig.",
+        "caption": "Beispielrouter. Eine Konsole öffnet einen Port und die Meldung kommt an."
+      },
+      "integration-updates": {
+        "title": "Erfahre, wenn eine Integration eine neue Version hat",
+        "body": "Die Liste der Integrationen zeigt die veröffentlichte Version neben deiner, und der Button nennt die Version, auf die du aktualisierst. In den Einstellungen steht, wie viele ausstehen.",
+        "caption": "Beispielintegrationen. Eine hat eine neue Version und wird über den Button aktualisiert."
       }
     }
   },

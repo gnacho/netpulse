@@ -4166,6 +4166,16 @@
         "title": "Decidi quali reti contano come client",
         "body": "Ogni rete logica su un'unità che non è gateway può essere Automatico, Attivo o Disattivo nel pannello Rilevamento client. Automatico ignora la rete che porta l'uplink, mentre un'associazione wireless o una voce del bridge continuano a vincere, e disattivarne una non cancella mai il suo storico.",
         "caption": "Unità di esempio. Automatico lascia la rete dell'uplink fuori dall'elenco dei client."
+      },
+      "open-ports": {
+        "title": "Guarda cosa è aperto verso Internet",
+        "body": "La pagina di ogni router elenca le porte che lascia entrare da Internet e il dispositivo a cui porta ciascuna, comprese quelle che console e programmi aprono da soli con UPnP. Se ne compare una nuova, ricevi un avviso. Serve il nuovo agente.",
+        "caption": "Router di esempio. Una console apre una porta e arriva l’avviso."
+      },
+      "integration-updates": {
+        "title": "Scopri quando un’integrazione ha una nuova versione",
+        "body": "L’elenco delle integrazioni mostra la versione pubblicata accanto alla tua, e il pulsante dice a quale aggiornerai. Nelle impostazioni vedi quante sono in attesa.",
+        "caption": "Integrazioni di esempio. Una ha una nuova versione e si aggiorna dal pulsante."
       }
     }
   },

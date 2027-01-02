@@ -125,7 +125,11 @@ func TestBeaconV13AdoptsHostnameWhileNameIsAutomatic(t *testing.T) {
 }
 
 func TestBeaconV13DoesNotPollAfterNameAdopted(t *testing.T) {
-	s, token, slug := beaconServerWithSwitch(t, "switch-lan") // nombre ya adoptado
+	s, token, slug := beaconServerWithSwitch(t, "switch-lan")
+	// A name that is not the slug: the helper leaves the automatic one.
+	if _, err := s.db.Exec(`UPDATE routers SET name = 'Rack switch' WHERE id = ?`, slug); err != nil {
+		t.Fatalf("name: %v", err)
+	}
 	var logins int32
 	hw := consoleCounting(t, "switch-lan", &logins)
 	defer hw.Close()

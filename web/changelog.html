@@ -72,6 +72,33 @@
       <p class="caption text-muted" data-i18n="changelogPage.note" style="margin-bottom:1.5rem;">Las notas de release están escritas en inglés. La página está traducida.</p>
       <div class="changelog">
         <details class="changelog-entry" open>
+  <summary><span class="changelog-tag">v2.64.0</span><span class="changelog-arrow" aria-hidden="true">▾</span></summary>
+  <div class="changelog-body">
+<h3>NetPulse 2.64.0</h3>
+<p>This release shows which ports your routers have open to the Internet and alerts you when a new one appears. It also tells you when an integration has a new version, and fixes a security problem with switches that run RTLPlayground. If you receive beacons from one of these switches, please update.</p>
+<h4>Security fix: the switch password could be sent to another device</h4>
+<p>NetPulse signs in to the web console of RTLPlayground switches to read their firmware, uptime and name. It took the address of the console from the sender of the last beacon. Anyone on your network with the agent token of a single unit could send a beacon and receive the console password, which is the same for all your switches. Versions 2.28.15 to 2.63.1 are affected, and only if <code>NETPULSE_BEACON_LISTEN</code> is set.</p>
+<p>The password now goes only to the address that an administrator saved for a managed switch.</p>
+<p>If you can't update yet, remove <code>NETPULSE_BEACON_LISTEN</code> and restart the server. If you set your own password in <code>NETPULSE_RTL_PASS</code> and someone you don't trust may have had an agent token, change it on the switches and in NetPulse. The details are in the advisory <a href="https://github.com/gnacho/netpulse/security/advisories/GHSA-qh5g-5cjf-6cr5">GHSA-qh5g-5cjf-6cr5</a>.</p>
+<p><strong>Check how your switch is registered.</strong> NetPulse no longer reads the console of a switch registered as an external unit, or saved with a wrong address. Its ports keep updating. If its firmware and uptime stop updating, register it as a managed switch with the address of its console.</p>
+<h4>See what is open to the Internet</h4>
+<p>The page of each router lists the ports it lets in from the Internet and the device each one leads to. It includes the ones that consoles, games and download clients open on their own with UPnP. If a new one appears, you get an alert. The ones already open when you update do not raise any.</p>
+<p>NetPulse reads this from the router's configuration. It does not scan anything and it does not close ports. Whether a port can be reached from outside also depends on your provider and on any router in front of yours.</p>
+<p class="changelog-figure"><img src="/assets/releases/2.64.0/open-ports.gif" alt="A console opens a port with UPnP, it appears in the router's list and the alert arrives" loading="lazy" decoding="async" /></p>
+<h4>Know when an integration has a new version</h4>
+<p>Updating NetPulse does not update the integrations, and nothing told you that. The list now shows the published version next to yours, and the button says which one it installs. Settings counts how many are waiting. Pushers that run on a Kubernetes node are still updated by hand.</p>
+<p class="changelog-figure"><img src="/assets/releases/2.64.0/integration-updates.gif" alt="An integration with a new version is updated from its button" loading="lazy" decoding="async" /></p>
+<p>An integration could also fail to install or update when its last release was not a recent one. That is fixed.</p>
+<h4>The VLAN of Wi-Fi clients</h4>
+<p>Clients of an access point that does not report VLANs had none in NetPulse. They now take it from the gateway. A device seen in more than one VLAN is left without one, where before it showed any of them.</p>
+<h4>Update the agents too</h4>
+<p>The list of open ports needs agent 3.0.67, and so does the fix for devices seen in more than one VLAN. You can update the agents from NetPulse.</p>
+<h4>Thanks</h4>
+<ul><li><strong>@dpfkdlemtp</strong> for the private security report.</li><li><strong>@kbekus</strong> for reporting that integrations stayed behind (#2668).</li><li><strong>@sechrisity</strong> for the VLAN of access point clients (#2669).</li></ul>
+<p>The complete list of changes is in the <a href="https://netpulse.cloudless.club/changelog">changelog</a>.</p>
+  </div>
+</details>
+<details class="changelog-entry">
   <summary><span class="changelog-tag">v2.63.1</span><span class="changelog-arrow" aria-hidden="true">▾</span></summary>
   <div class="changelog-body">
 <h3>NetPulse 2.63.1</h3>
