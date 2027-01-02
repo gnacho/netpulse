@@ -18,6 +18,10 @@ name: openwrt-package
 # event, and there is no `release: published` trigger on purpose: it fired a
 # second run of this same job for the same tag, and the two raced on the asset
 # name (#2197).
+#
+# goreleaser uploads the assets to a draft and publishes it at the end. The jobs
+# wait for the published release: the download fails if it lands in the middle of
+# that change (#2665).
 
 on:
   push:
@@ -75,7 +79,7 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           for i in $(seq 1 80); do
-            assets="$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+            assets="$(gh release view "$TAG" --json assets,isDraft --jq 'select(.isDraft | not) | .assets[].name' 2>/dev/null || true)"
             if printf '%s\n' "$assets" | grep -q "netpulse-agent_.*_linux_${{ matrix.goarch }}.tar.gz" \
               && printf '%s\n' "$assets" | grep -qx 'checksums.txt'; then
               echo "Agent tarballs and checksums present after $i attempts"
@@ -92,7 +96,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          gh release download "$TAG" -p "netpulse-agent_*_linux_${{ matrix.goarch }}.tar.gz" -p checksums.txt --dir /tmp/agent
+          for i in 1 2 3 4 5; do
+            gh release download "$TAG" -p "netpulse-agent_*_linux_${{ matrix.goarch }}.tar.gz" -p checksums.txt --dir /tmp/agent --clobber && break
+            [ "$i" -lt 5 ] || exit 1
+            sleep 15
+          done
           cd /tmp/agent
           asset="$(ls netpulse-agent_*_linux_${{ matrix.goarch }}.tar.gz)"
           awk -v n="$asset" '{candidate=$NF; sub(/^\*/, "", candidate); if (candidate == n) print}' checksums.txt > agent-checksums.txt
@@ -171,7 +179,7 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           for i in $(seq 1 80); do
-            if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -q 'netpulse-agent_.*_linux_arm64.tar.gz'; then
+            if gh release view "$TAG" --json assets,isDraft --jq 'select(.isDraft | not) | .assets[].name' 2>/dev/null | grep -q 'netpulse-agent_.*_linux_arm64.tar.gz'; then
               echo "Release ready after $i attempts"
               exit 0
             fi
@@ -259,7 +267,7 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           for i in $(seq 1 80); do
-            assets="$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+            assets="$(gh release view "$TAG" --json assets,isDraft --jq 'select(.isDraft | not) | .assets[].name' 2>/dev/null || true)"
             if printf '%s\n' "$assets" | grep -q "netpulse_.*_linux_${{ matrix.goarch }}.tar.gz" \
               && printf '%s\n' "$assets" | grep -qx 'checksums.txt'; then
               echo "Server tarball and checksums present after $i attempts"
@@ -276,7 +284,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          gh release download "$TAG" -p "netpulse_*_linux_${{ matrix.goarch }}.tar.gz" -p checksums.txt --dir /tmp/server
+          for i in 1 2 3 4 5; do
+            gh release download "$TAG" -p "netpulse_*_linux_${{ matrix.goarch }}.tar.gz" -p checksums.txt --dir /tmp/server --clobber && break
+            [ "$i" -lt 5 ] || exit 1
+            sleep 15
+          done
           cd /tmp/server
           asset="$(ls netpulse_*_linux_${{ matrix.goarch }}.tar.gz)"
           awk -v n="$asset" '{candidate=$NF; sub(/^\*/, "", candidate); if (candidate == n) print}' checksums.txt > server-checksums.txt

@@ -12,6 +12,35 @@ sdk_curl() {
     --connect-timeout 30 --speed-limit 102400 --speed-time 60 "$@"
 }
 
+# Mirrors of downloads.openwrt.org, for when it is down or too slow (#2665).
+# Only the archive comes from them: the checksum is always the one published by
+# downloads.openwrt.org, so a mirror cannot change what gets used.
+SDK_MIRRORS="${SDK_MIRRORS-https://ftp.halifax.rwth-aachen.de/openwrt https://mirror.accum.se/mirror/openwrt.org}"
+
+# fetch_sdk_archive <dir_url> <name> <work_dir>: leaves the verified archive in
+# work_dir. The first round drops a source below 500 KB/s because another one
+# is probably faster. The second accepts a slow one.
+fetch_sdk_archive() {
+  local dir_url="$1" name="$2" work_dir="$3"
+  local path="${1#*://*/}" mirror url limit
+  local urls=("${dir_url}${name}")
+  for mirror in $SDK_MIRRORS; do
+    urls+=("${mirror%/}/${path}${name}")
+  done
+  for limit in 512000 102400; do
+    for url in "${urls[@]}"; do
+      echo "  SDK: $url" >&2
+      if sdk_curl --retry 1 --speed-limit "$limit" "$url" -o "$work_dir/$name" \
+        && (cd "$work_dir" && sha256sum -c sdk.sha256) >&2; then
+        return 0
+      fi
+      echo "  could not get a valid SDK from $url" >&2
+      rm -f "$work_dir/$name"
+    done
+  done
+  return 1
+}
+
 download_verified_sdk() {
   local dir_url="$1"
   local work_dir="$2"
@@ -23,9 +52,9 @@ download_verified_sdk() {
     return 1
   fi
 
-  name="$(sdk_curl "$dir_url" 2>/dev/null | grep -o 'openwrt-sdk-[^"]*\.tar\.zst' | head -1 || true)"
+  name="$(grep -o 'openwrt-sdk-[^ ]*\.tar\.zst' "$sums" | head -1 || true)"
   if [ -z "$name" ]; then
-    echo "ERROR: SDK not found under ${dir_url}" >&2
+    echo "ERROR: no SDK in the sha256sums of ${dir_url}" >&2
     return 1
   fi
 
@@ -45,16 +74,10 @@ download_verified_sdk() {
   }
 
   printf '%s\n' "$line" > "$work_dir/sdk.sha256"
-  echo "  SDK: ${dir_url}${name}" >&2
 
   sdk_path="$work_dir/$name"
-  if ! sdk_curl "${dir_url}${name}" -o "$sdk_path"; then
+  if ! fetch_sdk_archive "$dir_url" "$name" "$work_dir"; then
     echo "ERROR: could not download ${name}" >&2
-    return 1
-  fi
-
-  if ! (cd "$work_dir" && sha256sum -c sdk.sha256) >&2; then
-    echo "ERROR: SDK checksum mismatch for ${name}" >&2
     return 1
   fi
 
