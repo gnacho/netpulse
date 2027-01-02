@@ -36,6 +36,7 @@ import (
 const (
 	probeTimeout = 2 * time.Second
 	reloadEvery  = 5 * time.Minute
+	reloadRetry  = 5 * time.Second
 )
 
 // Defaults de la sonda. Los dos se pueden cambiar por entorno al arrancar
@@ -134,24 +135,7 @@ func main() {
 	// Recarga de targets: netpulse.db es la fuente de verdad (CRUD en caliente
 	// desde la UI de NetPulse; el collector la relee, nunca la escribe).
 	targetCh := make(chan []Target, 1)
-	go func() {
-		for {
-			targets, err := loadTargets(netpulseDB)
-			if err != nil {
-				slog.Error("load targets", "err", err)
-			} else {
-				select {
-				case targetCh <- targets:
-				default:
-				}
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(reloadEvery):
-			}
-		}
-	}()
+	go reloadTargets(ctx, func() ([]Target, error) { return loadTargets(netpulseDB) }, targetCh, reloadEvery, reloadRetry)
 
 	// Supervisor: mantiene una goroutine sonda por target; las que desaparecen
 	// de la config mueren por ctx; las nuevas arrancan en caliente; las que
@@ -304,6 +288,36 @@ func waitChild(name string, c childProc) {
 	case <-c.done:
 	case <-time.After(probeTimeout + time.Second):
 		slog.Warn("sonda no terminó tras cancelar", "name", name)
+	}
+}
+
+// reloadTargets relee los targets cada every. Si la lectura falla, reintenta a
+// los retry: al arrancar a la vez que el servidor, la BD puede no abrirse
+// todavía y esperar el ciclo entero dejaba la latencia sin medir (#2678).
+// Una racha de fallos se registra una sola vez.
+func reloadTargets(ctx context.Context, load func() ([]Target, error), out chan<- []Target, every, retry time.Duration) {
+	failing := false
+	for {
+		wait := every
+		targets, err := load()
+		if err != nil {
+			if !failing {
+				slog.Error("load targets", "err", err, "retry", retry)
+			}
+			failing = true
+			wait = retry
+		} else {
+			failing = false
+			select {
+			case out <- targets:
+			default:
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
 	}
 }
 

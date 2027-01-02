@@ -7,6 +7,10 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+### Fixed
+- The collector retries after 5 seconds when it cannot read the list of routers. Before, it waited 5 minutes without measuring latency (#2678).
+- A manual attach without a port takes it from LLDP or from the bridge table, whichever names the same parent (#2677).
+
 ## [2.64.0] - 2027-01-02
 
 ### Added
