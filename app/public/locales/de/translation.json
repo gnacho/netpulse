@@ -181,6 +181,9 @@
       "new-client": "Ein Gerät hat sich zum ersten Mal mit dem Netz verbunden. Wenn du es erkennst, gib ihm einen Namen oder markiere es in den Einstellungen als vertrauenswürdig; wenn nicht, finde heraus, was es ist.",
       "wifi-ssid-impostor": "Ein unbekanntes Funkmodul sendet deinen Netznamen aus. Sieh nach, was sich in der Nähe des hörenden AP befindet; wenn du die BSSID nicht erkennst, behandle sie als Rogue AP.",
       "new-neighbor-ssid": "Ein neuer Netzname sendet seit Stunden in der Nähe. Wenn er nicht deiner ist, finde heraus, was es ist (ein neuer Router, ein IoT-Gerät im Pairing-Modus, ein Hotspot); wenn es ein dauerhafter Nachbar ist, der dich nicht stört, verwirf den Alarm - er wiederholt sich nicht.",
+      "open-port": "Wenn du ihn nicht geöffnet hast, entferne die Portweiterleitung oder die Regel in der Firewall des Routers. Wenn doch, halte das Gerät aktuell.",
+      "open-port-router": "Wenn du ihn nicht geöffnet hast, entferne die Regel in der Firewall des Routers. Oberfläche und SSH des Routers sollten nicht zum Internet offen sein: nutze stattdessen ein VPN.",
+      "open-port-upnp": "Konsolen, Spiele und Download-Programme machen das von selbst. Wenn du das Gerät nicht kennst, schalte UPnP am Router aus.",
       "uplink-switched": "Prüfe die ausgefallene Leitung: der Router wechselt von selbst zurück, sobald sie sich erholt.",
       "wan-down": "Prüfe Modem/ONT und wende dich an deinen Provider, wenn der Ausfall anhält.",
       "wan-slow": "Starte Router und Modem/ONT neu und wiederhole den Test; bleibt der Wert niedrig, wende dich an deinen Provider (Leitungsdegradation oder Überlastung in deinem Gebiet).",
@@ -341,6 +344,18 @@
       "uplink-restored": {
         "title": "Internet läuft wieder über {{to}}",
         "description": "{{router}} hat den Verkehr zurück auf {{to}} gelegt"
+      },
+      "open-port": {
+        "title": "Neuer Port zum Internet offen: {{port}}",
+        "description": "{{router}} lässt jetzt {{port}} aus dem Internet zu {{target}} durch"
+      },
+      "open-port-router": {
+        "title": "Neuer Port zum Internet offen: {{port}}",
+        "description": "{{router}} nimmt jetzt {{port}} aus dem Internet am Router selbst an"
+      },
+      "open-port-upnp": {
+        "title": "{{target}} hat einen Port zum Internet geöffnet",
+        "description": "Das Gerät hat {{port}} per UPnP bei {{router}} angefordert"
       },
       "uplink-switched": {
         "title": "Internet läuft jetzt über {{to}}",
@@ -1585,6 +1600,17 @@
       "historyAria": "Signalverlauf der Mobilfunkverbindung",
       "model": "Modem",
       "temperature": "Temperatur"
+    },
+    "openPorts": {
+      "title": "Zum Internet offen",
+      "none": "Dieser Router lässt nichts aus dem Internet herein.",
+      "note": "Aus der Firewall des Routers und UPnP gelesen. Ob es von außen erreichbar ist, hängt auch vom Anbieter ab und davon, ob ein weiterer Router davor steht.",
+      "allPorts": "alle Ports",
+      "router": "Der Router selbst",
+      "network": "Alle Geräte in {{zone}}",
+      "toPort": "an Port {{port}}",
+      "onlyFrom": "Nur von {{source}}",
+      "everything": "Alles offen"
     },
     "multiWan": {
       "title": "Internetverbindungen",

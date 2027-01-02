@@ -981,6 +981,9 @@ type RouterDetail struct {
 	// the router never reported any; an empty uplink list = it reported
 	// and there is nothing to show, which is what removes the panel.
 	MultiWan *MultiWanInfo `json:"multiWan,omitempty"`
+	// OpenPorts (#2671): what the router lets in from the Internet. nil =
+	// never reported; an empty list = it reported and nothing is open.
+	OpenPorts *OpenPortsInfo `json:"openPorts,omitempty"`
 	// Discovery: estado y override de descubrimiento de clientes por red lógica
 	// de OpenWrt (o dispositivo Linux de respaldo). nil si aún no hay sondeo.
 	Discovery []DiscoveryIface `json:"discovery,omitempty"`

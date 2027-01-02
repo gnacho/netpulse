@@ -25,6 +25,7 @@ var newTypeSlugs = []string{
 	TypeUnverifiedMac,
 	TypeWiFiNoIP,
 	TypeWanRestored,
+	HintOpenPort, HintOpenPortRouter, HintOpenPortUpnp,
 }
 
 // hintSlugs: slugs ya existentes en #310/#671 (con hint) para detectar colisiones.
@@ -53,8 +54,8 @@ func TestNewTypeSlugsAreKebabCaseAndUnique(t *testing.T) {
 		}
 		seen[slug] = true
 	}
-	if len(newTypeSlugs) != 27 {
-		t.Errorf("se esperan 27 slugs nuevos, hay %d", len(newTypeSlugs))
+	if len(newTypeSlugs) != 30 {
+		t.Errorf("se esperan 30 slugs nuevos, hay %d", len(newTypeSlugs))
 	}
 }
 

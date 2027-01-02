@@ -41,6 +41,7 @@ import type {
   VlanPort,
   ModemInfo,
   MultiWanInfo,
+  OpenPortsInfo,
   WorkloadsInfo,
   WanInfo,
   WireGuardStats,
@@ -75,7 +76,7 @@ import {
   saveDemoAlertsConfig,
 } from '@/data/alertConfig'
 import { buildClientDevices } from '@/pages/devices-data'
-import { getDemoModems } from '@/components/routers/modemDemo'
+import { getDemoModems, demoOpenPorts } from '@/components/routers/modemDemo'
 import { getDemoDiscovery, getRouterExtras } from '@/components/routers/routerExtras'
 import type { RouterExtras } from '@/components/routers/routerExtras'
 
@@ -117,6 +118,8 @@ export interface RouterDetailData {
   /** Las varias conexiones a internet del router, si reporta más de una.
    *  Solo lectura: las gestiona el panel del propio router. */
   multiWan?: MultiWanInfo
+  /** #2671: what the router lets in from the Internet. */
+  openPorts?: OpenPortsInfo
   /** #2408: mobile modems and when they were read (epoch ms). */
   modems?: ModemInfo[]
   modemsAt?: number
@@ -1484,6 +1487,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         networks?: NetworkInfo[]
         discovery?: DiscoveryIface[]
         multiWan?: MultiWanInfo
+        openPorts?: OpenPortsInfo
         modems?: ModemInfo[]
         modemsAt?: number
         workloads?: WorkloadsInfo
@@ -1511,6 +1515,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         networks: json.networks,
         discovery: json.discovery,
         multiWan: json.multiWan,
+        openPorts: json.openPorts,
         modems: json.modems,
         modemsAt: json.modemsAt,
         workloads: json.workloads,
@@ -1532,6 +1537,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       clients: devices.filter((d) => d.routerId === id),
       discovery: getDemoDiscovery(id),
       modems: getDemoModems(id),
+      openPorts: isGateway ? demoOpenPorts : undefined,
       adguard: isGateway ? adguard : undefined,
       wireguard: isGateway ? wireguard : undefined,
     }

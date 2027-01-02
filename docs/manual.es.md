@@ -180,6 +180,7 @@ Al pulsar un router en la flota se abre su detalle, que cambia según el rol:
 - **Información**: firmware, modelo corto, enlace al panel del router (NetGrip o LuCI) cuando aplica.
 - Para el **gateway**: latencia WAN, paneles de AdGuard Home y WireGuard, y los **puertos** físicos.
 - Para los **APs**: panel de **backhaul** (enlace de retorno hacia el gateway) y **radios + puertos**.
+- **Abierto a Internet**: los puertos que el router deja entrar desde fuera. Redirecciones, reglas que aceptan tráfico, servicios del propio router y lo que los equipos hayan abierto por UPnP. Solo en routers con agente y con conexión a Internet propia.
 - **VLANs** del bridge (solo lectura) si existen.
 - **Clientes de este router**: los equipos conectados a él.
 
@@ -192,6 +193,7 @@ El detalle se alimenta del sondeo SSH de solo lectura y de los extras que devuel
 - El **banner de temperatura** aparece cuando el router está en estado "aviso" y la métrica caliente es la temperatura; incluye un consejo (ventilación).
 - Las **gráficas de rendimiento** son históricas y permiten ver si un pico de CPU o de temperatura es puntual o sostenido.
 - Los **puertos** muestran qué hay conectado en cada boca LAN (y enlazan a la ficha del cliente en **Clientes**).
+- **Abierto a Internet** se lee de la configuración del router, no se escanea nada. Un puerto de esa lista puede no ser accesible si tu operador usa CGNAT o hay otro router por delante. No salen las reglas que trae OpenWrt de fábrica ni las limitadas a direcciones privadas. Una apertura nueva genera una alerta. Lo que ya estaba abierto la primera vez no, y de un equipo que usa UPnP se avisa una sola vez.
 - Los paneles de **AdGuard/WireGuard** son la vista de solo lectura de lo que se configura en el panel del router (ver la sección final).
 
 ### Decisiones de diseño
@@ -314,7 +316,7 @@ El mapa se construye con el bridge FDB (para clientes por cable), LLDP cuando es
 
 ### Qué datos necesita
 
-Las alertas las genera el servidor a partir de lo que ya monitoriza: temperatura, firmware disponible, dispositivos nuevos, handshakes de WireGuard, caídas de WAN, señal débil, etc. Hay seis categorías (Router, Internet, Clientes, Señal, VPN, Sistema) y cuatro severidades (aviso, crítico, informativa, resuelta). En modo demo el feed es un mockup enriquecido; en vivo solo se muestran alertas reales.
+Las alertas las genera el servidor a partir de lo que ya monitoriza: temperatura, firmware disponible, dispositivos nuevos, handshakes de WireGuard, caídas de WAN, puertos recién abiertos a Internet, señal débil, etc. Hay seis categorías (Router, Internet, Clientes, Señal, VPN, Sistema) y cuatro severidades (aviso, crítico, informativa, resuelta). En modo demo el feed es un mockup enriquecido; en vivo solo se muestran alertas reales.
 
 ### Cómo leerlo
 

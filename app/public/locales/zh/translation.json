@@ -1247,6 +1247,17 @@
       "model": "调制解调器",
       "temperature": "温度"
     },
+    "openPorts": {
+      "title": "对互联网开放",
+      "none": "此路由器不允许任何来自互联网的连接进入。",
+      "note": "读取自路由器防火墙和 UPnP。能否从外部访问还取决于运营商，以及前面是否还有其他路由器。",
+      "allPorts": "所有端口",
+      "router": "路由器本身",
+      "network": "{{zone}} 中的所有设备",
+      "toPort": "到端口 {{port}}",
+      "onlyFrom": "仅限 {{source}}",
+      "everything": "全部开放"
+    },
     "multiWan": {
       "title": "互联网连接",
       "modeOff": "未托管",
@@ -1487,6 +1498,9 @@
       "new-client": "一个设备首次加入网络。若你认识它，请在设置中命名或标为可信。若不认识，请查明它是什么。",
       "wifi-ssid-impostor": "一个未知射频正在广播你的网络名。检查听到它的 AP 周围。若你不认识该 BSSID，请视作非法 AP。",
       "new-neighbor-ssid": "一个新网络名已在附近广播数小时。若它不是你的，请查明它是什么（新路由器、配对模式的 IoT 设备、热点）。若它是你不在意的常驻邻居，请忽略告警，它不会再重复。",
+      "open-port": "如果不是你开放的，请在路由器防火墙中删除端口转发或规则。如果是你开放的，请保持该设备为最新版本。",
+      "open-port-router": "如果不是你开放的，请在路由器防火墙中删除该规则。路由器的管理面板和 SSH 不应对互联网开放，请改用 VPN。",
+      "open-port-upnp": "游戏机、游戏和下载软件会自动这样做。如果不认识该设备，请在路由器上关闭 UPnP。",
       "uplink-switched": "检查掉线的那条线路：恢复后路由器会自行切回。",
       "wan-down": "检查调制解调器/ONT，若中断持续请联系你的运营商。",
       "wan-slow": "重启路由器和调制解调器/ONT 并重测。若仍然偏低，请联系运营商（线路劣化或你所在区域拥塞）。",
@@ -1647,6 +1661,18 @@
       "uplink-restored": {
         "title": "互联网已回到 {{to}}",
         "description": "{{router}} 已将流量切回 {{to}}"
+      },
+      "open-port": {
+        "title": "新的端口对互联网开放：{{port}}",
+        "description": "{{router}} 现在允许来自互联网的 {{port}} 进入，转到 {{target}}"
+      },
+      "open-port-router": {
+        "title": "新的端口对互联网开放：{{port}}",
+        "description": "{{router}} 现在在路由器本身接受来自互联网的 {{port}}"
+      },
+      "open-port-upnp": {
+        "title": "{{target}} 向互联网开放了端口",
+        "description": "它通过 UPnP 向 {{router}} 请求了 {{port}}"
       },
       "uplink-switched": {
         "title": "互联网正经由 {{to}} 出口",

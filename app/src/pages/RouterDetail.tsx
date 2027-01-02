@@ -19,6 +19,7 @@ import { RouterInfo } from '@/components/routers/RouterInfo'
 import { RouterPerformance } from '@/components/routers/RouterPerformance'
 import { ModemPanel } from '@/components/routers/ModemPanel'
 import { MultiWanPanel } from '@/components/routers/MultiWanPanel'
+import { OpenPortsPanel } from '@/components/routers/OpenPortsPanel'
 import { EnrollCodeBox, type EnrollCodeData } from '@/components/routers/EnrollCodeBox'
 import { WorkloadsPanel } from '@/components/routers/WorkloadsPanel'
 import { WanLatency } from '@/components/routers/WanLatency'
@@ -44,7 +45,7 @@ export default function RouterDetail() {
   const reduce = useReducedMotion()
   const auth = useAuth()
   const isAdmin = auth?.role === 'admin'
-  const { routers, alerts, getRouterDetail, refresh, isDemo } = useNetPulse()
+  const { routers, devices, alerts, getRouterDetail, refresh, isDemo } = useNetPulse()
   const [tempUnit] = useTempUnit()
   const router = routers.find((r) => r.id === id)
   const isGateway = router?.roleBadge === 'Principal'
@@ -403,6 +404,9 @@ export default function RouterDetail() {
       {(detail?.multiWan?.uplinks?.length ?? 0) >= 2 && detail?.multiWan && (
         <MultiWanPanel info={detail.multiWan} />
       )}
+
+      {/* #2671: what the router lets in from the Internet. */}
+      {detail?.openPorts && <OpenPortsPanel info={detail.openPorts} devices={devices} />}
 
       {/* #2408: la línea móvil, si la unidad lleva módem. */}
       {detail?.modems?.map((m) => (

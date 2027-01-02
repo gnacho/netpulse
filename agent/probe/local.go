@@ -438,6 +438,7 @@ func (p *Prober) Build(ctx context.Context, router, version string) *Payload {
 	}
 	// Wan antes que FDB: probeFDB usa la boca del uplink para marcarla.
 	pl.Data.Wan, pl.Data.NetIfaces = p.probeWan(ctx)
+	pl.Data.OpenPorts = p.probeOpenPorts(ctx, pl.Data.NetIfaces)
 	pl.Data.Vlans, pl.Data.Networks = p.probeVlans(ctx)
 	pl.Data.System = p.probeSystem(ctx)
 	pl.Data.Wireless = p.probeWireless(ctx, true)

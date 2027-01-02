@@ -1,4 +1,4 @@
-import type { ModemInfo, ModemPoint } from '@/data/types'
+import type { ModemInfo, OpenPortsInfo, ModemPoint } from '@/data/types'
 
 /** Mobile modem of the demo: the 5G backup line of the gateway. */
 const demoModems: Record<string, ModemInfo[]> = {
@@ -37,4 +37,13 @@ export function demoModemSeries(seconds: number, now = Date.now()): ModemPoint[]
     const drift = Math.cos(i / 23) * 4 + Math.sin(i * 1.3)
     return { ts, lte, nr: { rsrpDbm: -93 + drift, rsrqDb: -11 + drift / 4, sinrDb: 17 + drift / 1.5, widthMhz: 100 } }
   })
+}
+
+/** #2671: what the demo gateway lets in from the Internet. */
+export const demoOpenPorts: OpenPortsInfo = {
+  items: [
+    { kind: 'forward', name: 'Web', proto: 'tcp', ports: '443', dest: '192.168.8.10' },
+    { kind: 'router', name: 'WireGuard', proto: 'udp', ports: '51820' },
+    { kind: 'upnp', name: 'PS5', proto: 'udp', ports: '9308', dest: '192.168.8.31' },
+  ],
 }
