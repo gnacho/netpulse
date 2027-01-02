@@ -2,6 +2,7 @@ import {
   Activity,
   ArrowUpDown,
   BellOff,
+  DoorOpen,
   EyeOff,
   HardDrive,
   HeartPulse,
@@ -12,6 +13,7 @@ import {
   Maximize2,
   Radar,
   RadioTower,
+  RefreshCw,
   Search,
   Shapes,
   ShieldAlert,
@@ -30,6 +32,8 @@ import { TenLanguagesDemo } from './cards/TenLanguagesDemo'
 import { InternetHealthDemo } from './cards/InternetHealthDemo'
 import { ModemSignalDemo } from './cards/ModemSignalDemo'
 import { AccessPointDemo } from './cards/AccessPointDemo'
+import { OpenPortsDemo } from './cards/OpenPortsDemo'
+import { IntegrationUpdatesDemo } from './cards/IntegrationUpdatesDemo'
 import { RackProblemsDemo } from './cards/RackProblemsDemo'
 import { TopologyFullscreenDemo } from './cards/TopologyFullscreenDemo'
 import { AlertActionsDemo } from './cards/AlertActionsDemo'
@@ -64,6 +68,22 @@ import { SshHostKeyDemo } from './cards/SshHostKeyDemo'
  * tema ni al idioma.
  */
 export const CARDS: WhatsNewCard[] = [
+  {
+    id: 'open-ports',
+    version: '2.64.0',
+    icon: DoorOpen,
+    author: 'gnacho',
+    pr: 2673,
+    Demo: OpenPortsDemo,
+  },
+  {
+    id: 'integration-updates',
+    version: '2.64.0',
+    icon: RefreshCw,
+    author: 'gnacho',
+    pr: 2672,
+    Demo: IntegrationUpdatesDemo,
+  },
   {
     id: 'topology-fullscreen',
     version: '2.63.1',

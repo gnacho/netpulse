@@ -4166,6 +4166,16 @@
         "title": "Decide which networks count as clients",
         "body": "Each logical network on a non-gateway unit can be Automatic, On or Off in the Client discovery panel. Automatic ignores the network that carries the uplink, while a wireless association or a bridge entry still wins, and turning one Off never erases its history.",
         "caption": "Sample unit. Automatic leaves the uplink network out of the client list."
+      },
+      "open-ports": {
+        "title": "See what is open to the Internet",
+        "body": "The page of each router lists the ports it lets in from the Internet and the device each one leads to, including those that consoles and programs open on their own with UPnP. If a new one appears, you get an alert. It needs the new agent.",
+        "caption": "Sample router. A console opens a port and the alert arrives."
+      },
+      "integration-updates": {
+        "title": "Know when an integration has a new version",
+        "body": "The list of integrations shows the published version next to the one you have, and the button says which one you will update to. Settings counts how many are waiting.",
+        "caption": "Sample integrations. One has a new version and is updated from the button."
       }
     }
   },

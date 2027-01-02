@@ -4166,6 +4166,16 @@
         "title": "Décidez quels réseaux comptent comme clients",
         "body": "Chaque réseau logique d'une unité qui n'est pas passerelle peut être sur Automatique, Activé ou Désactivé dans le panneau Découverte des clients. Automatique ignore le réseau qui porte l'uplink, tandis qu'une association sans fil ou une entrée du bridge l'emporte toujours, et en désactiver un n'efface jamais son historique.",
         "caption": "Unité d'exemple. Automatique laisse le réseau de l'uplink hors de la liste des clients."
+      },
+      "open-ports": {
+        "title": "Voyez ce qui est ouvert à Internet",
+        "body": "La page de chaque routeur liste les ports qu’il laisse entrer depuis Internet et l’appareil visé par chacun, y compris ceux que les consoles et les programmes ouvrent seuls avec UPnP. Si un nouveau apparaît, vous recevez une alerte. Le nouvel agent est nécessaire.",
+        "caption": "Routeur d’exemple. Une console ouvre un port et l’alerte arrive."
+      },
+      "integration-updates": {
+        "title": "Sachez quand une intégration a une nouvelle version",
+        "body": "La liste des intégrations affiche la version publiée à côté de la vôtre, et le bouton indique celle que vous allez installer. Les réglages comptent celles en attente.",
+        "caption": "Intégrations d’exemple. L’une a une nouvelle version et se met à jour avec le bouton."
       }
     }
   },

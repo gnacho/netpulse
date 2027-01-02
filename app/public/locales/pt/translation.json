@@ -4166,6 +4166,16 @@
         "title": "Decida que redes contam como clientes",
         "body": "Cada rede lógica numa unidade que não é gateway pode estar em Automático, Ligado ou Desligado no painel de Descoberta de clientes. O Automático ignora a rede que transporta o uplink, enquanto uma associação sem fios ou uma entrada da bridge continuam a ganhar, e desligar uma nunca apaga o seu histórico.",
         "caption": "Unidade de exemplo. O Automático deixa a rede do uplink fora da lista de clientes."
+      },
+      "open-ports": {
+        "title": "Veja o que está aberto à Internet",
+        "body": "A página de cada roteador lista as portas que ele deixa entrar da Internet e o dispositivo a que cada uma leva, incluindo as que consoles e programas abrem sozinhos com UPnP. Se aparecer uma nova, você recebe um aviso. Precisa do agente novo.",
+        "caption": "Roteador de exemplo. Um console abre uma porta e o aviso chega."
+      },
+      "integration-updates": {
+        "title": "Saiba quando uma integração tem versão nova",
+        "body": "A lista de integrações mostra a versão publicada ao lado da sua, e o botão diz para qual você vai atualizar. Em Ajustes aparece quantas estão pendentes.",
+        "caption": "Integrações de exemplo. Uma tem versão nova e é atualizada pelo botão."
       }
     }
   },

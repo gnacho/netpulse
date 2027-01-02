@@ -7,6 +7,23 @@ y este proyecto se adhiere a [Versionado Semántico](https://semver.org/lang/es/
 
 ## [Unreleased]
 
+## [2.64.0] - 2027-01-02
+
+### Added
+- The page of each router lists what it lets in from the Internet: port forwards, firewall rules and UPnP mappings, with the device each one leads to. It is read from the router's configuration, nothing is scanned. A new opening raises an alert, and the ones found on the first reading do not. Needs agent 3.0.67 (#2671).
+- The list of integrations shows when there is a new version and the button says which one it installs. Settings counts the pending updates (#2668).
+- Wi-Fi clients of an access point that does not report VLANs get theirs from the gateway (#2663).
+
+### Changed
+- The console of an RTLPlayground switch is no longer read when it is registered as an external unit. Register it as a managed switch to get the firmware and uptime of a switch whose beacon does not send them.
+
+### Fixed
+- An integration could not be installed or updated when its last release was not among the 30 most recent ones of the integrations repository (#2668).
+- A device seen in more than one VLAN is left without one instead of showing an arbitrary one. Needs agent 3.0.67 (#2663).
+
+### Security
+- The password of the RTLPlayground switch console is sent only to the address saved for a managed switch. Before, it went to the source of the UDP beacon, so anyone on the network with the agent token of one unit could receive it when `NETPULSE_BEACON_LISTEN` was set (GHSA-qh5g-5cjf-6cr5).
+
 ## [2.63.1] - 2027-01-01
 
 Replaces 2.63.0, which was withdrawn the same day. Installations that got it are offered this one.
