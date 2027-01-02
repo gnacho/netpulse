@@ -144,6 +144,12 @@ try {
   // Lo primero: es barato, no necesita navegador y su error dice el fichero
   // exacto que falta, en vez de un timeout esperando a que una imagen cargue.
   const comprobados = await assertLocalAssetsExist()
+  const descriptions = new Set()
+  for (const lang of Object.keys(expectedH1)) {
+    const html = await readFile(path.join(web, 'langs', lang, 'index.html'), 'utf8')
+    descriptions.add(html.match(/<meta name="description" content="([^"]*)"/)?.[1])
+  }
+  assert.equal(descriptions.size, 10, 'each language needs its own home page description')
   console.log(`OK: ${comprobados} local asset references exist on disk`)
 
   const context = await browser.newContext({ locale: 'es-ES' })
