@@ -1077,6 +1077,7 @@
       "start": "Démarrer",
       "stop": "Arrêter",
       "update": "Mettre à jour",
+      "updateTo": "Mettre à jour vers {{version}}",
       "check": "Vérifier",
       "delete": "Supprimer",
       "edit": "Modifier"
@@ -1125,6 +1126,7 @@
     },
     "meta": {
       "version": "Version",
+      "available": "{{version}} disponible",
       "interval": "Intervalle",
       "lastPush": "Dernier envoi"
     },
@@ -2537,6 +2539,7 @@
       "firmwareUpgradesCaption": "Affiche ou masque la page des mises à jour de firmware",
       "integrationsGroup": "Compléments",
       "externalAgents": "Agents externes",
+      "externalAgentsUpdates": "Mises à jour disponibles : {{n}}",
       "externalAgentsCaption": "Ajouter des appareils non OpenWrt pris en charge",
       "proxmoxCaption": "Inventaire du cluster (hyperviseurs et CT)",
       "mqttCaption": "État de la flotte publié sur le broker MQTT",

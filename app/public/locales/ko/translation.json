@@ -1069,6 +1069,7 @@
       "start": "시작",
       "stop": "중지",
       "update": "업데이트",
+      "updateTo": "{{version}}(으)로 업데이트",
       "check": "확인",
       "delete": "삭제",
       "edit": "편집"
@@ -1117,6 +1118,7 @@
     },
     "meta": {
       "version": "버전",
+      "available": "{{version}} 사용 가능",
       "interval": "주기",
       "lastPush": "마지막 전송"
     },
@@ -2518,6 +2520,7 @@
       "firmwareUpgradesCaption": "펌웨어 업그레이드 페이지를 표시하거나 숨깁니다",
       "integrationsGroup": "애드온",
       "externalAgents": "외부 에이전트",
+      "externalAgentsUpdates": "사용 가능한 업데이트: {{n}}",
       "externalAgentsCaption": "지원되는 비 OpenWrt 기기 추가",
       "proxmoxCaption": "클러스터 인벤토리(하이퍼바이저와 CT)",
       "mqttCaption": "장비 상태를 MQTT 브로커에 발행",

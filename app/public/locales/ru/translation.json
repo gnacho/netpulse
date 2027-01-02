@@ -1101,6 +1101,7 @@
       "start": "Запустить",
       "stop": "Остановить",
       "update": "Обновить",
+      "updateTo": "Обновить до {{version}}",
       "check": "Проверить",
       "delete": "Удалить",
       "edit": "Изменить"
@@ -1149,6 +1150,7 @@
     },
     "meta": {
       "version": "Версия",
+      "available": "доступна {{version}}",
       "interval": "Интервал",
       "lastPush": "Последняя передача"
     },
@@ -2602,6 +2604,7 @@
       "firmwareUpgradesCaption": "Показать или скрыть страницу обновлений прошивок",
       "integrationsGroup": "Дополнения",
       "externalAgents": "Внешние агенты",
+      "externalAgentsUpdates": "Доступно обновлений: {{n}}",
       "externalAgentsCaption": "Добавляйте поддерживаемые устройства без OpenWrt",
       "proxmoxCaption": "Инвентаризация кластера (гипервизоры и контейнеры)",
       "mqttCaption": "Состояние парка, публикуемое в брокер MQTT",

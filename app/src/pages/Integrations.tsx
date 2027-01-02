@@ -608,6 +608,12 @@ export default function Integrations({
             const running = it.state === 'running'
             const installing = it.state === 'installing'
             const isBusy = busy[it.slug] !== undefined
+            // #2668: on a node the operator replaces the pusher, so the row
+            // only says that there is a new version.
+            const offerUpdate = !!it.updateAvailable && it.mode !== 'node'
+            const updateLabel = offerUpdate
+              ? t('integrations.actions.updateTo', { version: it.updateAvailable })
+              : t('integrations.actions.update')
             return (
               <div key={it.slug} className="rounded-2xl border border-border bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -629,7 +635,7 @@ export default function Integrations({
                       <div className="mt-1 text-xs text-danger">{it.lastError}</div>
                     )}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
                     {it.mode !== 'node' && (
                       <>
                         <button
@@ -666,15 +672,21 @@ export default function Integrations({
                       type="button"
                       onClick={() => void runAction(it.slug, 'update', () => updateIntegration(it.slug))}
                       disabled={installing || isBusy}
-                      aria-label={t('integrations.actions.update')}
-                      title={t('integrations.actions.update')}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-border text-text-muted transition-colors duration-150 hover:border-accent/40 hover:text-accent disabled:opacity-50"
+                      aria-label={updateLabel}
+                      title={updateLabel}
+                      className={cn(
+                        'flex h-7 items-center justify-center gap-1.5 rounded-lg border transition-colors duration-150 disabled:opacity-50',
+                        offerUpdate
+                          ? 'border-accent/40 px-2 text-xs font-medium text-accent hover:bg-accent/10'
+                          : 'w-7 border-border text-text-muted hover:border-accent/40 hover:text-accent',
+                      )}
                     >
                       {busy[it.slug] === 'update' ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
                       ) : (
                         <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} />
                       )}
+                      {offerUpdate && <span className="whitespace-nowrap">{updateLabel}</span>}
                     </button>
                     <button
                       type="button"
@@ -718,6 +730,11 @@ export default function Integrations({
                   </span>
                   <span>
                     {t('integrations.meta.version')}: {it.version || '-'}
+                    {it.updateAvailable && (
+                      <span className="ml-1.5 font-medium text-accent">
+                        ({t('integrations.meta.available', { version: it.updateAvailable })})
+                      </span>
+                    )}
                   </span>
                   <span>
                     {t('integrations.meta.interval')}: {it.intervalS} s

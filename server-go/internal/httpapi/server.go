@@ -279,6 +279,9 @@ type server struct {
 	// fetch ni kv si nadie aporta uno (demo): sirve la semilla embebida.
 	vendorCatalog *rintegration.Catalog
 
+	// integrationLatest: published versions of the integrations (#2668).
+	integrationLatest integrationLatest
+
 	// CollectorReader: lector read-only de metrics.db del sidecar (#328).
 	collectorReader *collectorreader.Reader
 

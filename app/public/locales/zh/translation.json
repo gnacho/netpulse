@@ -2183,6 +2183,7 @@
       "mcpCaption": "供 AI 助手使用的只读查询",
       "configure": "配置 {{name}}",
       "externalAgents": "外部探针",
+      "externalAgentsUpdates": "可用更新：{{n}}",
       "externalAgentsCaption": "添加受支持的非 OpenWrt 设备",
       "firmwares": "固件",
       "rtlDescription": "rtlplayground 是把 Realtek 交换机变成 NetPulse 探针的固件。刷写说明、技术指南与镜像：",
@@ -3825,6 +3826,7 @@
       "start": "启动",
       "stop": "停止",
       "update": "更新",
+      "updateTo": "更新到 {{version}}",
       "check": "检查",
       "delete": "删除",
       "edit": "编辑"
@@ -3868,6 +3870,7 @@
     },
     "meta": {
       "version": "版本",
+      "available": "{{version}} 可用",
       "interval": "间隔",
       "lastPush": "最近上报"
     },
