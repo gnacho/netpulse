@@ -110,6 +110,22 @@ func TestMergeUplinks(t *testing.T) {
 			wantSrc:  map[string]uplinkSource{"sat": uplinkSrcOverride},
 		},
 		{
+			name:     "override sin puerto hereda de la FDB si el LLDP apunta a otro padre",
+			fdb:      map[string]topoParent{"sat": {parent: "base", port: "lan3", childPort: "lan1"}},
+			lldp:     map[string]topoParent{"sat": {parent: "sw1", port: "ge5", childPort: "lan4"}},
+			override: map[string]topoParent{"sat": {parent: "base"}},
+			want:     map[string]topoParent{"sat": {parent: "base", port: "lan3", childPort: "lan1"}},
+			wantSrc:  map[string]uplinkSource{"sat": uplinkSrcOverride},
+		},
+		{
+			name:     "la FDB completa la boca que el LLDP del mismo padre no da",
+			fdb:      map[string]topoParent{"sat": {parent: "base", port: "lan3", childPort: "lan1"}},
+			lldp:     map[string]topoParent{"sat": {parent: "base", childPort: "eth0"}},
+			override: map[string]topoParent{"sat": {parent: "base"}},
+			want:     map[string]topoParent{"sat": {parent: "base", port: "lan3", childPort: "eth0"}},
+			wantSrc:  map[string]uplinkSource{"sat": uplinkSrcOverride},
+		},
+		{
 			name:     "override que cierra un ciclo baja al LLDP",
 			fdb:      map[string]topoParent{"base": {parent: "gw", port: "lan2"}, "sat": {parent: "base", port: "lan3"}},
 			lldp:     map[string]topoParent{"base": {parent: "gw", port: "lan2", childPort: "lan1"}},
