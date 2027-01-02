@@ -188,6 +188,12 @@ const (
 	// igualmente poco margen porque el resto lo retiene el kernel (slab,
 	// buffers de red, NSS/WiFi), que RSS no ve.
 	HintLowMemoryHeadroom = "low-memory-headroom"
+	// #2671: something new is open from the Internet: a port forward or an
+	// accept rule, a service of the router itself, or a device that asked for
+	// it over UPnP.
+	HintOpenPort       = "open-port"
+	HintOpenPortRouter = "open-port-router"
+	HintOpenPortUpnp   = "open-port-upnp"
 )
 
 // Additional stable alert-type slugs (issue #712): recovery/info/beacon/rearmer
@@ -267,6 +273,9 @@ var Hints = map[string]string{
 	HintSnmpFailing:             "Check the SNMP community string and switch port: the device answers ping but not polling.",
 	HintSnmpFailingRedundant:    "Port data for this device keeps arriving through another source, so monitoring is not down. Either fix SNMP on the device or turn SNMP polling off for it.",
 	HintInternetExit:            "The unit changed the interface carrying the default route. Check whether it was an expected failover, a VPN tunnel or a manual change.",
+	HintOpenPort:                "If you did not open it, remove the port forward or the rule in the router's firewall. If you did, keep that device up to date.",
+	HintOpenPortRouter:          "If you did not open it, remove the rule in the router's firewall. The router's own panel and SSH should not be open to the Internet: use a VPN instead.",
+	HintOpenPortUpnp:            "Consoles, games and download clients do this on their own. If you do not recognize the device, turn UPnP off on the router.",
 	HintLowMemoryHeadroom:       "Available memory is low even if per-process usage looks fine; restarting the router reclaims cache and kernel buffers. If it keeps happening, check for a runaway service or consider a unit with more RAM.",
 }
 

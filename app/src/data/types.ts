@@ -669,6 +669,28 @@ export interface MultiWanInfo {
   uplinks: MultiWanUplink[]
 }
 
+/** One opening from the Internet (#2671). */
+export interface OpenPort {
+  /** forward = to a device; router = the router itself; network = IPv6 rule to
+   *  a whole network; upnp = a device asked for it. */
+  kind: 'forward' | 'router' | 'network' | 'upnp'
+  name?: string
+  /** tcp | udp | tcp/udp | all */
+  proto: string
+  /** Absent = every port. */
+  ports?: string
+  /** Address of the device, or the zone when the rule names none. */
+  dest?: string
+  destPort?: string
+  /** Who it is limited to. Absent = anyone. */
+  source?: string
+}
+
+export interface OpenPortsInfo {
+  /** Empty = the router was read and nothing is open. */
+  items: OpenPort[]
+}
+
 /** Signal of one technology of a mobile modem (#2408). A missing figure was
  *  not reported: 0 dB of SINR is a real reading. */
 export interface ModemSignal {

@@ -343,6 +343,7 @@ func (d *Demo) GetRouterDetail(_ context.Context, id string) (*RouterDetail, err
 		wg := d.wireguardSnapshot()
 		detail.Adguard = &ag
 		detail.Wireguard = &wg
+		detail.OpenPorts = demoOpenPorts()
 		detail.AdguardSeries24h = d.adguardSeries
 		detail.WANLatency = d.wanLatency
 		detail.WGPeerExtras = d.wgPeerExtras

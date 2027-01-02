@@ -18,14 +18,20 @@ type uciSection map[string]string
 // networks view (#1889), which read the same configuration for different
 // purposes and must never disagree about what it says.
 func uciNetworkSections(out string) (map[string]uciSection, []string) {
+	return uciSections(out, "network")
+}
+
+// uciSections does the same for the output of `uci show` of any package.
+func uciSections(out, pkg string) (map[string]uciSection, []string) {
+	prefix := pkg + "."
 	sections := map[string]uciSection{}
 	order := []string{}
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "network.") {
+		if !strings.HasPrefix(line, prefix) {
 			continue
 		}
-		key, val, ok := strings.Cut(strings.TrimPrefix(line, "network."), "=")
+		key, val, ok := strings.Cut(strings.TrimPrefix(line, prefix), "=")
 		if !ok {
 			continue
 		}

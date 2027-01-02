@@ -262,6 +262,8 @@ type routerPolled struct {
 	// reported (no such panel, or an older agent); an empty uplink list =
 	// reported, and there is nothing to show.
 	multiWan *MultiWanInfo
+	// openPorts (#2671): openings from the Internet; nil = never reported.
+	openPorts *OpenPortsInfo
 	// workloads (#2227): the nested guests a hypervisor-class host runs, as
 	// its pusher's `workloads` section reports them. Detail-page census
 	// data only: these never become clients or graph nodes. nil = never
@@ -318,6 +320,8 @@ type extrasSnapshot struct {
 	// the page every time a device associates. Unlike wanInfo, which is a
 	// live address and must never be recycled, this is structural.
 	multiWan *MultiWanInfo
+	// openPorts: last good section, same rule as multiWan.
+	openPorts *OpenPortsInfo
 	// uplinkDevs: las últimas interfaces de uplink conocidas (ver
 	// routerPolled.uplinkDevs). Estructurales, como multiWan.
 	uplinkDevs []string
@@ -592,6 +596,9 @@ type Live struct {
 	// defecto por unidad (la salida a Internet de su sitio) y candidato en
 	// observación. Protegido por mu.
 	internetExitWatch map[string]*internetExitWatch
+	// openPortsSeen (#2671): openings already known per unit, loaded from the
+	// kv table on first use. Guarded by mu.
+	openPortsSeen map[string]map[string]bool
 	backhaulCache     map[string]backhaulCacheEntry
 	lldpCache         map[string]lldpCacheEntry
 	wanInfoCache      map[string]wanInfoCacheEntry
@@ -757,6 +764,7 @@ func NewLive(cfg *config.Config, d *db.DB, initial []RouterConfig, pool *SSHPool
 		wanStall:             map[string]*wanStallWatch{},
 		uplinkWatch:          map[string]*uplinkWatch{},
 		internetExitWatch:    map[string]*internetExitWatch{},
+		openPortsSeen:        map[string]map[string]bool{},
 		backhaulCache:        map[string]backhaulCacheEntry{},
 		lldpCache:            map[string]lldpCacheEntry{},
 		wanInfoCache:         map[string]wanInfoCacheEntry{},
@@ -2920,6 +2928,7 @@ func (l *Live) pollAll(ctx context.Context) map[string]*routerPolled {
 			// #2269: cambio de la interfaz que lleva la ruta por defecto (la
 			// salida a Internet de la unidad y de su sitio).
 			l.trackInternetExitChange(res.cfg, res.p, time.Now())
+			l.trackOpenPorts(res.cfg, res.p, time.Now())
 			continue
 		}
 		fails := l.failCount[res.cfg.ID] + 1
@@ -6527,6 +6536,10 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 	if p != nil {
 		multiWan = p.multiWan
 	}
+	var openPorts *OpenPortsInfo
+	if p != nil {
+		openPorts = p.openPorts
+	}
 	var workloads *WorkloadsInfo
 	if p != nil {
 		// #2236: un censo de un pusher que dejó de empujar no se queda
@@ -6536,7 +6549,7 @@ func (l *Live) GetRouterDetail(ctx context.Context, id string) (*RouterDetail, e
 	detail := &RouterDetail{
 		Router: router, Ports: enriched, Radios: radios, Backhaul: nil,
 		Series:  PerfSeries{H1: seriesOf("1h"), H24: seriesOf("24h"), D7: seriesOf("7d")},
-		Clients: clients, Extras: extras, Vlans: vlans, Networks: networks, MultiWan: multiWan,
+		Clients: clients, Extras: extras, Vlans: vlans, Networks: networks, MultiWan: multiWan, OpenPorts: openPorts,
 		Discovery: buildDiscoveryIfaces(p),
 		Workloads: workloads,
 	}

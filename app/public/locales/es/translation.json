@@ -181,6 +181,9 @@
       "new-client": "Un dispositivo se ha conectado a la red por primera vez. Si lo reconoces, ponle nombre o márcalo como de confianza en Ajustes; si no, averigua qué es.",
       "wifi-ssid-impostor": "Una radio desconocida está emitiendo el nombre de tu red. Mira qué hay cerca del AP que la oyó; si no reconoces el BSSID, trátala como un AP malicioso.",
       "new-neighbor-ssid": "Un nombre de red nuevo lleva horas emitiendo cerca. Si no es tuyo, averigua qué es (un router nuevo, un IoT en modo pairing, un hotspot); si es un vecino fijo que no te importa, descarta la alerta - no se repetirá.",
+      "open-port": "Si no lo has abierto tú, quita la redirección o la regla en el cortafuegos del router. Si has sido tú, mantén ese equipo actualizado.",
+      "open-port-router": "Si no lo has abierto tú, quita la regla en el cortafuegos del router. El panel y el SSH del router no deberían estar abiertos a Internet: usa una VPN.",
+      "open-port-upnp": "Las consolas, los juegos y los programas de descargas lo hacen solos. Si no reconoces el equipo, desactiva UPnP en el router.",
       "uplink-switched": "Revisa la línea que se ha caído: el router volverá a ella solo cuando se recupere.",
       "wan-down": "Comprueba el módem/ONT y contacta con tu operador si la caída persiste.",
       "wan-slow": "Reinicia el router y el módem/ONT y repite el test; si sigue bajo, contacta con tu operador (degrada la línea o hay saturación en tu área).",
@@ -341,6 +344,18 @@
       "uplink-restored": {
         "title": "Internet vuelve por {{to}}",
         "description": "{{router}} ha devuelto el tráfico a {{to}}"
+      },
+      "open-port": {
+        "title": "Nuevo puerto abierto a Internet: {{port}}",
+        "description": "{{router}} deja entrar ahora {{port}} desde Internet, hacia {{target}}"
+      },
+      "open-port-router": {
+        "title": "Nuevo puerto abierto a Internet: {{port}}",
+        "description": "{{router}} acepta ahora {{port}} desde Internet en el propio router"
+      },
+      "open-port-upnp": {
+        "title": "{{target}} ha abierto un puerto a Internet",
+        "description": "Ha pedido {{port}} a {{router}} por UPnP"
       },
       "uplink-switched": {
         "title": "Internet sale ahora por {{to}}",
@@ -1585,6 +1600,17 @@
       "historyAria": "Historial de señal de la conexión móvil",
       "model": "Módem",
       "temperature": "Temperatura"
+    },
+    "openPorts": {
+      "title": "Abierto a Internet",
+      "none": "Este router no deja entrar nada desde Internet.",
+      "note": "Leído del cortafuegos del router y de UPnP. Que se llegue desde fuera depende también de tu operador y de si hay otro router por delante de este.",
+      "allPorts": "todos los puertos",
+      "router": "El propio router",
+      "network": "Todos los equipos de {{zone}}",
+      "toPort": "al puerto {{port}}",
+      "onlyFrom": "Solo desde {{source}}",
+      "everything": "Todo abierto"
     },
     "multiWan": {
       "title": "Conexiones a Internet",

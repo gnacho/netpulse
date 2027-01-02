@@ -122,6 +122,7 @@ type (
 	VlanPort       = probe.VlanPort
 	MultiWanInfo   = probe.MultiWanInfo
 	ModemInfo      = probe.Modem
+	OpenPortsInfo  = probe.OpenPorts
 	WanUplink      = probe.WanUplink
 	VlanEntry      = probe.VlanEntry
 	WorkloadsInfo  = probe.Workloads

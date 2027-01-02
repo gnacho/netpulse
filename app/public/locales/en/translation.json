@@ -181,6 +181,9 @@
       "new-client": "A device just joined the network for the first time. If you recognize it, name it or mark it as trusted in Settings; if not, check what it is.",
       "wifi-ssid-impostor": "An unknown radio is broadcasting your network name. Check the area around the hearing AP; if you do not recognize the BSSID, treat it as a rogue AP.",
       "new-neighbor-ssid": "A new network name has been broadcasting nearby for hours. If it is not yours, find out what it is (a new router, an IoT device in pairing mode, a hotspot); if it is a permanent neighbor you do not care about, dismiss the alert - it will not repeat.",
+      "open-port": "If you did not open it, remove the port forward or the rule in the router's firewall. If you did, keep that device up to date.",
+      "open-port-router": "If you did not open it, remove the rule in the router's firewall. The router's own panel and SSH should not be open to the Internet: use a VPN instead.",
+      "open-port-upnp": "Consoles, games and download clients do this on their own. If you do not recognize the device, turn UPnP off on the router.",
       "uplink-switched": "Check the line that dropped: the router goes back to it on its own once it recovers.",
       "wan-down": "Check the modem/ONT and contact your ISP if the outage persists.",
       "wan-slow": "Restart the router and the modem/ONT and run the test again; if it stays low, contact your ISP (line degradation or congestion in your area).",
@@ -341,6 +344,18 @@
       "uplink-restored": {
         "title": "Internet is back on {{to}}",
         "description": "{{router}} moved the traffic back to {{to}}"
+      },
+      "open-port": {
+        "title": "New port open to the Internet: {{port}}",
+        "description": "{{router}} now lets {{port}} in from the Internet, to {{target}}"
+      },
+      "open-port-router": {
+        "title": "New port open to the Internet: {{port}}",
+        "description": "{{router}} now accepts {{port}} from the Internet on the router itself"
+      },
+      "open-port-upnp": {
+        "title": "{{target}} opened a port to the Internet",
+        "description": "It asked {{router}} for {{port}} over UPnP"
       },
       "uplink-switched": {
         "title": "Internet is going out through {{to}}",
@@ -1585,6 +1600,17 @@
       "historyAria": "Signal history of the mobile connection",
       "model": "Modem",
       "temperature": "Temperature"
+    },
+    "openPorts": {
+      "title": "Open to the Internet",
+      "none": "This router lets nothing in from the Internet.",
+      "note": "Read from the router's firewall and UPnP. Whether it can be reached from outside also depends on your provider and on any router in front of this one.",
+      "allPorts": "all ports",
+      "router": "The router itself",
+      "network": "Every device in {{zone}}",
+      "toPort": "to port {{port}}",
+      "onlyFrom": "Only from {{source}}",
+      "everything": "Everything open"
     },
     "multiWan": {
       "title": "Internet connections",

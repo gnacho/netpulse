@@ -102,6 +102,9 @@ type PayloadData struct {
 	// Read-only here. nil = this router reports no multi-WAN, which is also
 	// what an older agent sends.
 	MultiWan *MultiWanInfo `json:"multiWan,omitempty"`
+	// OpenPorts (#2671): what the router lets in from the Internet. nil = not
+	// read this push, or an older agent.
+	OpenPorts *OpenPorts `json:"openPorts,omitempty"`
 	// Workloads (#2227): the nested guests a hypervisor-class host runs -
 	// pods of an RKE2 node, VMs of a PVE box, containers of a Docker host.
 	// Census data for the unit's detail page, never graph nodes. nil = the
