@@ -1069,6 +1069,7 @@
       "start": "開始",
       "stop": "停止",
       "update": "更新",
+      "updateTo": "{{version}} に更新",
       "check": "確認",
       "delete": "削除",
       "edit": "編集"
@@ -1117,6 +1118,7 @@
     },
     "meta": {
       "version": "バージョン",
+      "available": "{{version}} が利用可能",
       "interval": "間隔",
       "lastPush": "最終プッシュ"
     },
@@ -2518,6 +2520,7 @@
       "firmwareUpgradesCaption": "ファームウェア更新のページを表示または非表示",
       "integrationsGroup": "アドオン",
       "externalAgents": "外部エージェント",
+      "externalAgentsUpdates": "利用可能なアップデート: {{n}}",
       "externalAgentsCaption": "対応するOpenWrt以外の機器を追加",
       "proxmoxCaption": "クラスターのインベントリ（ハイパーバイザーとCT）",
       "mqttCaption": "フリートの状態をMQTTブローカーへ公開",

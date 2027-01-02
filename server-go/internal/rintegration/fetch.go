@@ -19,8 +19,10 @@ import (
 const (
 	githubAPIBase = "https://api.github.com"
 	maxDownload   = 64 << 20 // bytes
-	fetchTimeout  = 60 * time.Second
-	userAgent     = "netpulse"
+	// 42 releases already take 380 KB.
+	maxReleasesBody = 8 << 20
+	fetchTimeout    = 60 * time.Second
+	userAgent       = "netpulse"
 )
 
 // Fetcher resolves and downloads verified integration releases.
@@ -57,62 +59,91 @@ type Resolved struct {
 	SHA256    string
 }
 
-// ResolveLatest finds the first non-prerelease release whose tag starts with
-// the vendor's prefix and returns the asset matching the requested arch plus
-// its published sha256.
-func (f *Fetcher) ResolveLatest(v Vendor, arch string) (Resolved, error) {
-	var zero Resolved
-	url := f.base() + "/repos/" + v.Repo + "/releases"
-	req, err := http.NewRequest("GET", url, nil)
+// Release is one published release of an integrations repository.
+type Release struct {
+	TagName    string `json:"tag_name"`
+	Prerelease bool   `json:"prerelease"`
+	Assets     []struct {
+		Name string `json:"name"`
+		URL  string `json:"browser_download_url"`
+	} `json:"assets"`
+}
+
+// Releases lists the releases of a repository, newest first. All vendors share
+// one repository, so it asks for the largest page: with the default of 30, a
+// vendor without a recent release disappears from the list (#2668).
+func (f *Fetcher) Releases(repo string) ([]Release, error) {
+	req, err := http.NewRequest("GET", f.base()+"/repos/"+repo+"/releases?per_page=100", nil)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := f.client().Do(req)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return zero, fmt.Errorf("github releases: %s", resp.Status)
+		return nil, fmt.Errorf("github releases: %s", resp.Status)
 	}
-	var releases []struct {
-		TagName    string `json:"tag_name"`
-		Prerelease bool   `json:"prerelease"`
-		Assets     []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-		} `json:"assets"`
+	var releases []Release
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReleasesBody)).Decode(&releases); err != nil {
+		return nil, err
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&releases); err != nil {
-		return zero, err
-	}
+	return releases, nil
+}
+
+// findLatest returns the newest stable release of the vendor that carries the
+// asset for the arch and its checksum. SHA256 is left empty and shaURL says
+// where it is published.
+func findLatest(releases []Release, v Vendor, arch string) (res Resolved, shaURL string, ok bool) {
 	for _, rel := range releases {
 		if rel.Prerelease || !strings.HasPrefix(rel.TagName, v.TagPrefix) {
 			continue
 		}
 		version := strings.TrimPrefix(rel.TagName, v.TagPrefix)
 		assetName := v.AssetName(version, arch)
-		assetURL, shaURL := "", ""
+		assetURL, sumURL := "", ""
 		for _, a := range rel.Assets {
 			switch a.Name {
 			case assetName:
 				assetURL = a.URL
 			case assetName + ".sha256":
-				shaURL = a.URL
+				sumURL = a.URL
 			}
 		}
-		if assetURL == "" || shaURL == "" {
+		if assetURL == "" || sumURL == "" {
 			continue
 		}
-		digest, err := f.fetchSHA256(shaURL)
-		if err != nil {
-			return zero, err
-		}
-		return Resolved{Version: version, AssetName: assetName, URL: assetURL, SHA256: digest}, nil
+		return Resolved{Version: version, AssetName: assetName, URL: assetURL}, sumURL, true
 	}
-	return zero, fmt.Errorf("no release found for prefix %q", v.TagPrefix)
+	return Resolved{}, "", false
+}
+
+// LatestVersion is the version ResolveLatest would install, without fetching
+// its checksum. "" when there is none for that arch.
+func LatestVersion(releases []Release, v Vendor, arch string) string {
+	res, _, _ := findLatest(releases, v, arch)
+	return res.Version
+}
+
+// ResolveLatest finds the first non-prerelease release whose tag starts with
+// the vendor's prefix and returns the asset matching the requested arch plus
+// its published sha256.
+func (f *Fetcher) ResolveLatest(v Vendor, arch string) (Resolved, error) {
+	releases, err := f.Releases(v.Repo)
+	if err != nil {
+		return Resolved{}, err
+	}
+	res, shaURL, ok := findLatest(releases, v, arch)
+	if !ok {
+		return Resolved{}, fmt.Errorf("no release found for prefix %q", v.TagPrefix)
+	}
+	if res.SHA256, err = f.fetchSHA256(shaURL); err != nil {
+		return Resolved{}, err
+	}
+	return res, nil
 }
 
 func (f *Fetcher) fetchSHA256(url string) (string, error) {

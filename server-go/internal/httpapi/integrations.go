@@ -25,17 +25,20 @@ import (
 
 // integrationItem es la vista HTTP de una integración (nunca la contraseña).
 type integrationItem struct {
-	Slug      string `json:"slug"`
-	Vendor    string `json:"vendor"`
-	Mode      string `json:"mode"`
-	Host      string `json:"host"`
-	Username  string `json:"username"`
-	Version   string `json:"version"`
-	Arch      string `json:"arch"`
-	IntervalS int    `json:"intervalS"`
-	Enabled   bool   `json:"enabled"`
-	State     string `json:"state"`
-	LastError string `json:"lastError"`
+	Slug     string `json:"slug"`
+	Vendor   string `json:"vendor"`
+	Mode     string `json:"mode"`
+	Host     string `json:"host"`
+	Username string `json:"username"`
+	Version  string `json:"version"`
+	// UpdateAvailable (#2668): published version to update to. Empty when the
+	// installed one is the latest, or when that is not known yet.
+	UpdateAvailable string `json:"updateAvailable,omitempty"`
+	Arch            string `json:"arch"`
+	IntervalS       int    `json:"intervalS"`
+	Enabled         bool   `json:"enabled"`
+	State           string `json:"state"`
+	LastError       string `json:"lastError"`
 	// OfflineReason (#1718): código estable del motivo por el que la unidad
 	// no está empujando (mismos códigos que la tarjeta y el detalle desde
 	// #1714). Vacío si está empujando, pausada o sin señal clara.
@@ -167,7 +170,8 @@ func (s *server) integrationItemOf(row rintegration.Row) integrationItem {
 	return integrationItem{
 		Slug: row.Slug, Vendor: row.Vendor, Mode: row.Mode, Host: row.Host,
 		Username: row.Username, Version: row.Version, Arch: row.Arch,
-		IntervalS: row.IntervalS, Enabled: row.Enabled, State: state,
+		UpdateAvailable: s.integrationUpdateAvailable(row),
+		IntervalS:       row.IntervalS, Enabled: row.Enabled, State: state,
 		LastError: row.LastError, LastStartMs: row.LastStartMs,
 		LastPushMs: lastPush, Fresh: fresh,
 		OfflineReason: reason,
@@ -380,6 +384,7 @@ func (s *server) unmanagedIntegrations() []unmanagedItem {
 }
 
 func (s *server) handleIntegrationsList(w http.ResponseWriter, _ *http.Request) {
+	s.refreshLatestIntegrations()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"integrations": s.integrationList(),
 		"unmanaged":    s.unmanagedIntegrations(),
@@ -468,6 +473,7 @@ func (s *server) handleIntegrationsCreate(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadGateway, "release_fetch_failed", err.Error())
 		return
 	}
+	s.integrationLatest.set(vendor.ID, arch, res.Version)
 	binPath := ""
 	if vendor.ServerManaged() {
 		if s.integrations == nil {
@@ -846,6 +852,7 @@ func (s *server) handleIntegrationUpdate(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadGateway, "release_fetch_failed", err.Error())
 		return
 	}
+	s.integrationLatest.set(row.Vendor, row.Arch, res.Version)
 	store := s.integrationsStore()
 	if vendor.OperatorInstalled() {
 		// #2272: el servidor no instala ni reinicia nada en el nodo. Lo único

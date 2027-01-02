@@ -12,6 +12,8 @@ export interface Integration {
   host: string
   username: string
   version: string
+  /** Published version to update to (#2668). Absent when up to date. */
+  updateAvailable?: string
   arch: string
   intervalS: number
   enabled: boolean

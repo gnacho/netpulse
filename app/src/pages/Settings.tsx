@@ -32,6 +32,7 @@ import { getVapidKey, postPushSubscribe, postPushTest, postPushUnsubscribe, push
 import { useServicesVisibility } from '@/hooks/useServicesVisibility'
 import type { ServicesVisibility } from '@/hooks/useServicesVisibility'
 import { useIntegrations } from '@/hooks/useIntegrations'
+import { fetchIntegrations } from '@/lib/integrationsApi'
 import type { IntegrationsState } from '@/hooks/useIntegrations'
 import { dateLocale, relTimeFromTs } from '@/i18n'
 import { cn, copyToClipboard, exitDemo } from '@/lib/utils'
@@ -4566,6 +4567,27 @@ function ServicesCard({
   // toggle queda bloqueado con una explicación.
   const { integrations, setIntegration, mcpLocked } = useIntegrations(!disabled)
   const [dialog, setDialog] = useState<IntegrationDialogKey | null>(null)
+  // #2668: the list of external agents lives in its dialog, so the row says
+  // when one of them has a new version. The server looks the versions up in
+  // the background: the second read gets them if the first one was too early.
+  const [agentUpdates, setAgentUpdates] = useState(0)
+  const agentsDialogOpen = dialog === 'complementos'
+  useEffect(() => {
+    if (disabled || !integrations.externalAgents || agentsDialogOpen) return
+    let alive = true
+    const read = () =>
+      void fetchIntegrations()
+        .then((r) => {
+          if (alive) setAgentUpdates(r.integrations.filter((i) => i.updateAvailable).length)
+        })
+        .catch(() => undefined)
+    read()
+    const again = window.setTimeout(read, 8000)
+    return () => {
+      alive = false
+      window.clearTimeout(again)
+    }
+  }, [disabled, integrations.externalAgents, agentsDialogOpen])
   const networkRows: { key: keyof ServicesVisibility; label: string; caption: string; dialogKey?: IntegrationDialogKey }[] = [
     { key: 'adguard', label: 'AdGuard Home', caption: t('settings.services.adguardCaption'), dialogKey: 'adguard' },
     { key: 'wireguard', label: 'WireGuard', caption: t('settings.services.wireguardCaption') },
@@ -4684,7 +4706,13 @@ function ServicesCard({
             <div className="flex min-w-0 items-center gap-3">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-text-primary">{t('settings.services.externalAgents')}</p>
-                <p className="truncate text-caption text-text-muted">{t('settings.services.externalAgentsCaption')}</p>
+                {integrations.externalAgents && agentUpdates > 0 ? (
+                  <p className="truncate text-caption font-medium text-accent">
+                    {t('settings.services.externalAgentsUpdates', { n: agentUpdates })}
+                  </p>
+                ) : (
+                  <p className="truncate text-caption text-text-muted">{t('settings.services.externalAgentsCaption')}</p>
+                )}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2.5">

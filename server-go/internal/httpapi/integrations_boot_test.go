@@ -72,6 +72,9 @@ func makeIntegrationsTestServerFull(t *testing.T, seed func(d *db.DB, mgr *rinte
 	}
 	hub := sse.NewHub(d, cfg.MaxSSEClients, func() any { return nil })
 	mgr := rintegration.NewManager(filepath.Join(cfg.DataDir, "integrations"))
+	// Listing integrations looks up their published versions: keep the tests
+	// off the real GitHub unless they bring their own server.
+	mgr.Fetch().APIBase = "http://127.0.0.1:1"
 	if seed != nil {
 		seed(d, mgr)
 	}
