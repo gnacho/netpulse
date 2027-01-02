@@ -115,7 +115,7 @@ func TestAttributeDevicesResolvesApNode(t *testing.T) {
 		},
 	}
 
-	built, _ := l.attributeDeviceSet(polled, "gw", 1000)
+	_, built, _ := l.attributeDeviceSet(polled, "gw", nil, nil, 1000)
 	for _, d := range built.devices {
 		if d.MAC == station {
 			if d.ApID != "dist-gw-lan1" || d.ApName != "AP Salón" {

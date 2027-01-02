@@ -55,7 +55,10 @@ func TestUpdateFdbMemoGatewayUplinkWithoutApBrMac(t *testing.T) {
 // TestBuildDevicesKeepsApWhenApPollFails (#694): con el sondeo del AP fallido
 // (el AP no está en polled), una memo previa del AP conserva la atribución.
 func TestBuildDevicesKeepsApWhenApPollFails(t *testing.T) {
-	l := NewLive(nil, nil, []RouterConfig{{ID: "gateway", Name: "GW", IsGateway: true}}, nil)
+	l := NewLive(nil, nil, []RouterConfig{
+		{ID: "gateway", Name: "GW", IsGateway: true},
+		{ID: "ap", Name: "Luizjana2"},
+	}, nil)
 	now := time.Now().UnixMilli()
 	gwMAC := macaddr.MustParse("60:60:60:60:60:60")
 	cliMAC := macaddr.MustParse("44:44:44:44:44:44")
@@ -111,7 +114,7 @@ func TestUpdateFdbMemoDeterministicWinner(t *testing.T) {
 	apMAC := macaddr.MustParse("AA:AA:AA:AA:AA:AA")
 	cliMAC := macaddr.MustParse("44:44:44:44:44:44")
 	// Clasificación persistente: lan4 del gateway es el uplink hacia el AP.
-	l.uplinkPorts["gateway"] = map[string]bool{"lan4": true}
+	l.portRoleMemo["gateway"] = map[string]rememberedRole{"lan4": {roleDown, now}}
 	polled := map[string]*routerPolled{
 		"gateway": {cfg: RouterConfig{ID: "gateway", IsGateway: true}, brMac: gwMAC,
 			fdb: map[macaddr.MAC]string{gwMAC: "lan1", cliMAC: "lan4"}},

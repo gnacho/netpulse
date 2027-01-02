@@ -149,7 +149,10 @@ func TestUpdateFdbMemoIgnoresUplinkSightings(t *testing.T) {
 // este tick solo aparece por ARP (atribuido al gateway por orden alfabético)
 // recupera el satélite donde la memo lo vio por última vez en una boca local.
 func TestBuildDevicesStickySatelliteAttribution(t *testing.T) {
-	l := NewLive(nil, nil, []RouterConfig{{ID: "gateway", Name: "GW", IsGateway: true}}, nil)
+	l := NewLive(nil, nil, []RouterConfig{
+		{ID: "gateway", Name: "GW", IsGateway: true},
+		{ID: "ap", Name: "Luizjana2"},
+	}, nil)
 	now := time.Now().UnixMilli()
 	gwMAC := macaddr.MustParse("60:60:60:60:60:60")
 	apMAC := macaddr.MustParse("AA:AA:AA:AA:AA:AA")
@@ -171,7 +174,10 @@ func TestBuildDevicesStickySatelliteAttribution(t *testing.T) {
 // TestBuildDevicesGatewayLocalWinsOverSticky (#678): si el gateway ve el
 // dispositivo en una boca NO-uplink, esa evidencia fresca manda sobre la memo.
 func TestBuildDevicesGatewayLocalWinsOverSticky(t *testing.T) {
-	l := NewLive(nil, nil, []RouterConfig{{ID: "gateway", Name: "GW", IsGateway: true}}, nil)
+	l := NewLive(nil, nil, []RouterConfig{
+		{ID: "gateway", Name: "GW", IsGateway: true},
+		{ID: "ap", Name: "AP"},
+	}, nil)
 	now := time.Now().UnixMilli()
 	gwMAC := macaddr.MustParse("60:60:60:60:60:60")
 	apMAC := macaddr.MustParse("AA:AA:AA:AA:AA:AA")

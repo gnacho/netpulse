@@ -6,15 +6,16 @@
 // "saltaban" del switch inferido donde están cableados físicamente.
 //
 // Solución: recordar la última boca REAL donde se vio cada MAC (fdbMemo, con
-// TTL) y usar ese recuerdo como OVERLAY de inferTopology, SOLO para MACs que
-// el FDB actual ya no tiene. La memo nunca crea presencia: si el dispositivo
-// no está online por sí mismo (wireless/FDB/ARP), no se dibuja. El FDB real
-// siempre manda sobre el recuerdo.
+// TTL). La memo se usa como OVERLAY de inferTopology, SOLO para MACs que el
+// FDB actual ya no tiene, y en el paso 5 de buildDevicesWithGraph para devolver a
+// su unidad los clientes cableados que este tick solo se ven en tránsito o por
+// ARP (#678). La memo nunca crea presencia: si el
+// dispositivo no está online por sí mismo (wireless/FDB/ARP), no se dibuja. El
+// FDB real siempre manda sobre el recuerdo.
 package adapters
 
 import (
 	"maps"
-	"sort"
 	"time"
 
 	"github.com/gnacho/netpulse/agent/macaddr"
@@ -30,67 +31,103 @@ type fdbPortMemo struct {
 	routerID string
 	port     string
 	ts       int64 // epoch ms
+	leaf     bool  // true si se aprendió en un puerto hoja y no en un enlace interior
+	blind    bool  // la boca lleva a una unidad sin FDB (fleetGraph.blind)
 }
 
-// uplinkPortsLocked devuelve los puertos de un router que son uplinks: la unión
-// de los persistidos (que ALGUNA VEZ aprendieron una brMac de otro router) y los
-// detectados en el FDB de este tick. Los detectados se graban en el set
-// persistente para sobrevivir a ticks sin la brMac y a sondeos fallidos (#694).
-// Asume que l.mu está tomado.
-func (l *Live) uplinkPortsLocked(routerID string, fdb map[macaddr.MAC]string, brMacs map[macaddr.MAC]bool) map[string]bool {
-	if l.uplinkPorts == nil {
-		l.uplinkPorts = map[string]map[string]bool{}
+// expired indica si la memo ya no vale a nowMs (pasó fdbStickyTTL).
+func (m fdbPortMemo) expired(nowMs int64) bool {
+	return nowMs-m.ts > fdbStickyTTL.Milliseconds()
+}
+
+// refutedBy indica si p, el sondeo de la unidad de la memo, ve ahora a mac en
+// otra boca: el cliente se ha movido.
+func (m fdbPortMemo) refutedBy(p *routerPolled, mac macaddr.MAC) bool {
+	if p == nil {
+		return false
 	}
-	memo := l.uplinkPorts[routerID]
-	if memo == nil {
-		memo = map[string]bool{}
-		l.uplinkPorts[routerID] = memo
+	port, seen := p.fdb[mac]
+	return seen && port != m.port
+}
+
+// fdbAttachment: candidato a anclaje cableado de una MAC de cliente, la boca
+// donde una unidad la aprendió este tick. leaf indica una boca hoja (no
+// lleva a otra unidad de la flota); depth son los saltos de la unidad hasta el
+// gateway (gateway = 0). blind indica una boca que lleva a una unidad sin FDB:
+// prueba que el cliente está presente, no dónde está enchufado. beats elige entre
+// candidatos.
+type fdbAttachment struct {
+	routerID string
+	port     string
+	leaf     bool
+	blind    bool
+	depth    int
+}
+
+// beats indica si a es mejor anclaje que b para la misma MAC de cliente:
+// boca hoja gana a interior; no-gateway gana a gateway; mayor profundidad
+// gana a menor; empate por routerID.
+func (a fdbAttachment) beats(b fdbAttachment, gatewayID string) bool {
+	if a.leaf != b.leaf {
+		return a.leaf
 	}
-	ports := make(map[string]bool, len(memo)+2)
-	for p := range memo {
-		ports[p] = true
+	if (a.routerID == gatewayID) != (b.routerID == gatewayID) {
+		return a.routerID != gatewayID
 	}
-	for mac, port := range fdb {
-		if brMacs[mac] || isBatadvBackhaulPort(port) {
-			ports[port] = true
-			memo[port] = true
+	if a.depth != b.depth {
+		return a.depth > b.depth
+	}
+	return a.routerID < b.routerID
+}
+
+// resolveWiredFdb resuelve cada MAC de cliente vista este tick en el FDB de
+// alguna unidad a un único anclaje ganador (routerID, puerto) usando el árbol
+// de conexiones de la flota.
+func resolveWiredFdb(polled map[string]*routerPolled, fg *fleetGraph) map[macaddr.MAC]fdbAttachment {
+	out := map[macaddr.MAC]fdbAttachment{}
+	for routerID, p := range polled {
+		if p == nil {
+			continue
+		}
+		for mac, port := range p.fdb {
+			if fg.ownerOf[mac] != "" {
+				continue
+			}
+			cand, ok := fg.attachmentAt(routerID, port)
+			if !ok {
+				continue
+			}
+			if cur, exists := out[mac]; !exists || cand.beats(cur, fg.gatewayID) {
+				out[mac] = cand
+			}
 		}
 	}
-	return ports
+	return out
 }
 
-// uplinkPortsFor es la variante de uplinkPortsLocked para callers sin l.mu.
-func (l *Live) uplinkPortsFor(routerID string, fdb map[macaddr.MAC]string, brMacs map[macaddr.MAC]bool) map[string]bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.uplinkPortsLocked(routerID, fdb, brMacs)
-}
-
-// updateFdbMemo refresca la memo con el FDB real de este tick y poda las
-// entradas caducadas. Devuelve el snapshot de la memo (para el overlay).
-//
-// Higiene (#678): solo se memorizan observaciones en bocas LOCALES (las que no
-// aprenden la MAC de bridge de otro router = no son uplinks). Así la memo
-// significa "dónde está enchufado el cable" y no se contamina con el tránsito
-// que ve el gateway por su uplink (que si no pisaba la observación local del AP
-// y hacía que un cliente del AP pareciera del router principal).
-//
-// #694: la clasificación de uplink usa el set PERSISTENTE (uplinkPortsLocked),
-// no solo las brMacs presentes en este tick. Así el puerto gateway→AP sigue
-// siendo uplink aunque la brMac del AP no esté en el FDB del gateway ese tick,
-// y el gateway deja de pisar la observación local del satélite (el ganador deja
-// de depender del orden aleatorio de iteración del mapa).
-func (l *Live) updateFdbMemo(polled map[string]*routerPolled, nowMs int64) map[macaddr.MAC]fdbPortMemo {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.fdbMemo == nil {
-		l.fdbMemo = map[macaddr.MAC]fdbPortMemo{}
+// memoOutranks indica si la memo vigente prev de mac sitúa mejor al cliente que
+// att, la boca donde lo ve este tick la unidad sondeada en attPolled. Solo puede
+// ganar a una boca interior: cuando un cliente calla, cada unidad lo olvida en un
+// momento distinto y la de arriba aún puede verlo en tránsito.
+func (fg *fleetGraph) memoOutranks(prev fdbPortMemo, att fdbAttachment, attPolled *routerPolled, mac macaddr.MAC) bool {
+	if att.leaf {
+		return false
 	}
-	brMacs := map[macaddr.MAC]bool{}
+	if fg.canMoveDown(att.routerID, prev.routerID, attPolled, mac) {
+		return true
+	}
+	// Si el árbol no sitúa a la unidad de la memo (p. ej. falló el sondeo), no se
+	// sabe si el cliente cambió de rama: una boca hoja sigue valiendo más.
+	return prev.leaf && !fg.placed(prev.routerID)
+}
+
+// updateFdbMemoWithGraph refresca la memo sticky del FDB con los anclajes
+// resueltos en este tick y poda las entradas caducadas (#656, #678, #694).
+func (l *Live) updateFdbMemoWithGraph(polled map[string]*routerPolled, fg *fleetGraph, nowMs int64) map[macaddr.MAC]fdbPortMemo {
 	online := map[macaddr.MAC]bool{}
 	for _, p := range polled {
-		if p.brMac.IsValid() {
-			brMacs[p.brMac] = true
+		if p == nil {
+			continue
 		}
 		for mac := range p.arp {
 			online[mac] = true
@@ -101,40 +138,34 @@ func (l *Live) updateFdbMemo(polled map[string]*routerPolled, nowMs int64) map[m
 			}
 		}
 	}
-	// Misma prioridad que la lista de clientes (#2533): satélites en orden fijo
-	// y el gateway al final. Gana el primero que la ve en este sondeo.
-	gwID := ""
-	if l.gatewayCfg != nil {
-		gwID = l.gatewayCfg.ID
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.fdbMemo == nil {
+		l.fdbMemo = map[macaddr.MAC]fdbPortMemo{}
 	}
-	ids := make([]string, 0, len(polled))
-	for routerID := range polled {
-		ids = append(ids, routerID)
-	}
-	sort.Slice(ids, func(i, j int) bool {
-		if (ids[i] == gwID) != (ids[j] == gwID) {
-			return ids[j] == gwID
-		}
-		return ids[i] < ids[j]
-	})
-	noted := map[macaddr.MAC]bool{}
-	for _, routerID := range ids {
-		p := polled[routerID]
-		infraPorts := l.uplinkPortsLocked(routerID, p.fdb, brMacs)
-		for mac, port := range p.fdb {
-			if infraPorts[port] {
-				continue // tránsito por el uplink: no es dónde va el cable
-			}
-			if noted[mac] {
-				continue
-			}
-			noted[mac] = true
-			l.fdbMemo[mac] = fdbPortMemo{routerID: routerID, port: port, ts: nowMs}
-		}
-	}
-	ttlMs := fdbStickyTTL.Milliseconds()
 	for mac, m := range l.fdbMemo {
-		if nowMs-m.ts > ttlMs {
+		// Una boca ciega solo se recuerda mientras lo siga siendo: cuando la
+		// unidad vuelve a informar, el cliente puede estar enchufado en ella.
+		noLongerBlind := m.blind && !fg.blind[routerPort{m.routerID, m.port}]
+		if noLongerBlind || m.refutedBy(polled[m.routerID], mac) {
+			delete(l.fdbMemo, mac)
+		}
+	}
+	for mac, att := range fg.wired {
+		prev, ok := l.fdbMemo[mac]
+		if ok && !prev.expired(nowMs) && fg.memoOutranks(prev, att, polled[att.routerID], mac) {
+			continue
+		}
+		l.fdbMemo[mac] = fdbPortMemo{
+			routerID: att.routerID,
+			port:     att.port,
+			ts:       nowMs,
+			leaf:     att.leaf,
+			blind:    att.blind,
+		}
+	}
+	for mac, m := range l.fdbMemo {
+		if m.expired(nowMs) {
 			if online[mac] {
 				// #694: el device sigue online (ARP/lease) aunque no hable por
 				// FDB: refresca la memo para que un cliente callado conserve su
@@ -165,9 +196,8 @@ func overlayStickyFdb(polled map[string]*routerPolled, memo map[macaddr.MAC]fdbP
 		np.fdb = nf
 		out[id] = &np
 	}
-	ttlMs := fdbStickyTTL.Milliseconds()
 	for mac, m := range memo {
-		if nowMs-m.ts > ttlMs {
+		if m.expired(nowMs) {
 			continue
 		}
 		p, ok := out[m.routerID]

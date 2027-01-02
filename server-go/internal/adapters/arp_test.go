@@ -482,7 +482,7 @@ func TestAttributeDevicesWanSideArp(t *testing.T) {
 	}
 	p.wanInfo.Port = "eth2"
 
-	built, _ := l.attributeDeviceSet(map[string]*routerPolled{"gw": p}, "gw", 1000)
+	_, built, _ := l.attributeDeviceSet(map[string]*routerPolled{"gw": p}, "gw", nil, nil, 1000)
 	for _, d := range built.devices {
 		if d.MAC == ont {
 			if !d.WanSide {
