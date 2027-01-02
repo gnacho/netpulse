@@ -599,9 +599,9 @@ type Live struct {
 	// openPortsSeen (#2671): openings already known per unit, loaded from the
 	// kv table on first use. Guarded by mu.
 	openPortsSeen map[string]map[string]bool
-	backhaulCache     map[string]backhaulCacheEntry
-	lldpCache         map[string]lldpCacheEntry
-	wanInfoCache      map[string]wanInfoCacheEntry
+	backhaulCache map[string]backhaulCacheEntry
+	lldpCache     map[string]lldpCacheEntry
+	wanInfoCache  map[string]wanInfoCacheEntry
 	// roams derivados (#1740): último salto emitido por MAC, para no rebotar
 	// A→B→A cuando buildDevices corre con una foto cacheada del poll
 	// (attributedDevices) y la atribución guardada es más nueva. Mutex
